@@ -245,6 +245,13 @@ class CustomerChatTest extends TestCase
             ->assertJsonPath('conversations.0.status', ChatConversation::STATUS_WAITING);
     }
 
+    public function test_direct_browser_navigation_to_the_inbox_redirects_to_live_chat(): void
+    {
+        $this->actingAs($this->chatUser('chat.view', 'chat.manage'))
+            ->get(route('admin.chat.inbox'))
+            ->assertRedirect(route('admin.chat.index'));
+    }
+
     public function test_operator_endpoints_refuse_ordinary_staff(): void
     {
         $conversation = $this->chat->startCustomerChat(['email' => 'jo@example.com'], 'support', 'Help');

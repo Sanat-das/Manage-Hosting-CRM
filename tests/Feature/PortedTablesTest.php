@@ -6,7 +6,6 @@ use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Permission;
 use App\Models\Role;
-use App\Models\TaxRate;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
@@ -54,73 +53,6 @@ class PortedTablesTest extends TestCase
             'status' => 'sent',
             'due_date' => now()->addDays(7),
         ]);
-    }
-
-    // ─── tax_rates CRUD ────────────────────────────────────────────
-
-    public function test_tax_rate_index_requires_auth(): void
-    {
-        $this->get('/admin/tax-rates')->assertRedirect();
-    }
-
-    public function test_admin_can_index_tax_rates(): void
-    {
-        $admin = $this->makeAdminUser();
-        TaxRate::create(['name' => 'GST', 'rate' => 18.00, 'is_active' => true]);
-        TaxRate::create(['name' => 'Service', 'rate' => 5.00, 'is_active' => false]);
-
-        $this->actingAs($admin)->get('/admin/tax-rates')
-            ->assertOk()
-            ->assertSee('GST')
-            ->assertSee('Service');
-    }
-
-    public function test_admin_can_store_tax_rate(): void
-    {
-        $admin = $this->makeAdminUser();
-
-        $response = $this->actingAs($admin)->post('/admin/tax-rates', [
-            'name' => 'GST',
-            'rate' => 18.00,
-        ]);
-
-        $response->assertRedirect(route('admin.tax-rates.index'));
-        $this->assertDatabaseHas('tax_rates', [
-            'name' => 'GST',
-            'rate' => 18.00,
-            'is_active' => 1,
-        ]);
-    }
-
-    public function test_admin_can_update_tax_rate(): void
-    {
-        $admin = $this->makeAdminUser();
-        $rate = TaxRate::create(['name' => 'GST', 'rate' => 18.00, 'is_active' => true]);
-
-        $response = $this->actingAs($admin)->put("/admin/tax-rates/{$rate->id}", [
-            'name' => 'GST Revised',
-            'rate' => 19.00,
-            'is_active' => 0,
-        ]);
-
-        $response->assertRedirect(route('admin.tax-rates.show', $rate));
-        $this->assertDatabaseHas('tax_rates', [
-            'id' => $rate->id,
-            'name' => 'GST Revised',
-            'rate' => 19.00,
-            'is_active' => 0,
-        ]);
-    }
-
-    public function test_admin_can_destroy_tax_rate(): void
-    {
-        $admin = $this->makeAdminUser();
-        $rate = TaxRate::create(['name' => 'GST', 'rate' => 18.00, 'is_active' => true]);
-
-        $response = $this->actingAs($admin)->delete("/admin/tax-rates/{$rate->id}");
-
-        $response->assertRedirect(route('admin.tax-rates.index'));
-        $this->assertDatabaseMissing('tax_rates', ['id' => $rate->id]);
     }
 
     // ─── invoice_pdf_log ───────────────────────────────────────────

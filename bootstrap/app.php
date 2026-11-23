@@ -69,7 +69,6 @@ return Application::configure(basePath: dirname(__DIR__))
             require base_path('routes/admin/inventory.php');
             require base_path('routes/admin/notifications.php');
             require base_path('routes/admin/notification-settings.php');
-            require base_path('routes/admin/tax-rates.php');
             require base_path('routes/admin/product-bundles.php');
             require base_path('routes/admin/product-upgrades.php');
             require base_path('routes/admin/upgrade-requests.php');

@@ -46,11 +46,7 @@ class InvoiceReminderCommand extends Command
             ->whereIn('status', [Invoice::STATUS_SENT, Invoice::STATUS_OVERDUE, Invoice::STATUS_PARTIAL])
             ->whereNotNull('due_date')
             ->whereDate('due_date', '<', today()->toDateString())
-            ->where(function ($query) {
-                // Unpaid: nothing collected, or only part of it.
-                $query->where('paid_amount', '<=', 0)
-                    ->orWhere('status', Invoice::STATUS_PARTIAL);
-            })
+            ->whereColumn('paid_amount', '<', 'total')
             ->where(function ($query) use ($cutoff) {
                 $query->whereNull('last_reminder_at')
                     ->orWhere('last_reminder_at', '<=', $cutoff);

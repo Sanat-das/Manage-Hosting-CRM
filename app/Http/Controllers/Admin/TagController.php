@@ -94,11 +94,12 @@ class TagController extends Controller
                 ->where('tag_id', $tagId)
                 ->lockForUpdate()
                 ->pluck('taggable_id');
-            $assets = Device::withTrashed()->whereKey($assetIds)->get(['id']);
+            $assets = Device::withTrashed()->whereKey($assetIds)->with('tags')->get(['id']);
+            $assetsById = $assets->keyBy('id');
 
             $snapshots = [];
             foreach ($assets as $asset) {
-                $snapshots[$asset->id] = array_map('intval', $asset->tags()->pluck('tags.id')->all());
+                $snapshots[$asset->id] = array_map('intval', $asset->tags->pluck('id')->all());
             }
 
             $allTagIds = collect($snapshots)->flatten()->unique()->values()->all();
@@ -109,7 +110,7 @@ class TagController extends Controller
             $tag->delete();
 
             foreach ($snapshots as $assetId => $before) {
-                $asset = Device::withTrashed()->find($assetId);
+                $asset = $assetsById->get($assetId);
                 if ($asset === null) {
                     continue;
                 }

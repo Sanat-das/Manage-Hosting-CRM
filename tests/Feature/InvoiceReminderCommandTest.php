@@ -60,6 +60,27 @@ class InvoiceReminderCommandTest extends TestCase
         $this->assertNotNull($invoice->last_reminder_at);
     }
 
+    public function test_a_partially_paid_overdue_invoice_is_reminded_and_recorded(): void
+    {
+        $customer = $this->makeCustomer();
+        $invoice = $this->makePastDueInvoice($customer, [
+            'paid_amount' => 50.0,
+            'status' => Invoice::STATUS_OVERDUE,
+        ]);
+
+        $this->artisan('invoices:remind')->assertExitCode(0);
+
+        $this->assertDatabaseHas('emails', [
+            'to_email' => $customer->user->email,
+            'status' => 'sent',
+        ]);
+
+        $invoice->refresh();
+
+        $this->assertSame(1, (int) $invoice->reminder_count);
+        $this->assertNotNull($invoice->last_reminder_at);
+    }
+
     public function test_the_ladder_does_not_remind_twice_on_the_same_day(): void
     {
         $customer = $this->makeCustomer();

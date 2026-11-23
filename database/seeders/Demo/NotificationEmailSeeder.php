@@ -40,9 +40,6 @@ use RuntimeException;
  *   registrar_settings      id, registrar NOT NULL, setting_key NOT NULL,
  *                           setting_value text NULL, timestamps.
  *                           Natural key: (registrar, setting_key).
- *   tax_rates               id, name NULL, rate decimal(10,2) NOT NULL,
- *                           is_active tinyint(1) default 1, timestamps.
- *                           Natural key: name.
  *   payment_gateways        id, code, name, driver, mode ENUM(test|live),
  *                           enabled, sort_order, credentials, timestamps.
  *                           Owned by Database\Seeders\PaymentGatewaySeeder
@@ -744,17 +741,6 @@ BODY,
     ];
 
     /**
-     * Three tax rates; `Exempt` is inactive for status spread.
-     *
-     * @var list<array{name: string, rate: float, is_active: int}>
-     */
-    private const TAX_RATES = [
-        ['name' => 'GST 5%', 'rate' => 5.00, 'is_active' => 1],
-        ['name' => 'GST 18%', 'rate' => 18.00, 'is_active' => 1],
-        ['name' => 'Exempt', 'rate' => 0.00, 'is_active' => 0],
-    ];
-
-    /**
      * Self-report thresholds. The matrix minima come from
      * DummyDataConfig::ROWS; payment_gateways and gst_settings are owned by
      * other seeders/config and are only asserted here.
@@ -768,7 +754,6 @@ BODY,
         'notifications' => 5,
         'notification_preferences' => 10,
         'registrar_settings' => 6,
-        'tax_rates' => 3,
         'payment_gateways' => 3,
         'gst_settings' => 1,
     ];
@@ -799,7 +784,6 @@ BODY,
             $this->seedNotifications();
             $this->seedNotificationPreferences();
             $this->seedRegistrarSettings();
-            $this->seedTaxRates();
 
             $this->report();
         });
@@ -933,21 +917,6 @@ BODY,
                     'updated_at' => $stamp,
                 ]);
             }
-        }
-    }
-
-    private function seedTaxRates(): void
-    {
-        foreach (self::TAX_RATES as $index => $row) {
-            $stamp = $this->stamp($index + 1);
-
-            $this->seedRow('tax_rates', [
-                'name' => $row['name'],
-                'rate' => $row['rate'],
-                'is_active' => $row['is_active'],
-                'created_at' => $stamp,
-                'updated_at' => $stamp,
-            ]);
         }
     }
 

@@ -7,6 +7,7 @@ use App\Models\ProductModule;
 use App\Models\ProductOptionGroup;
 use App\Models\ProductOptionGroupProduct;
 use App\Models\ServerGroup;
+use App\Services\Integrations\IntegrationRegistry;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -65,10 +66,7 @@ class ProductRequest extends FormRequest
             'prorata_enabled' => ['sometimes', 'boolean'],
             'prorata_date' => ['nullable', 'integer', 'between:1,28'],
             'prorata_charge_next_month' => ['sometimes', 'boolean'],
-            'early_renewal_mode' => ['nullable', Rule::in(['default', 'custom'])],
-            'early_renewal_days' => ['nullable', 'array'],
-            'early_renewal_days.*' => ['nullable', 'integer', 'between:0,365'],
-            'provisioning_module' => ['required', Rule::in(array_merge(app(\App\Services\Integrations\IntegrationRegistry::class)->slugs(), ['manual', 'custom']))],
+            'provisioning_module' => ['required', Rule::in(array_merge(app(IntegrationRegistry::class)->slugs(), ['manual', 'custom']))],
             'provisioning_mode' => ['nullable', Rule::in(ProductModule::PROVISIONING_MODES)],
             'server_group_id' => ['nullable', 'integer', 'exists:server_groups,id'],
             'welcome_email_template_id' => ['nullable', 'integer', 'exists:email_templates,id'],
@@ -182,6 +180,7 @@ class ProductRequest extends FormRequest
                 'server_group_id',
                 "This server group is locked to '{$allowed}' servers, but the product's provisioning module is '{$module}'. Choose a {$allowed} product or a different group (or set the group to Any)."
             );
+
             return;
         }
 
@@ -228,28 +227,12 @@ class ProductRequest extends FormRequest
     }
 
     /**
-     * Cross-field billing guards: prorated billing needs a day of month, and
-     * product-specific early-renewal windows must be keyed by a valid cycle.
+     * Cross-field billing guards: prorated billing needs a day of month.
      */
     private function validateBillingConfiguration(Validator $validator): void
     {
         if (filter_var($this->input('prorata_enabled'), FILTER_VALIDATE_BOOLEAN) && ! filled($this->input('prorata_date'))) {
             $validator->errors()->add('prorata_date', 'A prorata date is required when prorata billing is enabled.');
-        }
-
-        if ($this->input('early_renewal_mode') !== 'custom') {
-            return;
-        }
-
-        $validCycles = ['monthly', 'quarterly', 'semi_annual', 'annual', 'biennial', 'triennial'];
-
-        foreach (array_keys($this->input('early_renewal_days') ?? []) as $cycle) {
-            if (! in_array($cycle, $validCycles, true)) {
-                $validator->errors()->add(
-                    "early_renewal_days.{$cycle}",
-                    "The billing cycle \"{$cycle}\" is not supported."
-                );
-            }
         }
     }
 

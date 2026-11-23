@@ -11,7 +11,7 @@
             $activeTab = 'options';
         } elseif ($errorKeys->contains(fn ($key) => str_starts_with((string) $key, 'pricing') || in_array((string) $key, [
             'payment_type', 'quantity_behaviour', 'recurring_cycles_limit', 'auto_terminate_value', 'auto_terminate_unit',
-            'prorata_enabled', 'prorata_date', 'prorata_charge_next_month', 'early_renewal_mode', 'early_renewal_days',
+            'prorata_enabled', 'prorata_date', 'prorata_charge_next_month',
         ], true))) {
             $activeTab = 'pricing';
         }

@@ -833,8 +833,6 @@ class ProductOptionLinkAdminTest extends TestCase
                 'prorata_enabled' => '1',
                 'prorata_date' => 15,
                 'prorata_charge_next_month' => '1',
-                'early_renewal_mode' => 'custom',
-                'early_renewal_days' => ['monthly' => 7, 'annual' => 31],
                 'provisioning_module' => 'manual',
                 'status' => 'active',
                 'gst_type' => 'standard',
@@ -850,8 +848,6 @@ class ProductOptionLinkAdminTest extends TestCase
         $this->assertTrue($product->prorata_enabled);
         $this->assertSame(15, $product->prorata_date);
         $this->assertTrue($product->prorata_charge_next_month);
-        $this->assertSame('custom', $product->early_renewal_mode);
-        $this->assertSame(['monthly' => 7, 'annual' => 31], $product->early_renewal_days);
     }
 
     public function test_prorata_date_required_when_enabled(): void
@@ -869,22 +865,6 @@ class ProductOptionLinkAdminTest extends TestCase
             ])->assertSessionHasErrors('prorata_date');
 
         $this->assertFalse($product->fresh()->prorata_enabled, 'Nothing persists when validation fails.');
-    }
-
-    public function test_early_renewal_rejects_unknown_cycle(): void
-    {
-        $product = $this->makeProduct();
-
-        $this->actingAsAdmin()
-            ->put(route('admin.products.update', $product), [
-                'name' => $product->name,
-                'billing_cycle' => 'monthly',
-                'provisioning_module' => 'manual',
-                'status' => 'active',
-                'gst_type' => 'standard',
-                'early_renewal_mode' => 'custom',
-                'early_renewal_days' => ['weekly' => 5],
-            ])->assertSessionHasErrors('early_renewal_days.weekly');
     }
 
     public function test_one_time_product_prices_options_on_one_time_cycle(): void

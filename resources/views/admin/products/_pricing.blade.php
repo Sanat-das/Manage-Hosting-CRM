@@ -50,8 +50,6 @@
     $prorataEnabled = (bool) old('prorata_enabled', $product?->prorata_enabled ?? false);
     $prorataDate = old('prorata_date', $product?->prorata_date);
     $prorataChargeNextMonth = (bool) old('prorata_charge_next_month', $product?->prorata_charge_next_month ?? false);
-    $earlyRenewalMode = (string) old('early_renewal_mode', $product?->early_renewal_mode ?? 'default');
-    $earlyRenewalDays = old('early_renewal_days', $product?->early_renewal_days ?? []) ?? [];
 @endphp
 
 {{-- Pricing Configuration: payment type, the billing-cycle matrix and the
@@ -224,10 +222,6 @@
            role="button" aria-expanded="{{ $prorataEnabled ? 'true' : 'false' }}" aria-controls="collapse-prorata">
             <i class="bi bi-calendar2-range me-1"></i> Prorata Billing
         </a>
-        <a class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse" href="#collapse-early-renewal"
-           role="button" aria-expanded="{{ $earlyRenewalMode === 'custom' ? 'true' : 'false' }}" aria-controls="collapse-early-renewal">
-            <i class="bi bi-clock-history me-1"></i> Early Renewal
-        </a>
         <a class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse" href="#advanced-billing-settings"
            role="button" aria-expanded="false" aria-controls="advanced-billing-settings">
             <i class="bi bi-sliders me-1"></i> Advanced (Promos)
@@ -302,38 +296,6 @@
                     <div class="form-text text-muted">The first prorated invoice also bills the following month up front.</div>
                 </div>
             </div>
-        </div>
-    </div>
-
-    <div class="collapse {{ $earlyRenewalMode === 'custom' ? 'show' : '' }} mt-3" id="collapse-early-renewal">
-        <div class="border rounded p-3 mb-3">
-            <div class="btn-group mb-2" role="group" aria-label="Early renewal configuration">
-                <input type="radio" class="btn-check" name="early_renewal_mode" id="er-mode-default" value="default"
-                       @checked($earlyRenewalMode === 'default')>
-                <label class="btn btn-outline-secondary btn-sm" for="er-mode-default">Use System Default</label>
-                <input type="radio" class="btn-check" name="early_renewal_mode" id="er-mode-custom" value="custom"
-                       @checked($earlyRenewalMode === 'custom')>
-                <label class="btn btn-outline-secondary btn-sm" for="er-mode-custom">Product-Specific Configuration</label>
-            </div>
-            <div class="row g-3" data-early-renewal-fields>
-                @foreach (['monthly', 'quarterly', 'semi_annual', 'annual', 'biennial', 'triennial'] as $erCycle)
-                    <div class="col-md-4">
-                        <label class="form-label small" for="er-{{ $erCycle }}">
-                            {{ \App\Models\Product::BILLING_CYCLES[$erCycle] ?? ucfirst(str_replace('_', ' ', $erCycle)) }}
-                        </label>
-                        <div class="input-group input-group-sm">
-                            <input type="number" min="0" max="365" id="er-{{ $erCycle }}"
-                                   name="early_renewal_days[{{ $erCycle }}]"
-                                   class="form-control" value="{{ $earlyRenewalDays[$erCycle] ?? '' }}"
-                                   placeholder="0" @disabled($earlyRenewalMode !== 'custom')>
-                            <span class="input-group-text">days</span>
-                        </div>
-                    </div>
-                @endforeach
-            </div>
-            <p class="form-text text-muted mb-0">
-                Days before the due date during which an early renewal is allowed. E.g. 31 days lets the client renew up to 31 days early.
-            </p>
         </div>
     </div>
 
@@ -524,20 +486,7 @@
                     });
                 }
 
-                // Early renewal: per-cycle windows only when product-specific.
-                function syncEarlyRenewal() {
-                    var custom = document.querySelector('input[name="early_renewal_mode"]:checked');
-                    var on = custom ? custom.value === 'custom' : false;
-                    document.querySelectorAll('[data-early-renewal-fields] input').forEach(function (input) {
-                        input.disabled = !on;
-                    });
-                }
-                document.querySelectorAll('input[name="early_renewal_mode"]').forEach(function (input) {
-                    input.addEventListener('change', syncEarlyRenewal);
-                });
-
                 allCycles.forEach(applyCycleState);
-                syncEarlyRenewal();
                 dispatchCycleEnabled();
             });
         </script>

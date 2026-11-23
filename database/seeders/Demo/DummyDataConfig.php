@@ -45,7 +45,7 @@ final class DummyDataConfig
     public const PRODUCTS = 6;
 
     /** Total application tables the demo seed must populate. */
-    public const TOTAL_BUSINESS_TABLES = 97;
+    public const TOTAL_BUSINESS_TABLES = 96;
 
     /**
      * Framework-owned tables intentionally absent from `ROWS`.
@@ -130,7 +130,6 @@ final class DummyDataConfig
         'transactions' => 8,
         'quotes' => 5,
         'quote_items' => 10,
-        'tax_rates' => 3,
 
         // --- Support (5) ----------------------------------------------
         'tickets' => 8,
@@ -272,7 +271,6 @@ final class DummyDataConfig
         'transactions' => ['transaction_id'],
         'quotes' => ['quote_no'],
         'quote_items' => ['quote_id', 'description'],
-        'tax_rates' => ['name'],
 
         // Support
         'tickets' => ['ticket_no'],

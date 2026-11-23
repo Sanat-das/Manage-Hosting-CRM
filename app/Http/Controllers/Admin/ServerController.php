@@ -625,19 +625,28 @@ class ServerController extends Controller
                 ->pluck('metric')
                 ->all();
 
+            $recentByMetric = DB::query()
+                ->fromSub(function ($query) use ($serviceIds, $metrics, $monthStart, $today) {
+                    $query->select(['metric', 'value', 'unit', 'recorded_at'])
+                        ->selectRaw('ROW_NUMBER() OVER (PARTITION BY metric ORDER BY recorded_at DESC, id DESC) as metric_rank')
+                        ->from('usage_records')
+                        ->whereIn('service_id', $serviceIds)
+                        ->whereIn('metric', $metrics)
+                        ->where('recorded_at', '>=', $monthStart)
+                        ->where(function ($query) use ($today) {
+                            $query->whereNull('billing_period_end')
+                                ->orWhere('billing_period_end', '>=', $today);
+                        });
+                }, 'ranked_usage')
+                ->where('metric_rank', '<=', 50)
+                ->orderByDesc('recorded_at')
+                ->get(['metric', 'value', 'unit'])
+                ->groupBy('metric');
+
             $records = [];
             foreach ($metrics as $metric) {
-                $recent = DB::table('usage_records')
-                    ->whereIn('service_id', $serviceIds)
-                    ->where('metric', $metric)
-                    ->where('recorded_at', '>=', $monthStart)
-                    ->where(function ($query) use ($today) {
-                        $query->whereNull('billing_period_end')
-                            ->orWhere('billing_period_end', '>=', $today);
-                    })
-                    ->orderByDesc('recorded_at')
-                    ->limit(50)
-                    ->get(['metric', 'value', 'unit'])
+                $recent = $recentByMetric->get($metric, collect())
+                    ->take(50)
                     ->map(fn ($row) => [
                         'metric' => (string) ($row->metric ?? ''),
                         'value' => $row->value,

@@ -6,6 +6,7 @@ namespace App\ViewModels\Admin;
 
 use App\Models\Server;
 use Carbon\Carbon;
+use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Support\Str;
 
 /**
@@ -130,7 +131,7 @@ final readonly class ServerDetailViewModel
         // Hostname: nested wins, case-insensitive + api_url/ip fallback
         $hostname = self::hvGetAny($hv, $meta, ['hostname']);
         if ($hostname === null) {
-            $hostname = $apiHost ?? $server->api_url ?? $server->ip_address ?? self::hvGetAny($hv, $meta, ['hostOS','host_os']) ?? null;
+            $hostname = $apiHost ?? $server->api_url ?? $server->ip_address ?? self::hvGetAny($hv, $meta, ['hostOS', 'host_os']) ?? null;
         }
         // Normalize empty string to null for fallback chain
         if (is_string($hostname) && trim($hostname) === '') {
@@ -138,8 +139,8 @@ final readonly class ServerDetailViewModel
         }
 
         $versionRaw = self::hvGetAny($hv, $meta, ['version'])
-            ?? self::hvGetAny($hv, $meta, ['hypervVersion','hyperv_version'])
-            ?? self::hvGetAny($hv, $meta, ['hostOS','host_os'])
+            ?? self::hvGetAny($hv, $meta, ['hypervVersion', 'hyperv_version'])
+            ?? self::hvGetAny($hv, $meta, ['hostOS', 'host_os'])
             ?? '';
         if (is_array($versionRaw)) {
             $versionRaw = $versionRaw['version'] ?? '';
@@ -147,17 +148,17 @@ final readonly class ServerDetailViewModel
         $version = (string) ($versionRaw ?? '');
 
         // latencyMs legacy INPUT ONLY — never re-expose; output prop is latency
-        $latency = self::hvGetAny($hv, $meta, ['latencyMs','latency_ms','latency']) ?? null;
+        $latency = self::hvGetAny($hv, $meta, ['latencyMs', 'latency_ms', 'latency']) ?? null;
 
         // Hyper-V specific (nested first, case-insensitive, snake/camel variants)
-        $hostOS = self::hvGetAny($hv, $meta, ['hostOS','host_os']);
-        $hypervVersion = self::hvGetAny($hv, $meta, ['hypervVersion','hyperv_version']);
-        $logicalCpu = self::hvGetAny($hv, $meta, ['logicalCpu','logical_cpu','logicalcpu']);
+        $hostOS = self::hvGetAny($hv, $meta, ['hostOS', 'host_os']);
+        $hypervVersion = self::hvGetAny($hv, $meta, ['hypervVersion', 'hyperv_version']);
+        $logicalCpu = self::hvGetAny($hv, $meta, ['logicalCpu', 'logical_cpu', 'logicalcpu']);
         if ($logicalCpu !== null && ((int) $logicalCpu) <= 0) {
             $logicalCpu = null;
         }
-        $ramTotal = self::hvGetAny($hv, $meta, ['ramTotal','ram_total']);
-        $ramFree = self::hvGetAny($hv, $meta, ['ramFree','ram_free']);
+        $ramTotal = self::hvGetAny($hv, $meta, ['ramTotal', 'ram_total']);
+        $ramFree = self::hvGetAny($hv, $meta, ['ramFree', 'ram_free']);
         if ($ramTotal !== null && ((int) $ramTotal) <= 0) {
             $ramTotal = null;
         }
@@ -165,15 +166,15 @@ final readonly class ServerDetailViewModel
             $ramFree = null;
         }
 
-        $vmCountsRaw = self::hvGetAny($hv, $meta, ['vmCounts','vm_counts']);
+        $vmCountsRaw = self::hvGetAny($hv, $meta, ['vmCounts', 'vm_counts']);
         $vmCounts = is_array($vmCountsRaw) ? $vmCountsRaw : null;
 
-        $switchDetails = self::hvGetAny($hv, $meta, ['switchDetails','switch_details']) ?? [];
+        $switchDetails = self::hvGetAny($hv, $meta, ['switchDetails', 'switch_details']) ?? [];
         $switchesRaw = self::hvGetAny($hv, $meta, ['switches']) ?? [];
         $switches = is_array($switchesRaw) ? array_values($switchesRaw) : [];
 
-        $storageFree = self::hvGetAny($hv, $meta, ['storageFree','storage_free']);
-        $storageTotal = self::hvGetAny($hv, $meta, ['storageTotal','storage_total']);
+        $storageFree = self::hvGetAny($hv, $meta, ['storageFree', 'storage_free']);
+        $storageTotal = self::hvGetAny($hv, $meta, ['storageTotal', 'storage_total']);
         if ($storageTotal !== null && ((int) $storageTotal) <= 0) {
             $storageTotal = null;
         }
@@ -181,13 +182,13 @@ final readonly class ServerDetailViewModel
             $storageFree = null;
         }
         // storageUsed is derived or explicit — never read persisted derived alias beyond canonical + snake
-        $storageUsedRaw = self::hvGetAny($hv, $meta, ['storageUsed','storage_used']);
+        $storageUsedRaw = self::hvGetAny($hv, $meta, ['storageUsed', 'storage_used']);
 
         $volumesRaw = self::hvGetAny($hv, $meta, ['volumes']);
         $volumes = is_array($volumesRaw) ? $volumesRaw : null;
 
         $uptime = self::hvGetAny($hv, $meta, ['uptime']);
-        $bootTime = self::hvGetAny($hv, $meta, ['bootTime','boot_time']);
+        $bootTime = self::hvGetAny($hv, $meta, ['bootTime', 'boot_time']);
         if (is_string($bootTime) && $bootTime !== '') {
             try {
                 $bootTime = Carbon::parse($bootTime)->format('Y-m-d H:i');
@@ -199,21 +200,21 @@ final readonly class ServerDetailViewModel
             $bootTime = (string) $bootTime;
         }
 
-        $cpuLoadPercent = self::hvGetAny($hv, $meta, ['cpuLoadPercent','cpu_load_percent','cpuLoad','cpu_load']);
-        $osBuild = self::hvGetAny($hv, $meta, ['osBuild','os_build']);
+        $cpuLoadPercent = self::hvGetAny($hv, $meta, ['cpuLoadPercent', 'cpu_load_percent', 'cpuLoad', 'cpu_load']);
+        $osBuild = self::hvGetAny($hv, $meta, ['osBuild', 'os_build']);
 
         // Transport — nested wins, snake/camel/case variants, then api_url, then default by useSsl
         $metaHost = self::hvGetAny($hv, $meta, ['host']) ?? $apiHost ?? null;
         $metaPortRaw = self::hvGetAny($hv, $meta, ['port']);
         $metaPort = is_numeric($metaPortRaw) ? (int) $metaPortRaw : null;
-        $metaUseSsl = self::hvGetAny($hv, $meta, ['use_ssl','useSsl']);
-        $metaVerifyTls = self::hvGetAny($hv, $meta, ['verify_tls','verifyTls']);
+        $metaUseSsl = self::hvGetAny($hv, $meta, ['use_ssl', 'useSsl']);
+        $metaVerifyTls = self::hvGetAny($hv, $meta, ['verify_tls', 'verifyTls']);
         // Normalize booleans: accept string "true"/"false", int 0/1
         if (is_string($metaUseSsl)) {
-            $metaUseSsl = in_array(strtolower($metaUseSsl), ['1','true','yes'], true) ? true : (in_array(strtolower($metaUseSsl), ['0','false','no'], true) ? false : $metaUseSsl);
+            $metaUseSsl = in_array(strtolower($metaUseSsl), ['1', 'true', 'yes'], true) ? true : (in_array(strtolower($metaUseSsl), ['0', 'false', 'no'], true) ? false : $metaUseSsl);
         }
         if (is_string($metaVerifyTls)) {
-            $metaVerifyTls = in_array(strtolower($metaVerifyTls), ['1','true','yes'], true) ? true : (in_array(strtolower($metaVerifyTls), ['0','false','no'], true) ? false : $metaVerifyTls);
+            $metaVerifyTls = in_array(strtolower($metaVerifyTls), ['1', 'true', 'yes'], true) ? true : (in_array(strtolower($metaVerifyTls), ['0', 'false', 'no'], true) ? false : $metaVerifyTls);
         }
 
         $hasVmCounts = is_array($vmCounts) && ($vmCounts !== []);
@@ -237,7 +238,7 @@ final readonly class ServerDetailViewModel
             if ($server->relationLoaded('hostingAccounts')) {
                 $rel = $server->getRelation('hostingAccounts');
                 // show() overwrites the relation with a paginator (one page) — total() is the ledger count.
-                $localTotal = $rel instanceof \Illuminate\Contracts\Pagination\Paginator ? $rel->total() : $rel->count();
+                $localTotal = $rel instanceof Paginator ? $rel->total() : $rel->count();
             } else {
                 // Fallback when relation not loaded: try count() without extra query if possible
                 $localTotal = $server->hostingAccounts()->count();
@@ -254,10 +255,10 @@ final readonly class ServerDetailViewModel
             } elseif (is_array($vmCounts) && array_key_exists('Total', $vmCounts) && $vmCounts['Total'] !== '' && $vmCounts['Total'] !== null) {
                 $remoteTotal = $vmCounts['Total'];
             } else {
-                $remoteTotal = self::hvGetAny($hv, $meta, ['totalAccounts','total_accounts']);
+                $remoteTotal = self::hvGetAny($hv, $meta, ['totalAccounts', 'total_accounts']);
             }
         } else {
-            $remoteTotal = self::hvGetAny($hv, $meta, ['totalAccounts','total_accounts']);
+            $remoteTotal = self::hvGetAny($hv, $meta, ['totalAccounts', 'total_accounts']);
         }
         // Coerce numeric remoteTotal, keep null when missing
         if ($remoteTotal !== null && $remoteTotal !== '' && is_numeric($remoteTotal)) {
@@ -277,7 +278,7 @@ final readonly class ServerDetailViewModel
 
         // totalAccounts is the last known REMOTE reading only — never substituted with the
         // local ledger (todo 11 removed the silent fallback: missing remote renders —).
-        $totalAccountsLegacy = self::hvGetAny($hv, $meta, ['totalAccounts','total_accounts']);
+        $totalAccountsLegacy = self::hvGetAny($hv, $meta, ['totalAccounts', 'total_accounts']);
         $totalAccounts = $totalAccountsLegacy !== null && is_numeric($totalAccountsLegacy) ? (int) $totalAccountsLegacy : 0;
 
         // Provenance for the drift badge: "Remote differs from ledger — last poll {checked_at}".
@@ -442,14 +443,6 @@ final readonly class ServerDetailViewModel
         }
 
         return $default;
-    }
-
-    /**
-     * Legacy exact-key nested-first lookup (kept for backward compat).
-     */
-    private static function hvGet(array $hv, array $meta, string $key, mixed $default = null): mixed
-    {
-        return self::hvGetAny($hv, $meta, [$key], $default);
     }
 
     private static function findByCandidates(array $arr, array $candidates): mixed

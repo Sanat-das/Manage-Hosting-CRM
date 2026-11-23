@@ -572,16 +572,30 @@ class OrderController extends Controller
                 ->with('toProduct')
                 ->get();
 
+            $targetIds = $paths->pluck('toProduct.id')
+                ->filter()
+                ->map(fn (int|string $id): int => (int) $id)
+                ->all();
+
+            $cyclesByProduct = [];
+
+            if ($targetIds !== []) {
+                $cyclesByProduct = ProductPricing::query()
+                    ->whereIn('product_id', $targetIds)
+                    ->whereIn('billing_cycle', $recurringCycles)
+                    ->get(['product_id', 'billing_cycle'])
+                    ->groupBy('product_id')
+                    ->map(fn (Collection $rows): array => $rows->pluck('billing_cycle')
+                        ->sortBy(fn (string $cycle): int => Order::CYCLE_MONTHS[$cycle] ?? PHP_INT_MAX)
+                        ->values()
+                        ->all())
+                    ->all();
+            }
+
             foreach ($paths as $path) {
                 $to = $path->toProduct;
 
-                $cycles = ProductPricing::query()
-                    ->where('product_id', $to->id)
-                    ->whereIn('billing_cycle', $recurringCycles)
-                    ->pluck('billing_cycle')
-                    ->sortBy(fn (string $cycle) => Order::CYCLE_MONTHS[$cycle] ?? PHP_INT_MAX)
-                    ->values()
-                    ->all();
+                $cycles = $cyclesByProduct[(int) $to->id] ?? [];
 
                 foreach ($cycles as $cycle) {
                     try {

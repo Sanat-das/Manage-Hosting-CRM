@@ -8,11 +8,13 @@ use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
+use App\Models\RenewalReminderLog;
 use App\Models\User;
 use App\Services\Billing\BillingService;
 use App\Services\Billing\RenewalReminderService;
 use App\Services\Billing\UpgradeRequestService;
 use App\Services\InvoiceEmailService;
+use App\Services\NotificationPreferenceService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use RuntimeException;
@@ -197,6 +199,54 @@ class RenewalBillingResilienceTest extends TestCase
         $reminded = $order->fresh();
         $this->assertSame($due, $reminded->renewal_reminder_for->toDateString(), 'The cycle marker is stamped even when the email could not be rendered.');
         $this->assertNotNull($reminded->renewal_reminder_sent_at);
+    }
+
+    /**
+     * A customer who opted out of renewal email must not turn a delivered
+     * in-app reminder into a failed run: the in-app channel still reached them
+     * and the rung was recorded, so remind() must report success. Reporting
+     * false here is what makes RenewalsRemindCommand count an error and exit
+     * FAILURE for a reminder that was actually delivered.
+     */
+    public function test_an_in_app_only_reminder_is_reported_as_a_success(): void
+    {
+        $order = $this->makeDueOrder(CarbonImmutable::today('Asia/Kolkata'));
+        $due = $order->next_billing_date->toDateString();
+
+        // The migration backfills an active `renewal_reminder` template; take
+        // ownership so the email path is gated only by the channel preference.
+        EmailTemplate::updateOrCreate(
+            ['name' => 'renewal_reminder'],
+            [
+                'subject' => 'Your service renews on {{renewal_date}}',
+                'body' => 'Hi {{name}}, {{product_name}} renews on {{renewal_date}}.',
+                'status' => 'active',
+            ],
+        );
+
+        $user = $order->customer->user;
+        $preferences = app(NotificationPreferenceService::class);
+        $preferences->setPreference($user, 'renewal.upcoming', false, 'mail');
+        $preferences->setPreference($user, 'renewal.upcoming', true, 'database');
+
+        $this->assertTrue(
+            app(RenewalReminderService::class)->remind($order, 7),
+            'A reminder delivered through the in-app channel is a success, not an error.'
+        );
+
+        $notifications = $user->fresh()->notifications;
+        $this->assertCount(1, $notifications, 'The in-app channel reached the customer.');
+        $this->assertSame('renewal.upcoming', $notifications->first()->data['type']);
+
+        $log = RenewalReminderLog::query()
+            ->where('order_id', $order->id)
+            ->whereDate('cycle_date', $due)
+            ->where('days_before', 7)
+            ->sole();
+        $this->assertNotNull($log->sent_at, 'The delivered rung is stamped with a sent time.');
+
+        // No email is dispatched for the opted-out mail channel.
+        $this->assertDatabaseCount('emails', 0);
     }
 
     /**

@@ -318,15 +318,14 @@ class UpgradeRequestService
                 $orderData['billing_cycle'] = $request->to_billing_cycle;
 
                 // Re-anchor the item's billing history to the start of the
-                // first full NEW cycle. Without this, the once-per-cycle
-                // renewal guard (last_billing_date + cycleMonths > today)
-                // compares the OLD cycle's last bill against the new, longer
-                // cadence and skips the first new-cycle renewal entirely —
-                // e.g. a monthly→annual change with next_due 2026-05-01 and
-                // last_billing_date 2026-04-06 would not bill the year until
-                // 2027-04-06. The anchor makes the guard evaluate to the due
-                // date itself, so the preserved next_invoice_date bills on
-                // schedule.
+                // first full NEW cycle. last_billing_date records the PERIOD an
+                // item last billed, and the period-based renewal guard skips an
+                // item only when its candidate period is not LATER than that
+                // date. Anchoring one NEW cycle behind the preserved
+                // next_invoice_date keeps that period strictly later than the
+                // recorded history, so the first renewal on the new cadence is
+                // not skipped — e.g. a monthly→annual change with next_due
+                // 2026-05-01 must bill the year on that date, not a year later.
                 //
                 // The anchor is the GENERATION pointer (next_invoice_date) —
                 // the date the engine bills off — falling back to the pay-by

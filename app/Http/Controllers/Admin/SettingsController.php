@@ -470,6 +470,16 @@ class SettingsController extends Controller
 
         // Snapshot old values before save for audit diff (typed vs legacy).
         $encryptedForAudit = $this->secretKeys();
+        $untypedKeys = [];
+        foreach ($values as $k => $v) {
+            if ($v === null || isset(AppSettings::TYPED_KEYS[$k])) {
+                continue;
+            }
+            $untypedKeys[] = $k;
+        }
+        $legacyValues = $untypedKeys === []
+            ? []
+            : \DB::table('settings')->whereIn('setting_key', $untypedKeys)->pluck('setting_value', 'setting_key')->all();
         $oldSnapshot = [];
         foreach ($values as $k => $v) {
             if ($v === null) {
@@ -480,7 +490,7 @@ class SettingsController extends Controller
                 $old = app($class)->{$k};
                 $oldSnapshot[$k] = $old === null ? '' : (string) $old;
             } else {
-                $oldSnapshot[$k] = (string) (\DB::table('settings')->where('setting_key', $k)->value('setting_value') ?? '');
+                $oldSnapshot[$k] = (string) ($legacyValues[$k] ?? '');
             }
         }
 

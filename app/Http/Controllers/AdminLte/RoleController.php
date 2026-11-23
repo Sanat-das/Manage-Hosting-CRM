@@ -145,7 +145,7 @@ class RoleController extends Controller
             'Dashboard & Reporting' => ['dashboard.', 'analytics.', 'reports.', 'activity.', 'search'],
             'Customer Management' => ['customers.'],
             'Products & Catalog' => ['products.', 'product-bundles.', 'product-upgrades.'],
-            'Sales & Billing' => ['orders.', 'invoices.', 'payments.', 'subscriptions.', 'usage-records.', 'tax-rates.'],
+            'Sales & Billing' => ['orders.', 'invoices.', 'payments.', 'subscriptions.', 'usage-records.'],
             'Hosting' => ['hosting.'],
             'Infrastructure' => ['datacenters.', 'racks.', 'licenses.', 'devices.', 'resource-types.', 'resource-pools.', 'service-instances.', 'provisioning-events.'],
             'Network & DNS' => ['ip-subnets.', 'ip-addresses.', 'vlans.', 'dns-zones.', 'dns-records.'],

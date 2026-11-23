@@ -13,6 +13,7 @@ use App\Models\Product;
 use App\Models\User;
 use App\Services\Billing\BillingService;
 use App\Services\OrderNumberService;
+use App\Settings\BillingSettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -216,7 +217,8 @@ class BillingServiceTest extends TestCase
 
         // Advanced from its own due date (yesterday), not from the run date.
         $this->assertSame($asOf->subDay()->addMonth()->toDateString(), $item->fresh()->next_billing_date->toDateString());
-        $this->assertSame($asOf->toDateString(), $item->fresh()->last_billing_date->toDateString());
+        // last_billing_date records the BILLED PERIOD (yesterday), not the run date.
+        $this->assertSame($asOf->subDay()->toDateString(), $item->fresh()->last_billing_date->toDateString());
         $this->assertSame(2, $item->fresh()->billing_cycles_count);
 
         // syncOrderSummary still ran: the order summary follows the item.
@@ -287,12 +289,13 @@ class BillingServiceTest extends TestCase
     }
 
     /**
-     * The once-per-cycle guard also protects the zero-value advance: a free
-     * item that is still short of today after one advance must not advance
-     * again on a second run the same day (it catches up one period per cycle,
-     * not one per run).
+     * The period guard also bounds the zero-value advance: a free item that is
+     * several periods behind catches up exactly ONE period per run. Its
+     * last_billing_date now records the billed period, so the next period is
+     * strictly later and eligible on the following run — the run date is no
+     * longer a timer.
      */
-    public function test_process_recurring_billing_advances_a_zero_value_item_once_per_cycle(): void
+    public function test_process_recurring_billing_catches_up_a_zero_value_item_one_period_per_run(): void
     {
         $asOf = CarbonImmutable::today('Asia/Kolkata');
         $customer = $this->makeCustomer();
@@ -333,9 +336,166 @@ class BillingServiceTest extends TestCase
         $this->assertSame(0, $second['errors']);
         $this->assertSame(0, Invoice::count());
 
-        // One advance only — still in the past, but not advanced twice today.
-        $this->assertSame($asOf->subMonths(3)->addMonth()->toDateString(), $item->fresh()->next_billing_date->toDateString());
-        $this->assertSame(2, $item->fresh()->billing_cycles_count);
+        // One period per run, from the billed period rather than the run date.
+        $this->assertSame($asOf->subMonths(3)->addMonths(2)->toDateString(), $item->fresh()->next_billing_date->toDateString());
+        $this->assertSame($asOf->subMonths(3)->addMonth()->toDateString(), $item->fresh()->last_billing_date->toDateString());
+        $this->assertSame(3, $item->fresh()->billing_cycles_count);
+    }
+
+    /**
+     * A service billed LATE for the 2026-11-01 period has its next period
+     * (2026-12-01) inside the 21-day early window on 2026-11-23. The old
+     * run-date guard compared last_billing_date + 1 month against today and
+     * blocked it until 12-04, defeating the window for monthly cycles.
+     */
+    public function test_a_late_billed_item_can_bill_its_next_period_inside_the_early_window(): void
+    {
+        $asOf = CarbonImmutable::parse('2026-11-23 00:00:00', 'Asia/Kolkata');
+        $billedPeriod = CarbonImmutable::parse('2026-11-01 00:00:00', 'Asia/Kolkata');
+        $nextPeriod = $billedPeriod->addMonth();
+        $this->setRenewalWindow(21);
+
+        $customer = $this->makeCustomer();
+        $product = $this->makeProduct(['price' => 100.00]);
+
+        $order = Order::create([
+            'customer_id' => $customer->id,
+            'product_id' => $product->id,
+            'order_number' => 'ORD-'.date('Y').'-'.str_pad((string) random_int(1, 99999), 5, '0', STR_PAD_LEFT),
+            'billing_cycle' => 'monthly',
+            'quantity' => 1,
+            'total' => 100.00,
+            'status' => Order::STATUS_ACTIVE,
+            'next_billing_date' => $billedPeriod->toDateString(),
+            'next_invoice_date' => $nextPeriod->toDateString(),
+        ]);
+
+        $item = OrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $product->id,
+            'product_name' => $product->name,
+            'billing_cycle' => 'monthly',
+            'quantity' => 1,
+            'unit_price' => 100.00,
+            'total' => 100.00,
+            'last_billing_date' => $billedPeriod->toDateString(),
+            'next_billing_date' => $billedPeriod->toDateString(),
+            'next_invoice_date' => $nextPeriod->toDateString(),
+            'billing_cycles_count' => 1,
+        ]);
+
+        $result = app(BillingService::class)->processRecurringBilling($asOf);
+
+        $this->assertSame(1, $result['invoices_generated']);
+        $this->assertSame(0, $result['errors']);
+
+        $invoice = Invoice::where('order_id', $order->id)->sole();
+        $this->assertSame($nextPeriod->toDateString(), $invoice->items()->sole()->billed_due_date->toDateString());
+        $this->assertSame($nextPeriod->toDateString(), $item->fresh()->last_billing_date->toDateString());
+        $this->assertSame($nextPeriod->addMonth()->toDateString(), $item->fresh()->next_invoice_date->toDateString());
+    }
+
+    /**
+     * No open invoice exists for the period, but the candidate period equals
+     * the last billed period — the guard alone must refuse to bill it twice.
+     */
+    public function test_the_same_period_is_not_billed_twice(): void
+    {
+        $asOf = CarbonImmutable::parse('2026-11-23 00:00:00', 'Asia/Kolkata');
+        $period = CarbonImmutable::parse('2026-11-23 00:00:00', 'Asia/Kolkata');
+
+        $customer = $this->makeCustomer();
+        $product = $this->makeProduct(['price' => 100.00]);
+
+        $order = Order::create([
+            'customer_id' => $customer->id,
+            'product_id' => $product->id,
+            'order_number' => 'ORD-'.date('Y').'-'.str_pad((string) random_int(1, 99999), 5, '0', STR_PAD_LEFT),
+            'billing_cycle' => 'monthly',
+            'quantity' => 1,
+            'total' => 100.00,
+            'status' => Order::STATUS_ACTIVE,
+            'next_billing_date' => $period->toDateString(),
+            'next_invoice_date' => $period->toDateString(),
+        ]);
+
+        OrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $product->id,
+            'product_name' => $product->name,
+            'billing_cycle' => 'monthly',
+            'quantity' => 1,
+            'unit_price' => 100.00,
+            'total' => 100.00,
+            'last_billing_date' => $period->toDateString(),
+            'next_billing_date' => $period->toDateString(),
+            'next_invoice_date' => $period->toDateString(),
+            'billing_cycles_count' => 1,
+        ]);
+
+        $result = app(BillingService::class)->processRecurringBilling($asOf);
+
+        $this->assertSame(0, $result['invoices_generated']);
+        $this->assertSame(0, $result['errors']);
+        $this->assertSame(0, Invoice::count());
+    }
+
+    /**
+     * The first run's line records billed_due_date = 2026-12-01. A re-armed
+     * pointer back to that same period must not generate a second invoice.
+     */
+    public function test_a_rearmed_item_does_not_rebill_its_just_billed_period(): void
+    {
+        $asOf = CarbonImmutable::parse('2026-11-23 00:00:00', 'Asia/Kolkata');
+        $billedPeriod = CarbonImmutable::parse('2026-11-01 00:00:00', 'Asia/Kolkata');
+        $nextPeriod = $billedPeriod->addMonth();
+        $this->setRenewalWindow(21);
+
+        $customer = $this->makeCustomer();
+        $product = $this->makeProduct(['price' => 100.00]);
+
+        $order = Order::create([
+            'customer_id' => $customer->id,
+            'product_id' => $product->id,
+            'order_number' => 'ORD-'.date('Y').'-'.str_pad((string) random_int(1, 99999), 5, '0', STR_PAD_LEFT),
+            'billing_cycle' => 'monthly',
+            'quantity' => 1,
+            'total' => 100.00,
+            'status' => Order::STATUS_ACTIVE,
+            'next_billing_date' => $billedPeriod->toDateString(),
+            'next_invoice_date' => $nextPeriod->toDateString(),
+        ]);
+
+        $item = OrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $product->id,
+            'product_name' => $product->name,
+            'billing_cycle' => 'monthly',
+            'quantity' => 1,
+            'unit_price' => 100.00,
+            'total' => 100.00,
+            'last_billing_date' => $billedPeriod->toDateString(),
+            'next_billing_date' => $billedPeriod->toDateString(),
+            'next_invoice_date' => $nextPeriod->toDateString(),
+            'billing_cycles_count' => 1,
+        ]);
+
+        $service = app(BillingService::class);
+        $first = $service->processRecurringBilling($asOf);
+
+        $this->assertSame(1, $first['invoices_generated']);
+        $invoice = Invoice::where('order_id', $order->id)->sole();
+        $this->assertSame($nextPeriod->toDateString(), $invoice->items()->sole()->billed_due_date->toDateString());
+
+        // Simulate a re-arm of both pointers to the period just billed.
+        $item->update(['next_invoice_date' => $nextPeriod->toDateString()]);
+        $order->update(['next_invoice_date' => $nextPeriod->toDateString()]);
+
+        $second = $service->processRecurringBilling($asOf);
+
+        $this->assertSame(0, $second['invoices_generated']);
+        $this->assertSame(0, $second['errors']);
+        $this->assertSame(1, Invoice::count());
     }
 
     /**
@@ -973,6 +1133,75 @@ class BillingServiceTest extends TestCase
         $this->assertSame('Attached by admin', $invoice->notes);
         $this->assertSame(1, $invoice->items()->count());
         $this->assertSame('Extra Storage — Monthly', $invoice->items()->sole()->description);
+    }
+
+    /**
+     * Regression: a manual invoice's header total must come from the same line
+     * amounts its items bill. A divergent order header (total 1000, one line of
+     * 100) must not leak into either the order-time or the next-period invoice.
+     */
+    public function test_invoice_total_follows_line_sum_when_order_header_diverges(): void
+    {
+        GstSetting::where('id', 1)->update([
+            'state_code' => '27',
+            'cgst_rate' => 9,
+            'sgst_rate' => 9,
+            'igst_rate' => 18,
+            'enabled' => 1,
+            'tax_mode' => GstSetting::TAX_MODE_GLOBAL,
+        ]);
+
+        $customer = $this->makeCustomer();
+        $customer->update(['state_code' => '27']);
+
+        $product = $this->makeProduct(['name' => 'Shared Hosting', 'price' => 100.00]);
+
+        $order = Order::create([
+            'customer_id' => $customer->id,
+            'product_id' => $product->id,
+            'order_number' => 'ORD-'.date('Y').'-'.str_pad((string) random_int(1, 99999), 5, '0', STR_PAD_LEFT),
+            'billing_cycle' => 'monthly',
+            'quantity' => 1,
+            'total' => 1000.00, // deliberately divergent from the single 100.00 line
+            'status' => Order::STATUS_ACTIVE,
+            'next_billing_date' => now()->addMonth()->toDateString(),
+            'next_invoice_date' => now()->addMonth()->toDateString(),
+        ]);
+
+        OrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $product->id,
+            'product_name' => $product->name,
+            'billing_cycle' => 'monthly',
+            'quantity' => 1,
+            'unit_price' => 100.00,
+            'total' => 100.00,
+            'next_billing_date' => now()->addMonth()->toDateString(),
+            'next_invoice_date' => now()->addMonth()->toDateString(),
+            'billing_cycles_count' => 1,
+        ]);
+
+        $service = app(BillingService::class);
+
+        $invoices = [
+            $service->createInvoiceForOrder($order),
+            $service->createInvoiceForNextPeriod($order),
+        ];
+
+        foreach ($invoices as $invoice) {
+            $lineSum = round((float) $invoice->items()->sum('total'), 2);
+
+            $this->assertSame(100.00, $lineSum, 'The invoice bills the single 100.00 line.');
+            $this->assertSame(100.00, round((float) $invoice->amount, 2), 'The header amount comes from the lines, not the divergent order header.');
+            $this->assertSame(round($lineSum + (float) $invoice->tax, 2), round((float) $invoice->total, 2));
+        }
+    }
+
+    private function setRenewalWindow(int $days): void
+    {
+        $settings = app(BillingSettings::class);
+        $settings->renewal_invoice_days = $days;
+        $settings->save();
     }
 
     private function makeCustomer(): Customer

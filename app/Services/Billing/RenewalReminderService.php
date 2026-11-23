@@ -41,10 +41,11 @@ use RuntimeException;
  * The client email is gated on `renewal.upcoming` / mail; a disabled channel
  * dispatches no email but the in-app notification may still go out.
  *
- * remind() returns whether the client EMAIL dispatched — not merely whether
- * anything happened. A missing/inactive template or a mail transport failure
- * therefore fails the run instead of reporting a success the customer never
- * received. The two faults differ in bookkeeping: a missing template is an
+ * remind() returns whether the rung reached the customer through any channel —
+ * email or in-app — with no configuration or transport fault. A missing/inactive
+ * template or a mail transport failure therefore fails the run even when the
+ * in-app notification went out. The two faults differ in bookkeeping: a missing
+ * template is an
  * ops configuration fault, so the portal notification still goes out and the
  * rung is still recorded (fixing the template must not unleash a backlog of
  * reminders); a transport failure records nothing so the next run retries it.
@@ -104,17 +105,18 @@ final class RenewalReminderService
      * (30, 15 or 7 in a `30,15,7` ladder). The command decides which rung is
      * due; this method only guarantees it goes out once.
      *
-     * The return value means "the client EMAIL was dispatched" — it is the
-     * signal RenewalsRemindCommand turns into a non-zero exit, so a run with a
-     * broken template or mail transport can never look green.
+     * The return value means "the reminder reached the customer through at
+     * least one channel" — it is the signal RenewalsRemindCommand turns into a
+     * non-zero exit, so a run with a broken template or mail transport can
+     * never look green even when the in-app channel succeeded.
      *
      * A missing/inactive template is a configuration fault: it is logged at
      * error level and returns false, but the portal notification still goes
      * out and the rung is still recorded, so the customer is not reminded
      * every day while ops fixes the template. A transport failure is retried
      * on the next run instead, so it deliberately records nothing even when
-     * the in-app channel succeeded. An order with no linked user email
-     * dispatches no email and therefore returns false.
+     * the in-app channel succeeded. An order with no linked user email and no
+     * in-app channel returns false because it reached nobody.
      *
      * Idempotent for the rung: a rung already resolved for the order's
      * CURRENT cycle — sent or suppressed — is a no-op that reports success,
@@ -261,7 +263,7 @@ final class RenewalReminderService
             }
         }
 
-        return $emailDispatched;
+        return ! $emailTransportFailed && ! $templateMissing && ($emailDispatched || $inAppSent);
     }
 
     /**

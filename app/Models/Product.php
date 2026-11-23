@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['name', 'product_group_id', 'description', 'price', 'billing_cycle', 'payment_type', 'setup_fee', 'provisioning_module', 'server_group_id', 'welcome_email_template_id', 'require_domain', 'quantity_behaviour', 'recurring_cycles_limit', 'auto_terminate_value', 'auto_terminate_unit', 'prorata_enabled', 'prorata_date', 'prorata_charge_next_month', 'early_renewal_mode', 'early_renewal_days', 'require_public_ip', 'require_private_ip', 'show_in_order', 'show_in_affiliate', 'only_admin', 'sort_order', 'status', 'is_bundle', 'gst_enabled', 'gst_rate', 'gst_type', 'cgst_rate', 'sgst_rate', 'igst_rate'])]
+#[Fillable(['name', 'product_group_id', 'description', 'price', 'billing_cycle', 'payment_type', 'setup_fee', 'provisioning_module', 'server_group_id', 'welcome_email_template_id', 'require_domain', 'quantity_behaviour', 'recurring_cycles_limit', 'auto_terminate_value', 'auto_terminate_unit', 'prorata_enabled', 'prorata_date', 'prorata_charge_next_month', 'require_public_ip', 'require_private_ip', 'show_in_order', 'show_in_affiliate', 'only_admin', 'sort_order', 'status', 'is_bundle', 'gst_enabled', 'gst_rate', 'gst_type', 'cgst_rate', 'sgst_rate', 'igst_rate'])]
 class Product extends Model
 {
     protected $casts = [
@@ -26,8 +26,6 @@ class Product extends Model
         'prorata_enabled' => 'boolean',
         'prorata_date' => 'integer',
         'prorata_charge_next_month' => 'boolean',
-        'early_renewal_mode' => 'string',
-        'early_renewal_days' => 'array',
         'require_public_ip' => 'boolean',
         'require_private_ip' => 'boolean',
         'show_in_order' => 'boolean',

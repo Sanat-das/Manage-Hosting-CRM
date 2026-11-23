@@ -445,7 +445,7 @@ class BillingService
         return $this->createWithItems([
             'customer_id' => $order->customer_id,
             'order_id' => $order->id,
-            'amount' => (float) $order->total,
+            'amount' => round(array_sum(array_column($items, 'total')), 2),
             'status' => Invoice::STATUS_DRAFT,
             'due_date' => now()->addDays(7)->toDateString(),
             'notes' => $notes ?? "Invoice for order {$order->order_number} — {$productName} ({$order->billing_cycle})",
@@ -486,7 +486,7 @@ class BillingService
         return $this->createPeriodInvoice($order, $items, [
             'customer_id' => $order->customer_id,
             'order_id' => $order->id,
-            'amount' => (float) $order->total,
+            'amount' => round(array_sum(array_column($items, 'total')), 2),
             'status' => Invoice::STATUS_DRAFT,
             'due_date' => now()->addDays(7)->toDateString(),
             'notes' => $notes ?? "Invoice for order {$order->order_number} — {$productName} ({$order->billing_cycle})",
@@ -1007,9 +1007,9 @@ class BillingService
      *    up to 90 days early);
      *  - within each order, bills ONLY the items that are actually due (item
      *    cycle consumes months, item next_invoice_date <= today + window, no
-     *    open invoice for the same period, not already billed within its
-     *    current cycle, total > 0, and the item's recurring-cycles limit is
-     *    not exhausted) —
+     *    open invoice for the same period or an unpaid earlier period, not
+     *    already billed for that period, total > 0, and the item's
+     *    recurring-cycles limit is not exhausted) —
      *    one invoice per order with one line per due item; a due item with
      *    total <= 0 is never invoiced but still advances on its own schedule;
      *  - issues the invoice due on the EARLIEST due item's own next_invoice_date
@@ -1136,14 +1136,17 @@ class BillingService
                         continue;
                     }
 
-                    // Once-per-cycle guard: when the window is wider than the
-                    // item's cycle, the advanced date is still inside the window
-                    // on the next run. Skip an item already billed within its
-                    // current cycle; legacy items (no last_billing_date) stay
-                    // eligible, and a long-overdue item still catches up one
-                    // period per run (last + cycle <= today).
+                    // Period-based once-per-cycle guard: last_billing_date
+                    // records the PERIOD this item last billed, not the day the
+                    // cron ran. Skip only when the candidate period is the same
+                    // as, or older than, the last billed period — a late or
+                    // overdue item still catches up one period per run, and an
+                    // early-window item can bill its next period on schedule.
+                    // Legacy items (no last_billing_date) stay eligible;
+                    // duplicate protection for a period that already has an
+                    // open invoice comes from the net above, not a run timer.
                     if ($item->last_billing_date !== null
-                        && CarbonImmutable::parse($item->last_billing_date)->addMonths($cycleMonths)->gt($today)) {
+                        && ! CarbonImmutable::parse($dueDate)->gt(CarbonImmutable::parse($item->last_billing_date))) {
                         continue;
                     }
 
@@ -1189,6 +1192,23 @@ class BillingService
                         continue;
                     }
 
+                    // Outstanding-invoice block: an unpaid renewal invoice
+                    // linked to this item blocks only FUTURE early-generation
+                    // periods, matching WHMCS; voiding or paying it releases
+                    // the block. A period already due still bills, so a late
+                    // or overdue renewal is never suppressed by an older
+                    // unpaid invoice. Legacy lines remain covered by the
+                    // same-period duplicate net above, and unrelated invoices
+                    // (e.g. upgrades) do not block this item.
+                    if (CarbonImmutable::parse($dueDate)->gt($today)
+                        && $order->invoices()
+                            ->whereIn('status', [Invoice::STATUS_SENT, Invoice::STATUS_OVERDUE, Invoice::STATUS_PARTIAL])
+                            ->whereHas('items', fn ($query) => $query
+                                ->where('order_item_id', $item->id))
+                            ->exists()) {
+                        continue;
+                    }
+
                     $dueItems[] = ['item' => $item, 'cycle' => $cycle, 'cycleMonths' => $cycleMonths, 'total' => $total, 'dueDate' => $dueDate];
                 }
 
@@ -1201,7 +1221,7 @@ class BillingService
                     $item->update([
                         'next_billing_date' => $advancedTo,
                         'next_invoice_date' => $advancedTo,
-                        'last_billing_date' => $today->toDateString(),
+                        'last_billing_date' => CarbonImmutable::parse($due['advanceFrom'])->toDateString(),
                         'billing_cycles_count' => $item->billing_cycles_count !== null
                             ? (int) $item->billing_cycles_count + 1
                             : null,
@@ -1281,7 +1301,7 @@ class BillingService
                         $item = $due['item'];
                         $item->update([
                             'next_invoice_date' => CarbonImmutable::parse($due['dueDate'])->addMonths($due['cycleMonths'])->toDateString(),
-                            'last_billing_date' => $today->toDateString(),
+                            'last_billing_date' => CarbonImmutable::parse($due['dueDate'])->toDateString(),
                             'billing_cycles_count' => $item->billing_cycles_count !== null
                                 ? (int) $item->billing_cycles_count + 1
                                 : null,

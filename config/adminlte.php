@@ -345,7 +345,6 @@ return [
             'icon' => 'bi bi-chat-dots',
             'can' => 'admin.panel',
             'submenu' => [
-                ['text' => 'Inbox', 'route' => 'admin.chat.inbox', 'icon' => 'bi bi-dot', 'can' => 'chat.view'],
                 ['text' => 'Conversations', 'route' => 'admin.chat.index', 'icon' => 'bi bi-dot', 'can' => 'chat.view'],
                 ['text' => 'Saved Replies', 'route' => 'admin.chat.canned-replies.index', 'icon' => 'bi bi-dot', 'can' => 'chat.view'],
                 ['text' => 'Satisfaction', 'route' => 'admin.chat.satisfaction', 'icon' => 'bi bi-dot', 'can' => 'chat.manage'],
@@ -453,18 +452,6 @@ return [
             'route' => 'admin.settings.index',
             'icon' => 'bi bi-gear',
             'can' => 'settings.view',
-        ],
-        [
-            'text' => 'GST Settings',
-            'route' => 'admin.gst-settings.edit',
-            'icon' => 'bi bi-percent',
-            'can' => 'settings.view',
-        ],
-        [
-            'text' => 'Tax Rates',
-            'route' => 'admin.tax-rates.index',
-            'icon' => 'bi bi-percent',
-            'can' => 'tax-rates.view',
         ],
         [
             'text' => 'Email Templates',

@@ -36,6 +36,7 @@ use App\Support\ChatNavbar;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
@@ -953,10 +954,18 @@ class ChatController extends Controller
     /**
      * The operator queue: waiting and active customer conversations.
      */
-    public function inbox(Request $request): JsonResponse
+    public function inbox(Request $request): JsonResponse|RedirectResponse
     {
         Gate::authorize('viewAny', ChatConversation::class);
         abort_unless($request->user()->hasPermission('chat.manage'), 403);
+
+        // This is a polling endpoint for the Live Chat page, not a page of its
+        // own. A human navigating here directly should land on the UI that
+        // consumes it; the 5-second poll sends Accept: application/json and is
+        // unaffected.
+        if (! $request->wantsJson()) {
+            return redirect()->route('admin.chat.index');
+        }
 
         $conversations = ChatConversation::query()
             ->where('type', ChatConversation::TYPE_CUSTOMER_INBOX)

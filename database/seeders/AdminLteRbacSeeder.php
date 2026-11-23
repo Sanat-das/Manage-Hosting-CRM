@@ -97,8 +97,6 @@ class AdminLteRbacSeeder extends Seeder
             'devices.manage' => 'Manage Devices',
             'ports.view' => 'View Ports & Connections',
             'ports.manage' => 'Manage Ports & Connections',
-            'tax-rates.view' => 'View Tax Rates',
-            'tax-rates.manage' => 'Manage Tax Rates',
             'product-bundles.view' => 'View Product Bundles',
             'product-bundles.manage' => 'Manage Product Bundles',
             'product-upgrades.view' => 'View Product Upgrades',

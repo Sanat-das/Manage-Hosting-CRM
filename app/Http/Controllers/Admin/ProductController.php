@@ -466,8 +466,6 @@ class ProductController extends Controller
             'prorata_enabled' => (bool) ($validated['prorata_enabled'] ?? false),
             'prorata_date' => filled($validated['prorata_date'] ?? null) ? (int) $validated['prorata_date'] : null,
             'prorata_charge_next_month' => (bool) ($validated['prorata_charge_next_month'] ?? false),
-            'early_renewal_mode' => $validated['early_renewal_mode'] ?? 'default',
-            'early_renewal_days' => $validated['early_renewal_days'] ?? null,
             'provisioning_module' => $validated['provisioning_module'],
             'server_group_id' => $validated['server_group_id'] ?? null,
             'welcome_email_template_id' => $validated['welcome_email_template_id'] ?? null,
