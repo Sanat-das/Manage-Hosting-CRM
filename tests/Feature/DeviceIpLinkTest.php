@@ -391,18 +391,18 @@ class DeviceIpLinkTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_create_form_renders_the_picker_block(): void
+    public function test_create_form_does_not_render_the_ip_picker(): void
     {
         $response = $this->actingAsAdmin()->get(route('admin.devices.create'));
 
         $response->assertOk();
-        $response->assertSee('data-ip-picker', false);
-        $response->assertSee('data-ip-search-input', false);
-        $response->assertSee('name="ip_picker_present"', false);
-        $response->assertSee(route('admin.ip-addresses.search'), false);
+        $response->assertDontSee('data-ip-picker', false);
+        $response->assertDontSee('data-ip-search-input', false);
+        $response->assertDontSee('name="ip_picker_present"', false);
+        $response->assertDontSee('name="ip_address_ids[]"', false);
     }
 
-    public function test_edit_form_pre_renders_chips_for_linked_ips(): void
+    public function test_edit_form_renders_the_ip_assignment_popup_without_the_inline_picker(): void
     {
         $subnet = $this->makeSubnet('Chip Subnet');
         $asset = $this->makeAsset('IP-EDIT-CHIP');
@@ -411,14 +411,14 @@ class DeviceIpLinkTest extends TestCase
         $response = $this->actingAsAdmin()->get(route('admin.devices.edit', $asset));
 
         $response->assertOk();
-        $response->assertSee('data-ip-picker', false);
-        $response->assertSee('data-ip-id="'.$ip->id.'"', false);
-        $response->assertSee('name="ip_address_ids[]"', false);
-        $response->assertSee('value="'.$ip->id.'"', false);
-        $response->assertSee('Chip Subnet');
+        $response->assertSee('device-ip-assignment', false);
+        $response->assertDontSee('data-ip-picker', false);
+        $response->assertDontSee('data-ip-id="'.$ip->id.'"', false);
+        $response->assertDontSee('name="ip_address_ids[]"', false);
+        $response->assertDontSee('name="ip_picker_present"', false);
     }
 
-    public function test_edit_form_pre_renders_chips_with_the_subnet_vlan(): void
+    public function test_edit_form_does_not_pre_render_linked_ip_chips(): void
     {
         $vlan = $this->makeVlan('Private IPs', 102);
         $subnet = $this->makeSubnet('Edge Subnet', $vlan);
@@ -428,8 +428,9 @@ class DeviceIpLinkTest extends TestCase
         $response = $this->actingAsAdmin()->get(route('admin.devices.edit', $asset));
 
         $response->assertOk();
-        $response->assertSee('data-ip-id="'.$ip->id.'"', false);
-        $response->assertSee('10.95.12.150 — Edge Subnet · Private IPs (102)', false);
+        $response->assertSee('device-ip-assignment', false);
+        $response->assertDontSee('data-ip-id="'.$ip->id.'"', false);
+        $response->assertDontSee('10.95.12.150 — Edge Subnet · Private IPs (102)', false);
     }
 
     public function test_ip_chips_repopulate_after_a_validation_error(): void
@@ -451,7 +452,8 @@ class DeviceIpLinkTest extends TestCase
         $this->actingAsAdmin()
             ->get(route('admin.devices.edit', $asset))
             ->assertOk()
-            ->assertSee('data-ip-id="'.$ip->id.'"', false);
+            ->assertSee('device-ip-assignment', false)
+            ->assertDontSee('data-ip-id="'.$ip->id.'"', false);
     }
 
     public function test_attach_via_asset_form_sets_polymorphic_assignment_and_writes_history(): void
@@ -470,7 +472,7 @@ class DeviceIpLinkTest extends TestCase
         $response->assertSessionHasNoErrors();
 
         $fresh = $ip->fresh();
-        $this->assertSame('device', $fresh->assigned_to_type);
+        $this->assertSame(Device::class, $fresh->assigned_to_type);
         $this->assertSame($asset->id, $fresh->assigned_to_id);
         $this->assertSame($asset->id, $fresh->device_id);
         $this->assertSame('assigned', $fresh->type);
@@ -480,7 +482,7 @@ class DeviceIpLinkTest extends TestCase
         $this->assertSame('assigned', $history->action);
         $this->assertNull($history->previous_assigned_to_type);
         $this->assertNull($history->previous_assigned_to_id);
-        $this->assertSame('device', $history->new_assigned_to_type);
+        $this->assertSame(Device::class, $history->new_assigned_to_type);
         $this->assertSame($asset->id, $history->new_assigned_to_id);
 
         $snapshot = json_decode($history->ip_address_snapshot, true);
@@ -504,7 +506,7 @@ class DeviceIpLinkTest extends TestCase
         $this->actingAsAdmin()->put(route('admin.devices.update', $asset), $payload)->assertSessionHasNoErrors();
 
         $this->assertSame(1, IpAllocationHistory::where('ip_address_id', $ip->id)->where('action', 'assigned')->count());
-        $this->assertSame('device', $ip->fresh()->assigned_to_type);
+        $this->assertSame(Device::class, $ip->fresh()->assigned_to_type);
     }
 
     public function test_detach_restores_available_and_writes_released_history(): void
@@ -533,12 +535,12 @@ class DeviceIpLinkTest extends TestCase
         $this->assertSame('available', $fresh->type);
 
         $history = IpAllocationHistory::where('ip_address_id', $ip->id)->where('action', 'released')->sole();
-        $this->assertSame('device', $history->previous_assigned_to_type);
+        $this->assertSame(Device::class, $history->previous_assigned_to_type);
         $this->assertSame($asset->id, $history->previous_assigned_to_id);
         $this->assertNull($history->new_assigned_to_type);
 
         $snapshot = json_decode($history->ip_address_snapshot, true);
-        $this->assertSame('device', $snapshot['assigned_to_type']);
+        $this->assertSame(Device::class, $snapshot['assigned_to_type']);
     }
 
     public function test_ip_assigned_to_a_hosting_account_is_rejected_by_the_asset_form(): void

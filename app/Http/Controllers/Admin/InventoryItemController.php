@@ -97,7 +97,7 @@ class InventoryItemController extends Controller
 
     public function show(InventoryItem $inventoryItem): View
     {
-        $inventoryItem->load(['device', 'manufacturer', 'parent']);
+        $inventoryItem->load(['device', 'manufacturer', 'parent', 'ipAddresses.subnet']);
         $children = $inventoryItem->children()->with('device')->orderBy('name')->get();
 
         return view('admin.inventory_items.show', ['item' => $inventoryItem, 'children' => $children]);

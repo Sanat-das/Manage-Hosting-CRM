@@ -6,9 +6,9 @@ namespace Tests\Feature\Chat;
 
 use App\Models\ChatConversation;
 use App\Models\ChatConversationMessage;
+use App\Models\TicketDepartment;
 use App\Services\ChatService;
 use App\Services\TicketService;
-use App\Models\TicketDepartment;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
 use Tests\TestCase;

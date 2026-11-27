@@ -19,6 +19,9 @@ import 'admin-lte'
 // any page without a [data-dashboard-widget-grid].
 import './dashboard-widgets'
 
+// Hosting service panel — self-guarding: no-ops without its root element.
+import './admin/service-controls'
+
 /**
  * Initialise an optional plugin only when its global is present.
  * Plugin libraries (ApexCharts, jsVectorMap, FullCalendar, Sortable) are

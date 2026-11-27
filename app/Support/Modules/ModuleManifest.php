@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Support\Modules;
 
+use Composer\Semver\Semver;
+
 /**
  * Value object wrapping a parsed module.json.
  *
@@ -137,9 +139,9 @@ class ModuleManifest
         $appConstraint = $requires['app'] ?? '>=1.0.0';
         $phpConstraint = $requires['php'] ?? '>=8.0';
 
-        if (class_exists(\Composer\Semver\Semver::class)) {
-            return \Composer\Semver\Semver::satisfies(app()->version(), $appConstraint)
-                && \Composer\Semver\Semver::satisfies(PHP_VERSION, $phpConstraint);
+        if (class_exists(Semver::class)) {
+            return Semver::satisfies(app()->version(), $appConstraint)
+                && Semver::satisfies(PHP_VERSION, $phpConstraint);
         }
 
         return $this->satisfiesFallback(app()->version(), $appConstraint)

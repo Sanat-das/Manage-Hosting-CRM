@@ -16,6 +16,7 @@ use App\Models\ServiceInstance;
 use App\Models\User;
 use App\Services\HostingService;
 use App\Services\OrderService;
+use App\Services\Provisioning\ManualProvisioner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -43,7 +44,7 @@ class ProvisioningOptionsResourceTest extends TestCase
 
         Http::fake($this->fakeCloneSuccess('gold-win01'));
 
-        $result = app(\App\Services\Provisioning\ManualProvisioner::class)->provision($account, 'hyperv', 'gold-win01');
+        $result = app(ManualProvisioner::class)->provision($account, 'hyperv', 'gold-win01');
 
         $this->assertTrue($result->success);
         $joined = implode("\n", $this->bodies());
@@ -75,7 +76,7 @@ class ProvisioningOptionsResourceTest extends TestCase
 
         Http::fake();
 
-        $result = app(\App\Services\Provisioning\ManualProvisioner::class)->provision($account, 'hyperv', 'gold-win01');
+        $result = app(ManualProvisioner::class)->provision($account, 'hyperv', 'gold-win01');
 
         $this->assertFalse($result->success);
         $this->assertStringContainsString('missing required configuration options', strtolower((string) $result->message));
@@ -93,7 +94,7 @@ class ProvisioningOptionsResourceTest extends TestCase
 
         Http::fake($this->fakeCloneSuccess('gold-win01'));
 
-        $result = app(\App\Services\Provisioning\ManualProvisioner::class)->provision($account, 'hyperv', 'gold-win01');
+        $result = app(ManualProvisioner::class)->provision($account, 'hyperv', 'gold-win01');
 
         $this->assertTrue($result->success);
         $joined = implode("\n", $this->bodies());

@@ -12,7 +12,6 @@
  * without them — which is how the pipeline's fresh-clone job failed while
  * the same command passed on a Windows workstation.
  */
-
 $root = dirname(__DIR__);
 $manifest = $root.'/public/build/manifest.json';
 

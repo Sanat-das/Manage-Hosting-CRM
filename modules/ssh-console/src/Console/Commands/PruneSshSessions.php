@@ -62,6 +62,7 @@ final class PruneSshSessions extends Command
             // Gracefully handle missing table (fresh install before migrations).
             if (! $this->tableExists()) {
                 $this->warn('Table ssh_console_sessions does not exist — nothing to prune.');
+
                 return self::SUCCESS;
             }
 
@@ -78,15 +79,18 @@ final class PruneSshSessions extends Command
                 ->get(['id', 'token', 'started_at', 'updated_at']);
         } catch (QueryException $e) {
             $this->warn('Could not query ssh_console_sessions (table missing or unavailable): '.$e->getMessage());
+
             return self::SUCCESS;
         } catch (Throwable $e) {
             report($e);
             $this->error('Failed to query stale SSH sessions: '.$e->getMessage());
+
             return self::FAILURE;
         }
 
         if ($stale->isEmpty()) {
             $this->info('No stale SSH sessions found.');
+
             return self::SUCCESS;
         }
 
@@ -119,6 +123,7 @@ final class PruneSshSessions extends Command
                     // Already finalized by a concurrent request — still purge
                     // cache keys for hygiene.
                     $this->purgeCache((string) $session->token);
+
                     continue;
                 }
 

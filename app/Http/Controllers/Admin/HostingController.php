@@ -22,6 +22,7 @@ use App\Models\ProvisioningEvent;
 use App\Models\Server;
 use App\Models\ServiceInstance;
 use App\Models\SslCertificate;
+use App\Models\Vlan;
 use App\Services\Billing\BillingService;
 use App\Services\HostingService;
 use App\Services\Integrations\IntegrationRegistry;
@@ -33,6 +34,8 @@ use App\Services\Provisioning\HypervTemplateCatalog;
 use App\Services\Provisioning\ManualProvisioner;
 use App\Services\Provisioning\ProvisioningDispatcher;
 use App\Services\Provisioning\ProvisioningEventRecorder;
+use App\Services\Provisioning\ServiceControlsDescriptor;
+use App\Services\Provisioning\ServiceInstanceAdminService;
 use App\Services\Provisioning\VmBuildDispatcher;
 use App\Services\Provisioning\VmGuestCredentialStore;
 use App\Services\Provisioning\VmOperationConflictException;
@@ -44,6 +47,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -83,6 +87,8 @@ class HostingController extends Controller
         private readonly VmStatusPresenter $vmStatusPresenter,
         private readonly VmBuildDispatcher $vmBuildDispatcher,
         private readonly VmOperationDispatcher $vmOperationDispatcher,
+        private readonly ServiceInstanceAdminService $serviceInstanceAdmin,
+        private readonly ServiceControlsDescriptor $controls,
     ) {}
 
     public function index(Request $request): View
@@ -193,8 +199,20 @@ class HostingController extends Controller
     public function show(HostingAccount $hostingAccount): View
     {
         $hostingAccount->load([
-            'customer.user', 'product', 'product.moduleLinks', 'server', 'order', 'order.domain', 'order.invoices', 'order.items',
+            'customer.user',
+            'product', 'product.moduleLinks',
+            'server',
+            'order', 'order.domain', 'order.invoices', 'order.items',
         ]);
+
+        // Read-only resolver: the Service Instances page is gone, so a GET must
+        // never create a ServiceInstance row here (serviceForHosting() would).
+        $serviceInstance = $this->resolveServiceInstance($hostingAccount);
+
+        // Eligible move targets for the Service lifecycle card. Shared with
+        // edit() so both surfaces offer the same choices; the shared service
+        // still re-checks every guard on submit.
+        $moveTargets = $this->moveTargetsFor($serviceInstance);
 
         $audit = AuditLog::query()
             ->where('entity_type', 'hosting_account')
@@ -322,86 +340,6 @@ class HostingController extends Controller
             ->orderByDesc('created_at')
             ->get();
 
-        // Direct module actions for this account's product: every enabled
-        // module link that implements provisioning contributes buttons. For
-        // builtins the driver is resolved via IntegrationRegistry, for plugins
-        // via ModuleManager fallback.
-        $provisioningModules = [];
-        $computeCards = [];
-        $productLinks = $hostingAccount->product?->moduleLinks()->where('enabled', true)->get() ?? collect();
-        foreach ($productLinks as $link) {
-            $slug = trim((string) ($link->module_slug ?? ''));
-            if ($slug === '') {
-                continue;
-            }
-
-            $driver = null;
-            $name = $registry->nameFor($slug);
-
-            if ($registry->has($slug)) {
-                $candidate = $registry->instanceFor($slug);
-                if ($candidate !== null && method_exists($candidate, 'provision')) {
-                    $driver = $candidate;
-                }
-            } else {
-                $mod = $manager->find($slug);
-                if ($mod !== null && $mod->status === Module::STATUS_ACTIVE) {
-                    $driver = $manager->capabilityInstance($mod, 'provisioning');
-                    $name = $mod->name ?? $name;
-                }
-            }
-
-            if ($driver === null) {
-                continue;
-            }
-
-            // Provide a pseudo-module object so the view's $mod->slug / $mod->name keep working
-            $pseudoModule = (object) ['slug' => $slug, 'name' => $name, 'id' => null];
-
-            $provisioningModules[] = [
-                'module' => $pseudoModule,
-                'slug' => $slug,
-                'name' => $name,
-                'mode' => $link->provisioning_mode ?? 'auto',
-            ];
-
-            // Compute modules own a VM card on this page. Hyper-V keeps its
-            // dedicated partial (guest credentials, reset, VHD handling);
-            // every other compute module renders the shared card.
-            if ($slug !== 'hyperv' && ComputeTemplateCatalog::supports($slug) && $hostingAccount->server !== null) {
-                try {
-                    $rawCfg = is_array($link->config) ? $link->config : [];
-                    $dec = $registry->decryptConfigFor($slug, $rawCfg);
-                    $allowed = ComputeTemplateCatalog::sanitizeAllowed(
-                        $slug,
-                        is_array($dec['allowed_templates'] ?? null) ? $dec['allowed_templates'] : [],
-                    );
-
-                    $server = $hostingAccount->server;
-                    $options = ComputeTemplateCatalog::options($server, $slug, $allowed);
-                    $optionIds = array_column($options, 'id');
-                    $default = ComputeTemplateCatalog::default($server, $slug);
-
-                    $computeCards[$slug] = [
-                        'slug' => $slug,
-                        'name' => $name,
-                        'mode' => $link->provisioning_mode ?? 'auto',
-                        'templateKey' => ComputeTemplateCatalog::templateKey($slug),
-                        'templateLabel' => ComputeTemplateCatalog::templateLabel($slug),
-                        'options' => $options,
-                        'default' => $default !== null && in_array($default, $optionIds, true) ? $default : ($optionIds[0] ?? null),
-                        'curatedCount' => count(ComputeTemplateCatalog::curatedIds($server, $slug)),
-                        'noEffective' => $options === [] && ComputeTemplateCatalog::curatedIds($server, $slug) !== [],
-                        'canRestart' => method_exists($driver, 'restart'),
-                        'startAfterCreateDefault' => ! array_key_exists('start_after_create', $dec) || (bool) $dec['start_after_create'],
-                    ];
-                } catch (\Throwable) {
-                    // A template lookup failure must not break the page; the
-                    // module row still renders without a card.
-                }
-            }
-        }
-
         // Hyper-V effective templates for the admin Create modal (per-product restriction)
         $hypervEffectiveOptions = [];
         $hypervEffectiveDefault = null;
@@ -447,11 +385,11 @@ class HostingController extends Controller
 
         return view('admin.hosting.show', [
             'hostingAccount' => $hostingAccount,
+            'serviceInstance' => $serviceInstance,
+            'moveTargets' => $moveTargets,
             'modules' => $modules,
             'modulePanels' => $modulePanels,
             'moduleTools' => $moduleTools,
-            'provisioningModules' => $provisioningModules,
-            'computeCards' => $computeCards,
             'audit' => $audit,
             'packages' => $packages,
             'assignedIps' => $assignedIps,
@@ -557,17 +495,35 @@ class HostingController extends Controller
 
         $ipSubnets = IpSubnet::orderBy('subnet_cidr')->get(['id', 'name', 'subnet_cidr']);
 
+        $vlans = Vlan::orderBy('vlan_id')
+            ->get(['id', 'name', 'vlan_id'])
+            ->map(fn ($v): array => [
+                'value' => $v->id,
+                'label' => ($v->name ?: 'VLAN '.$v->vlan_id).' ('.$v->vlan_id.')',
+            ])
+            ->all();
+
         // Billing context for the Billing tab: the linked order (cycle,
         // dates, payment method, subscription id) plus the recurring amount
         // resolution used on the show page — the form pre-fills from these.
         $order = $hostingAccount->order;
         $recurringAmount = $this->recurringAmountFor($hostingAccount);
 
+        // Service lifecycle card on the Lifecycle tab: the same read-only
+        // resolver and move targets the show page used before the card moved.
+        $serviceInstance = $this->resolveServiceInstance($hostingAccount);
+        $moveTargets = $this->moveTargetsFor($serviceInstance);
+        $controls = $this->controls->describe($hostingAccount, $serviceInstance);
+
         return view('admin.hosting.edit', $options + [
             'hostingAccount' => $hostingAccount,
+            'serviceInstance' => $serviceInstance,
+            'moveTargets' => $moveTargets,
+            'controls' => $controls,
             'assignedIps' => $assignedIps,
             'availableIps' => $availableIps,
             'ipSubnets' => $ipSubnets,
+            'vlans' => $vlans,
             'packages' => $options['products'],
             'order' => $order,
             'billingItem' => $order?->items()->whereNull('product_addon_id')->where('product_id', $hostingAccount->product_id)->first()
@@ -910,6 +866,167 @@ class HostingController extends Controller
 
             return "Remote sync could not run: {$e->getMessage()}";
         }
+    }
+
+    /**
+     * Eligible move targets for the Service lifecycle card. Read-only: the
+     * view never queries, and an impossible move is not offered. The shared
+     * service still re-checks every guard on submit.
+     */
+    private function moveTargetsFor(?ServiceInstance $serviceInstance): Collection
+    {
+        if ($serviceInstance === null) {
+            return collect();
+        }
+
+        return Server::query()
+            ->where('status', 'active')
+            ->where('id', '!=', (int) $serviceInstance->server_id)
+            ->when(
+                in_array(strtolower(trim((string) $serviceInstance->provisioning_method)), ['proxmox', 'hyperv', 'virtualizor', 'cpanel', 'plesk', 'directadmin'], true),
+                fn ($query) => $query->where('server_type', strtolower(trim((string) $serviceInstance->provisioning_method))),
+            )
+            ->orderBy('name')
+            ->get(['id', 'name', 'server_type']);
+    }
+
+    /**
+     * Resolve the ServiceInstance mirrored by this hosting account without
+     * ever creating one. Order id first, then the HOST-<id> service tag — the
+     * same read-only lookup ManualProvisioner::findExistingService() uses.
+     */
+    private function resolveServiceInstance(HostingAccount $hostingAccount): ?ServiceInstance
+    {
+        $serviceInstance = null;
+
+        if ($hostingAccount->order_id !== null) {
+            $serviceInstance = ServiceInstance::where('order_id', $hostingAccount->order_id)->first();
+        }
+
+        if ($serviceInstance === null) {
+            $serviceInstance = ServiceInstance::where('service_tag', 'HOST-'.$hostingAccount->id)->first();
+        }
+
+        return $serviceInstance;
+    }
+
+    private function serviceLifecycleUrl(HostingAccount $hostingAccount): string
+    {
+        return route('admin.hosting.edit', $hostingAccount).'?'.http_build_query(['tab' => 'lifecycle']);
+    }
+
+    /**
+     * Map the shared service's descriptor onto a flash + redirect. Every
+     * outcome lands back on the Lifecycle tab that owns these actions.
+     *
+     * @param  array{success: bool, message: string, redirect: string}  $outcome
+     */
+    private function serviceOutcomeRedirect(HostingAccount $hostingAccount, array $outcome): RedirectResponse
+    {
+        return redirect()
+            ->to($this->serviceLifecycleUrl($hostingAccount))
+            ->with($outcome['success'] ? 'success' : 'error', $outcome['message']);
+    }
+
+    public function updateServiceStatus(Request $request, HostingAccount $hostingAccount): RedirectResponse
+    {
+        $serviceInstance = $this->resolveServiceInstance($hostingAccount);
+
+        if ($serviceInstance === null) {
+            return redirect()
+                ->to($this->serviceLifecycleUrl($hostingAccount))
+                ->with('error', 'No linked Service Instance was found for this hosting account.');
+        }
+
+        $validated = $request->validate(ServiceInstanceAdminService::updateRules());
+        $this->serviceInstanceAdmin->updateStatus($serviceInstance, $validated);
+
+        return redirect()
+            ->to($this->serviceLifecycleUrl($hostingAccount))
+            ->with('success', 'Service status updated.');
+    }
+
+    public function moveServer(Request $request, HostingAccount $hostingAccount): RedirectResponse
+    {
+        $serviceInstance = $this->resolveServiceInstance($hostingAccount);
+
+        if ($serviceInstance === null) {
+            return redirect()
+                ->to($this->serviceLifecycleUrl($hostingAccount))
+                ->with('error', 'No linked Service Instance was found for this hosting account.');
+        }
+
+        $validated = $request->validate(ServiceInstanceAdminService::moveRules());
+
+        return $this->serviceOutcomeRedirect($hostingAccount, $this->serviceInstanceAdmin->move(
+            $serviceInstance,
+            (int) $validated['server_id'],
+            (bool) ($validated['confirm_machine_handled'] ?? false),
+        ));
+    }
+
+    public function provisionService(HostingAccount $hostingAccount): RedirectResponse
+    {
+        $serviceInstance = $this->resolveServiceInstance($hostingAccount);
+
+        if ($serviceInstance === null) {
+            return redirect()
+                ->to($this->serviceLifecycleUrl($hostingAccount))
+                ->with('error', 'No linked Service Instance was found for this hosting account.');
+        }
+
+        return $this->serviceOutcomeRedirect(
+            $hostingAccount,
+            $this->serviceInstanceAdmin->provision($serviceInstance),
+        );
+    }
+
+    public function terminateService(HostingAccount $hostingAccount): RedirectResponse
+    {
+        $serviceInstance = $this->resolveServiceInstance($hostingAccount);
+
+        if ($serviceInstance === null) {
+            return redirect()
+                ->to($this->serviceLifecycleUrl($hostingAccount))
+                ->with('error', 'No linked Service Instance was found for this hosting account.');
+        }
+
+        return $this->serviceOutcomeRedirect(
+            $hostingAccount,
+            $this->serviceInstanceAdmin->terminate($serviceInstance),
+        );
+    }
+
+    public function serviceSuspend(HostingAccount $hostingAccount): RedirectResponse
+    {
+        $serviceInstance = $this->resolveServiceInstance($hostingAccount);
+
+        if ($serviceInstance === null) {
+            return redirect()
+                ->to($this->serviceLifecycleUrl($hostingAccount))
+                ->with('error', 'No linked Service Instance was found for this hosting account.');
+        }
+
+        return $this->serviceOutcomeRedirect(
+            $hostingAccount,
+            $this->serviceInstanceAdmin->suspend($serviceInstance),
+        );
+    }
+
+    public function serviceUnsuspend(HostingAccount $hostingAccount): RedirectResponse
+    {
+        $serviceInstance = $this->resolveServiceInstance($hostingAccount);
+
+        if ($serviceInstance === null) {
+            return redirect()
+                ->to($this->serviceLifecycleUrl($hostingAccount))
+                ->with('error', 'No linked Service Instance was found for this hosting account.');
+        }
+
+        return $this->serviceOutcomeRedirect(
+            $hostingAccount,
+            $this->serviceInstanceAdmin->unsuspend($serviceInstance),
+        );
     }
 
     public function suspend(Request $request, HostingAccount $hostingAccount): RedirectResponse

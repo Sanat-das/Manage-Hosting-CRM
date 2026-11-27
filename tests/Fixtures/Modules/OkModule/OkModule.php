@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Tests\Fixtures\Modules\OkModule;
 
-use App\Contracts\Module\AbstractModule;
 use App\Contracts\Integrations\Capabilities\ProvisioningModule;
 use App\Contracts\Integrations\ProvisioningResult;
+use App\Contracts\Module\AbstractModule;
 use App\Models\ServiceInstance;
 
 /**

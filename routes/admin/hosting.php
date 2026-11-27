@@ -103,6 +103,27 @@ Route::middleware(['web', 'auth', 'admin', 'throttle:admin'])->prefix('admin')->
         ->middleware('permission:hosting.edit')
         ->name('hosting.release-ip');
 
+    // ServiceInstance lifecycle, consolidated from the removed Service Instances
+    // page. Same hosting.* gates as every other hosting write — never service-instances.*.
+    Route::put('hosting/{hostingAccount}/service-status', [HostingController::class, 'updateServiceStatus'])
+        ->middleware('permission:hosting.edit')
+        ->name('hosting.service-status');
+    Route::put('hosting/{hostingAccount}/move-server', [HostingController::class, 'moveServer'])
+        ->middleware('permission:hosting.edit')
+        ->name('hosting.move-server');
+    Route::post('hosting/{hostingAccount}/provision', [HostingController::class, 'provisionService'])
+        ->middleware('permission:hosting.edit')
+        ->name('hosting.provision');
+    Route::post('hosting/{hostingAccount}/terminate', [HostingController::class, 'terminateService'])
+        ->middleware('permission:hosting.edit')
+        ->name('hosting.terminate');
+    Route::post('hosting/{hostingAccount}/service-suspend', [HostingController::class, 'serviceSuspend'])
+        ->middleware('permission:hosting.edit')
+        ->name('hosting.service-suspend');
+    Route::post('hosting/{hostingAccount}/service-unsuspend', [HostingController::class, 'serviceUnsuspend'])
+        ->middleware('permission:hosting.edit')
+        ->name('hosting.service-unsuspend');
+
     // --- Servers (coarse hosting.manage / hosting.view) ---
     Route::get('servers', [ServerController::class, 'index'])
         ->middleware('permission:hosting.view')
@@ -119,6 +140,9 @@ Route::middleware(['web', 'auth', 'admin', 'throttle:admin'])->prefix('admin')->
     Route::get('servers/{server}', [ServerController::class, 'show'])
         ->middleware('permission:hosting.view')
         ->name('servers.show');
+    Route::get('servers/{server}/connect', [ServerController::class, 'connect'])
+        ->middleware('permission:hosting.view')
+        ->name('servers.connect');
     Route::get('servers/{server}/edit', [ServerController::class, 'edit'])
         ->middleware('permission:hosting.manage')
         ->name('servers.edit');

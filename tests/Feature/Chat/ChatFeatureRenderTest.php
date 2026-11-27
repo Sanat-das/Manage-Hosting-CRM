@@ -10,6 +10,7 @@ use App\Models\ChatSetting;
 use App\Models\TicketDepartment;
 use App\Models\User;
 use App\Services\ChatOfficeHours;
+use App\Services\ChatService;
 use App\Services\TicketService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CreatesChatUsers;
@@ -181,7 +182,7 @@ class ChatFeatureRenderTest extends TestCase
     public function test_a_channel_admin_is_offered_the_member_and_settings_controls(): void
     {
         $operator = $this->chatUser('chat.view', 'chat.create_channel');
-        $channel = app(\App\Services\ChatService::class)->createChannel('Deploys', $operator);
+        $channel = app(ChatService::class)->createChannel('Deploys', $operator);
 
         $html = $this->actingAs($operator)
             ->get(route('admin.chat.index', ['c' => $channel->id]))
@@ -200,7 +201,7 @@ class ChatFeatureRenderTest extends TestCase
         $owner = $this->chatUser('chat.view', 'chat.create_channel');
         $member = $this->chatUser('chat.view');
 
-        $chat = app(\App\Services\ChatService::class);
+        $chat = app(ChatService::class);
         $channel = $chat->createChannel('Deploys', $owner);
         $chat->addMember($channel, $member);
 
@@ -224,7 +225,7 @@ class ChatFeatureRenderTest extends TestCase
         $owner = $this->chatUser('chat.view', 'chat.create_channel');
         $member = $this->chatUser('chat.view');
 
-        $chat = app(\App\Services\ChatService::class);
+        $chat = app(ChatService::class);
         $channel = $chat->createChannel('Deploys', $owner);
         $chat->addMember($channel, $member);
 
@@ -242,7 +243,7 @@ class ChatFeatureRenderTest extends TestCase
     public function test_an_archived_channel_offers_unarchive_instead_of_archive(): void
     {
         $operator = $this->chatUser('chat.view', 'chat.create_channel');
-        $chat = app(\App\Services\ChatService::class);
+        $chat = app(ChatService::class);
         $channel = $chat->createChannel('Old News', $operator);
         $chat->archive($channel);
 

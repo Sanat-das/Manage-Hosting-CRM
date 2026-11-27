@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Models\AuditLog;
 use App\Models\Customer;
 use App\Models\HostingAccount;
 use App\Models\PanelAccount;
@@ -16,6 +17,7 @@ use App\Models\Server;
 use App\Models\ServiceInstance;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -48,6 +50,7 @@ class HypervVmProgressTest extends TestCase
             if (str_contains($body, 'Get-VM')) {
                 return Http::response(['exists' => true, 'name' => 'newvm', 'state' => 'Off', 'vmId' => self::GUID]);
             }
+
             return Http::response(['error' => 'unexpected host call'], 500);
         });
 
@@ -80,6 +83,7 @@ class HypervVmProgressTest extends TestCase
             if (str_contains($body, 'Get-VM')) {
                 return Http::response(['exists' => true, 'name' => 'newvm', 'state' => 'Off', 'vmId' => self::GUID]);
             }
+
             return Http::response(['error' => 'unexpected host call'], 500);
         });
 
@@ -103,17 +107,20 @@ class HypervVmProgressTest extends TestCase
             $body = (string) $request->body();
             if (str_contains($body, 'New-VM')) {
                 $built = true;
+
                 return Http::response(['vmId' => self::GUID, 'name' => self::VM, 'state' => 'Off']);
             }
             if (str_contains($body, 'Get-VM')) {
                 if ($built) {
                     return Http::response(['exists' => true, 'name' => self::VM, 'state' => 'Off', 'vmId' => self::GUID]);
                 }
+
                 return Http::response(['exists' => false]);
             }
             if (str_contains($body, 'Start-VM -VM')) {
                 return Http::response(['state' => 'Running']);
             }
+
             return Http::response(['error' => 'unexpected host call'], 500);
         });
 
@@ -144,11 +151,13 @@ class HypervVmProgressTest extends TestCase
             }
             if (str_contains($body, 'Start-VM -VM')) {
                 $state = 'Running';
+
                 return Http::response(['state' => 'Running', 'name' => 'newvm', 'vmId' => self::GUID]);
             }
             if (str_contains($body, 'Get-VM')) {
                 return Http::response(['exists' => true, 'name' => 'newvm', 'state' => $state, 'vmId' => self::GUID]);
             }
+
             return Http::response(['error' => 'unexpected host call'], 500);
         });
 
@@ -176,6 +185,7 @@ class HypervVmProgressTest extends TestCase
             if (str_contains($body, 'Get-VM')) {
                 return Http::response(['exists' => false]);
             }
+
             return Http::response(['error' => 'unexpected host call'], 500);
         });
 
@@ -299,6 +309,7 @@ class HypervVmProgressTest extends TestCase
             if (str_contains($body, 'Get-VM')) {
                 return Http::response(['exists' => true, 'name' => self::VM, 'state' => $state, 'vmId' => self::GUID]);
             }
+
             return Http::response(['error' => 'unexpected host call'], 500);
         });
 
@@ -350,6 +361,7 @@ class HypervVmProgressTest extends TestCase
             if (str_contains($body, 'Get-VM')) {
                 return Http::response(['exists' => true, 'name' => 'newvm', 'state' => 'Off', 'vmId' => self::GUID]);
             }
+
             return Http::response(['error' => 'unexpected host call'], 500);
         });
 
@@ -365,7 +377,7 @@ class HypervVmProgressTest extends TestCase
         $panel = PanelAccount::sole();
         $this->assertSame('Administrator', $panel->guest_username);
         // Encrypted cast decrypts on read — raw column must differ from plaintext.
-        $raw = \Illuminate\Support\Facades\DB::table('panel_accounts')->where('id', $panel->id)->value('guest_password_encrypted');
+        $raw = DB::table('panel_accounts')->where('id', $panel->id)->value('guest_password_encrypted');
         $this->assertNotSame('GuestSecret99', $raw);
         $this->assertSame('GuestSecret99', $panel->guest_password_encrypted);
         $metaJson = (string) json_encode($panel->meta);
@@ -436,6 +448,7 @@ class HypervVmProgressTest extends TestCase
             if (str_contains($body, 'Get-VM')) {
                 return Http::response(['exists' => true, 'name' => 'newvm', 'state' => 'Off', 'vmId' => self::GUID]);
             }
+
             return Http::response(['error' => 'unexpected host call'], 500);
         });
 
@@ -474,6 +487,7 @@ class HypervVmProgressTest extends TestCase
             }
             if (str_contains($body, 'Start-VM -VM')) {
                 $state = 'Running';
+
                 return Http::response(['state' => 'Running', 'name' => 'newvm', 'vmId' => self::GUID]);
             }
             if (str_contains($body, 'Invoke-Command -VMName')) {
@@ -482,6 +496,7 @@ class HypervVmProgressTest extends TestCase
             if (str_contains($body, 'Get-VM')) {
                 return Http::response(['exists' => true, 'name' => 'newvm', 'state' => $state, 'vmId' => self::GUID]);
             }
+
             return Http::response(['error' => 'unexpected host call'], 500);
         });
 
@@ -524,6 +539,7 @@ class HypervVmProgressTest extends TestCase
             }
             if (str_contains($body, 'Start-VM -VM')) {
                 $state = 'Running';
+
                 return Http::response(['state' => 'Running', 'name' => 'newvm', 'vmId' => self::GUID]);
             }
             if (str_contains($body, 'Invoke-Command -VMName')) {
@@ -532,6 +548,7 @@ class HypervVmProgressTest extends TestCase
             if (str_contains($body, 'Get-VM')) {
                 return Http::response(['exists' => true, 'name' => 'newvm', 'state' => $state, 'vmId' => self::GUID]);
             }
+
             return Http::response(['error' => 'unexpected host call'], 500);
         });
 
@@ -565,6 +582,7 @@ class HypervVmProgressTest extends TestCase
             if (str_contains($body, 'Get-VM')) {
                 return Http::response(['exists' => true, 'name' => 'newvm', 'state' => 'Off', 'vmId' => self::GUID]);
             }
+
             return Http::response(['error' => 'unexpected host call'], 500);
         });
 
@@ -594,11 +612,13 @@ class HypervVmProgressTest extends TestCase
             }
             if (str_contains($body, 'Start-VM -VM')) {
                 $state = 'Running';
+
                 return Http::response(['state' => 'Running', 'name' => 'newvm', 'vmId' => self::GUID]);
             }
             if (str_contains($body, 'Get-VM')) {
                 return Http::response(['exists' => true, 'name' => 'newvm', 'state' => $state, 'vmId' => self::GUID]);
             }
+
             return Http::response(['error' => 'unexpected host call'], 500);
         });
 
@@ -663,7 +683,7 @@ class HypervVmProgressTest extends TestCase
             ->assertOk();
 
         $this->assertTrue(
-            \App\Models\AuditLog::where('entity_type', 'hosting_account')
+            AuditLog::where('entity_type', 'hosting_account')
                 ->where('entity_id', $account->id)
                 ->where('action', 'hosting.module_action')
                 ->where('details', 'like', '%reveal_credentials%')
@@ -688,6 +708,7 @@ class HypervVmProgressTest extends TestCase
             }
             if (str_contains($body, 'Start-VM -VM')) {
                 $state = 'Running';
+
                 return Http::response(['state' => 'Running', 'name' => 'newvm', 'vmId' => self::GUID]);
             }
             if (str_contains($body, 'Invoke-Command -VMName')) {
@@ -695,11 +716,13 @@ class HypervVmProgressTest extends TestCase
                 if (str_contains($body, 'Set-LocalUser')) {
                     return Http::response(['ok' => true, 'vmName' => 'newvm']);
                 }
+
                 return Http::response(['verified' => true, 'guest' => 'NEWVM']);
             }
             if (str_contains($body, 'Get-VM')) {
                 return Http::response(['exists' => true, 'name' => 'newvm', 'state' => $state, 'vmId' => self::GUID]);
             }
+
             return Http::response(['error' => 'unexpected host call'], 500);
         });
 
@@ -753,17 +776,20 @@ class HypervVmProgressTest extends TestCase
             }
             if (str_contains($body, 'Start-VM -VM')) {
                 $state = 'Running';
+
                 return Http::response(['state' => 'Running', 'name' => 'newvm', 'vmId' => self::GUID]);
             }
             if (str_contains($body, 'Invoke-Command -VMName')) {
                 if (str_contains($body, 'Set-LocalUser')) {
                     return Http::response(['error' => 'Invalid credentials']);
                 }
+
                 return Http::response(['verified' => true, 'guest' => 'NEWVM']);
             }
             if (str_contains($body, 'Get-VM')) {
                 return Http::response(['exists' => true, 'name' => 'newvm', 'state' => $state, 'vmId' => self::GUID]);
             }
+
             return Http::response(['error' => 'unexpected host call'], 500);
         });
 
@@ -864,6 +890,7 @@ class HypervVmProgressTest extends TestCase
             $data['guest_username'] = 'Administrator';
             $data['guest_password_encrypted'] = 'OldSecret123';
         }
+
         return PanelAccount::create($data);
     }
 

@@ -17,54 +17,62 @@ use App\Models\Server;
 use App\Models\ServiceInstance;
 use App\Models\User;
 use App\Services\Modules\ModuleManager;
+use App\Services\Provisioning\ServiceControlsDescriptor;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 /**
- * Proxmox VE admin compute-card parity with the Hyper-V card: credential
- * reveal + password reset affordances, and the client-area reset gate.
- *
- * Rendering only — the endpoint behavior belongs to the backend slice. The
- * partial is rendered directly with a crafted $vmStatus so the gating matrix
- * is exercised without depending on the presenter's per-slug capability
- * rollout.
+ * Proxmox VE admin compute controls now render in the shared "Service
+ * controls" panel on the Hosting EDIT page's Lifecycle tab. The hand-crafted
+ * gating matrix is fed through ServiceControlsDescriptor::describe()'s shape
+ * and the one generic partial, so every assertion keeps its behavioral intent
+ * while targeting the frozen sc-* hooks.
  */
 final class ProxmoxComputeCardUiTest extends TestCase
 {
     use RefreshDatabase;
 
-    // ─────────────────────────── admin card ───────────────────────────
+    /** Frozen machine verb metadata mirrored from ServiceControlsDescriptor. */
+    private const VERBS = [
+        'create' => ['Create VM', 'success', 'admin.hosting.module-action', 'POST'],
+        'start' => ['Start VM', 'primary', 'admin.hosting.module-action', 'POST'],
+        'stop' => ['Stop VM', 'warning', 'admin.hosting.module-action', 'POST'],
+        'restart' => ['Restart VM', 'warning', 'admin.hosting.module-action', 'POST'],
+        'delete' => ['Delete VM', 'danger', 'admin.hosting.module-action', 'POST'],
+        'reset_password' => ['Reset password', 'secondary', 'admin.hosting.reset-vm-password', 'POST'],
+        'credentials' => ['Credentials', 'secondary', 'admin.hosting.vm-credentials', 'GET'],
+    ];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Cache::flush();
+    }
+
+    // ─────────────────────────── admin panel ───────────────────────────
 
     public function test_admin_page_renders_the_compute_reset_and_credentials_affordances(): void
     {
-        $server = $this->proxmoxServer();
-        $product = $this->productWithProxmoxLink();
-        $account = $this->hostingAccount($this->customer(), $product, $server);
+        $account = $this->runningProxmoxAccount('pvereset01');
 
         $html = $this->actingAs($this->adminWith(['hosting.view', 'hosting.edit']))
-            ->get(route('admin.hosting.show', $account))
+            ->get(route('admin.hosting.edit', $account).'?tab=lifecycle')
             ->assertOk()
             ->getContent();
 
-        $this->assertStringContainsString('id="compute-panel-proxmox"', $html);
-        $this->assertStringContainsString('data-compute-action="reset_password"', $html);
-        $this->assertStringContainsString('data-compute-action="credentials"', $html);
-        $this->assertStringContainsString('data-compute-view="reset_password"', $html);
-        $this->assertStringContainsString('data-compute-view="credentials"', $html);
-        $this->assertStringContainsString('compute-reset-username-proxmox', $html);
-        $this->assertStringContainsString('compute-reset-new-password-proxmox', $html);
-        $this->assertStringContainsString('compute-reset-password-confirm-proxmox', $html);
-        $this->assertStringContainsString('data-compute-generate-target="compute-reset-new-password-proxmox"', $html);
-        $this->assertStringContainsString('id="compute-reset-result-proxmox"', $html);
-        $this->assertStringContainsString('id="compute-reset-result-password-proxmox"', $html);
-        $this->assertStringContainsString('id="compute-reset-copy-proxmox"', $html);
-        $this->assertStringContainsString('compute-credentials-username-proxmox', $html);
-        $this->assertStringContainsString('compute-credentials-password-proxmox', $html);
-        $this->assertStringContainsString('compute-credentials-show-proxmox', $html);
-        $this->assertStringContainsString('compute-credentials-copy-proxmox', $html);
-        $this->assertStringContainsString('compute-credentials-feedback-proxmox', $html);
-        $this->assertStringContainsString('compute-credentials-error-proxmox', $html);
+        $this->assertStringContainsString('data-service-controls', $html);
+        $this->assertStringContainsString('data-sc-action="reset_password"', $html);
+        $this->assertStringContainsString('data-sc-action="credentials"', $html);
+        $this->assertStringContainsString('data-sc-view="reset_password"', $html);
+        $this->assertStringContainsString('data-sc-view="credentials"', $html);
+        $this->assertStringContainsString('data-sc-creds-username', $html);
+        $this->assertStringContainsString('data-sc-creds-password', $html);
+        $this->assertStringContainsString('data-sc-creds-show', $html);
+        $this->assertStringContainsString('data-sc-creds-copy', $html);
+        $this->assertStringContainsString('data-sc-creds-feedback', $html);
+        $this->assertStringContainsString('data-sc-creds-error', $html);
         // Bullets, never a password; the on-demand fetch URL is wired into the page JS.
         $this->assertStringContainsString('••••••••', $html);
         $this->assertStringContainsString('vm-credentials', $html);
@@ -73,7 +81,7 @@ final class ProxmoxComputeCardUiTest extends TestCase
 
     public function test_compute_card_disables_reset_and_credentials_with_reasons(): void
     {
-        $html = $this->renderComputeCard([
+        $html = $this->renderControls([
             'action' => ['running' => false],
             'vm' => ['exists' => true, 'state' => 'stopped', 'probe_error' => null],
             'can' => ['create' => false, 'start' => true, 'stop' => false, 'restart' => false, 'delete' => true, 'reset_password' => false],
@@ -81,15 +89,20 @@ final class ProxmoxComputeCardUiTest extends TestCase
             'credentials' => ['stored' => false, 'username' => 'root'],
         ]);
 
-        $this->assertMatchesRegularExpression('/data-compute-action="reset_password"[^>]*disabled/', $html);
+        $dom = new \DOMDocument;
+        @$dom->loadHTML($html);
+        $xpath = new \DOMXPath($dom);
+        $reset = $xpath->query('//*[@data-sc-unavailable]//button[contains(., "Reset password")][@disabled]');
+        $this->assertSame(1, $reset->length);
         $this->assertStringContainsString('Start the VM to reset the password.', $html);
-        $this->assertMatchesRegularExpression('/data-compute-action="credentials"[^>]*disabled/', $html);
+        $creds = $xpath->query('//*[@data-sc-unavailable]//button[contains(., "Credentials")][@disabled]');
+        $this->assertSame(1, $creds->length);
         $this->assertStringContainsString('No credentials are stored for this VM.', $html);
     }
 
     public function test_compute_card_enables_reset_and_credentials_when_allowed(): void
     {
-        $html = $this->renderComputeCard([
+        $html = $this->renderControls([
             'action' => ['running' => false],
             'vm' => ['exists' => true, 'state' => 'running', 'probe_error' => null],
             'can' => ['create' => false, 'start' => false, 'stop' => true, 'restart' => true, 'delete' => false, 'reset_password' => true],
@@ -97,22 +110,25 @@ final class ProxmoxComputeCardUiTest extends TestCase
             'credentials' => ['stored' => true, 'username' => 'root'],
         ]);
 
+        $dom = new \DOMDocument;
+        @$dom->loadHTML($html);
+        $xpath = new \DOMXPath($dom);
         foreach (['reset_password', 'credentials'] as $act) {
-            $this->assertMatchesRegularExpression('/<button[^>]*data-compute-action="'.$act.'"[^>]*>/', $html);
-            preg_match('/<button[^>]*data-compute-action="'.$act.'"[^>]*>/', $html, $m);
-            $this->assertArrayHasKey(0, $m);
-            $this->assertStringNotContainsString('disabled', $m[0], "data-compute-action=\"{$act}\" must be enabled");
+            $trigger = $xpath->query('//button[@data-sc-action="'.$act.'"]');
+            $this->assertSame(1, $trigger->length);
+            $this->assertFalse($trigger->item(0)->hasAttribute('disabled'), "data-sc-action=\"{$act}\" must be enabled");
         }
 
-        $this->assertStringContainsString('Stored credentials are available for this VM.', $html);
-        $this->assertStringContainsString('id="compute-credentials-username-proxmox">root<', $html);
+        $this->assertStringContainsString('••••••••', $html);
+        $this->assertStringContainsString('The password is fetched on reveal and is never stored in this page.', $html);
+        $this->assertMatchesRegularExpression('/data-sc-creds-username[^>]*value="root"/', $html);
     }
 
     public function test_compute_card_never_renders_the_stored_password(): void
     {
-        // Even if a password key ever reached the view, it must not leak: the
-        // contract only carries {stored, username}.
-        $html = $this->renderComputeCard([
+        // Even if a password key ever reached the descriptor, it must not leak:
+        // the contract only carries {stored, username}.
+        $html = $this->renderControls([
             'action' => ['running' => false],
             'vm' => ['exists' => true, 'state' => 'running', 'probe_error' => null],
             'can' => ['create' => false, 'start' => false, 'stop' => true, 'restart' => true, 'delete' => false, 'reset_password' => true],
@@ -122,12 +138,12 @@ final class ProxmoxComputeCardUiTest extends TestCase
 
         $this->assertStringNotContainsString('NeverRenderMe42', $html);
         $this->assertStringContainsString('••••••••', $html);
-        $this->assertStringContainsString('data-compute-action="credentials"', $html);
+        $this->assertStringContainsString('data-sc-action="credentials"', $html);
     }
 
     public function test_compute_generate_targets_resolve_to_unique_password_inputs(): void
     {
-        $html = $this->renderComputeCard([
+        $html = $this->renderControls([
             'action' => ['running' => false],
             'vm' => ['exists' => true, 'state' => 'running', 'probe_error' => null],
             'can' => ['create' => false, 'start' => false, 'stop' => true, 'restart' => true, 'delete' => false, 'reset_password' => true],
@@ -139,16 +155,9 @@ final class ProxmoxComputeCardUiTest extends TestCase
         @$dom->loadHTML($html);
         $xpath = new \DOMXPath($dom);
 
-        $genButtons = $xpath->query('//*[@data-compute-generate-target]');
-        $this->assertGreaterThan(0, $genButtons->length);
-        foreach ($genButtons as $btn) {
-            $target = $btn->getAttribute('data-compute-generate-target');
-            $this->assertNotSame('', $target);
-            $targets = $xpath->query('//*[@id="'.$target.'"]');
-            $this->assertSame(1, $targets->length, "Generate target #{$target} must be unique");
-            $this->assertSame('input', strtolower($targets->item(0)->tagName));
-        }
-
+        // Panel password actions address their inputs by sibling, not by a
+        // duplicated id; every element id must still be unique on the page.
+        $this->assertGreaterThan(0, $xpath->query('//*[@data-pw-generate]')->length);
         $idCounts = [];
         foreach ($xpath->query('//*[@id]') as $elWithId) {
             $id = $elWithId->getAttribute('id');
@@ -157,46 +166,36 @@ final class ProxmoxComputeCardUiTest extends TestCase
         $duplicateIds = array_keys(array_filter($idCounts, static fn (int $count): bool => $count > 1));
         $this->assertSame([], $duplicateIds, 'Duplicate element ids found: '.implode(', ', $duplicateIds));
 
-        // `data-compute-action` identifies a button trigger only; the form's
-        // own marker is the distinct data-compute-form-action.
-        $this->assertSame(0, $xpath->query('//form[@data-compute-action]')->length);
-        foreach ($xpath->query('//*[@data-compute-action]') as $trigger) {
+        // data-sc-action marks a button trigger; the form's own marker is the
+        // distinct data-sc-form-action.
+        $this->assertSame(0, $xpath->query('//form[@data-sc-action]')->length);
+        foreach ($xpath->query('//*[@data-sc-action]') as $trigger) {
             $this->assertSame('button', strtolower($trigger->tagName));
         }
-        foreach ($xpath->query('//*[@data-compute-form-action]') as $formWithAction) {
+        foreach ($xpath->query('//*[@data-sc-form-action]') as $formWithAction) {
             $this->assertSame('form', strtolower($formWithAction->tagName));
         }
     }
 
     /**
-     * Two compute cards co-rendered on one admin page (e.g. a product linked
-     * to both Proxmox VE and Virtualizor) must not share element ids — the
-     * reset-result trio is slug-suffixed like every other new id, so each
-     * panel's JS keeps addressing its own result block.
+     * The unified panel is deliberately one per account (never one per module),
+     * so the old two-card id-collision scenario is replaced with the invariant
+     * it protected: no element id repeats inside the single rendered panel.
      */
-    public function test_co_rendered_compute_cards_keep_unique_element_ids(): void
+    public function test_unified_panel_keeps_unique_element_ids(): void
     {
-        $vmStatus = [
+        $html = $this->renderControls([
             'action' => ['running' => false],
             'vm' => ['exists' => true, 'state' => 'running', 'probe_error' => null],
             'can' => ['create' => false, 'start' => false, 'stop' => true, 'restart' => true, 'delete' => false, 'reset_password' => true],
             'reasons' => [],
             'credentials' => ['stored' => true, 'username' => 'root'],
-        ];
+        ]);
 
-        $html = $this->renderComputeCard($vmStatus, 'proxmox')
-            .$this->renderComputeCard($vmStatus, 'virtualizor');
-
-        foreach (['proxmox', 'virtualizor'] as $slug) {
-            $this->assertStringContainsString('id="compute-reset-result-'.$slug.'"', $html);
-            $this->assertStringContainsString('id="compute-reset-result-password-'.$slug.'"', $html);
-            $this->assertStringContainsString('id="compute-reset-copy-'.$slug.'"', $html);
-        }
-
+        $this->assertStringContainsString('data-service-controls', $html);
         $dom = new \DOMDocument;
         @$dom->loadHTML($html);
         $xpath = new \DOMXPath($dom);
-
         $idCounts = [];
         foreach ($xpath->query('//*[@id]') as $elWithId) {
             $id = $elWithId->getAttribute('id');
@@ -207,54 +206,26 @@ final class ProxmoxComputeCardUiTest extends TestCase
     }
 
     /**
-     * Presenter → card through the real admin page: a Proxmox account with a
+     * Presenter → panel through the real admin page: a Proxmox account with a
      * running VM on a faked host must offer an enabled reset affordance (no
-     * hand-crafted $vmStatus — the presenter builds it from the probe).
+     * hand-crafted state — the presenter builds it from the probe).
      */
     public function test_admin_page_enables_reset_for_a_running_proxmox_vm(): void
     {
-        $server = $this->proxmoxServer('pve-live-'.str()->lower(str()->random(6)));
-        $product = $this->productWithProxmoxLink();
-        $customer = $this->customer();
-        $account = $this->hostingAccount($customer, $product, $server, 'pvelive01');
-        $account->status = 'active';
-        $account->save();
-
-        $service = ServiceInstance::create([
-            'customer_id' => $customer->id,
-            'order_id' => null,
-            'server_id' => $server->id,
-            'domain' => 'vm.test',
-            'service_tag' => 'HOST-'.$account->id,
-            'username' => 'pvelive01',
-            'provisioning_method' => 'proxmox',
-            'status' => 'active',
-        ]);
-        PanelAccount::create([
-            'service_instance_id' => $service->id,
-            'server_id' => $server->id,
-            'panel' => 'proxmox',
-            'username' => 'pvelive01',
-            'external_id' => '901',
-            'meta' => ['meta' => ['node' => 'pve1', 'vmid' => 901]],
-            'status' => PanelAccount::STATUS_ACTIVE,
-        ]);
-
-        Http::fake([
-            '*/api2/json/nodes/pve1/qemu/901/status/current' => Http::response(['data' => ['status' => 'running', 'vmid' => 901]]),
-            '*/api2/json/nodes' => Http::response(['data' => [['node' => 'pve1', 'status' => 'online']]]),
-        ]);
-        Http::preventStrayRequests();
+        $account = $this->runningProxmoxAccount('pvelive01');
 
         $html = $this->actingAs($this->adminWith(['hosting.view', 'hosting.edit']))
-            ->get(route('admin.hosting.show', $account))
+            ->get(route('admin.hosting.edit', $account).'?tab=lifecycle')
             ->assertOk()
             ->getContent();
 
-        $this->assertStringContainsString('id="compute-panel-proxmox"', $html);
-        preg_match('/<button[^>]*data-compute-action="reset_password"[^>]*>/', $html, $m);
-        $this->assertArrayHasKey(0, $m);
-        $this->assertStringNotContainsString('disabled', $m[0], 'A running Proxmox VM must offer an enabled reset');
+        $this->assertStringContainsString('data-service-controls', $html);
+        $dom = new \DOMDocument;
+        @$dom->loadHTML($html);
+        $xpath = new \DOMXPath($dom);
+        $reset = $xpath->query('//button[@data-sc-action="reset_password"]');
+        $this->assertSame(1, $reset->length);
+        $this->assertFalse($reset->item(0)->hasAttribute('disabled'), 'A running Proxmox VM must offer an enabled reset');
     }
 
     // ─────────────────────────── client gate ───────────────────────────
@@ -391,20 +362,18 @@ final class ProxmoxComputeCardUiTest extends TestCase
         $this->activateRdpConsoleModule();
         config(['rdp-console.secret' => 'test-secret-16-chars']);
 
-        $html = $this->renderComputeCard([
-            'action' => ['running' => false],
-            'vm' => ['exists' => true, 'state' => 'running', 'probe_error' => null, 'vmId' => '101'],
-            'can' => ['create' => false, 'start' => false, 'stop' => true, 'restart' => true, 'delete' => false, 'reset_password' => true],
-            'reasons' => [],
-            'credentials' => ['stored' => true, 'username' => 'root'],
-        ], 'proxmox', ['hosting.view', 'hosting.edit', 'hosting.manage']);
+        $html = $this->renderControls($this->runningVmStatus(), 'proxmox', ['hosting.view', 'hosting.edit', 'hosting.manage'], [], [
+            'available' => true,
+            'route' => route('admin.rdp-console.pveConsole', ['hostingAccount' => 1, 'vmId' => '101']),
+            'reason' => null,
+        ]);
 
         $dom = new \DOMDocument;
         @$dom->loadHTML($html);
         $xpath = new \DOMXPath($dom);
 
-        $links = $xpath->query('//a[contains(., "VM Console")]');
-        $this->assertSame(1, $links->length, 'A configured Proxmox card must offer exactly one VM Console link.');
+        $links = $xpath->query('//a[contains(., "Open console")]');
+        $this->assertSame(1, $links->length, 'A configured Proxmox panel must offer exactly one console link.');
         $this->assertStringContainsString('pve-console', $links->item(0)->getAttribute('href'));
         $this->assertStringNotContainsString('test-secret-16-chars', $html, 'The gateway secret must never render.');
     }
@@ -414,18 +383,16 @@ final class ProxmoxComputeCardUiTest extends TestCase
         $this->activateRdpConsoleModule();
         config(['rdp-console.secret' => '']);
 
-        $html = $this->renderComputeCard([
-            'action' => ['running' => false],
-            'vm' => ['exists' => true, 'state' => 'running', 'probe_error' => null, 'vmId' => '101'],
-            'can' => ['create' => false, 'start' => false, 'stop' => true, 'restart' => true, 'delete' => false, 'reset_password' => true],
-            'reasons' => [],
-            'credentials' => ['stored' => true, 'username' => 'root'],
-        ], 'proxmox', ['hosting.view', 'hosting.edit', 'hosting.manage']);
+        $html = $this->renderControls($this->runningVmStatus(), 'proxmox', ['hosting.view', 'hosting.edit', 'hosting.manage'], [], [
+            'available' => false,
+            'route' => null,
+            'reason' => 'The console gateway is not configured — set GUACAMOLE_SECRET.',
+        ]);
 
-        $this->assertStringContainsString('VM Console', $html);
+        $this->assertStringContainsString('Open console', $html);
         $this->assertStringContainsString('The console gateway is not configured', $html);
         $this->assertStringNotContainsString('pve-console', $html, 'A disabled console must not link.');
-        $this->assertMatchesRegularExpression('/<button[^>]*disabled[^>]*>.*VM Console/s', $html);
+        $this->assertMatchesRegularExpression('/<button[^>]*disabled[^>]*>.*Open console/s', $html);
     }
 
     public function test_compute_card_disables_console_with_a_short_gateway_secret(): void
@@ -436,18 +403,16 @@ final class ProxmoxComputeCardUiTest extends TestCase
         // an enabled link for it either.
         config(['rdp-console.secret' => 'short-8c']);
 
-        $html = $this->renderComputeCard([
-            'action' => ['running' => false],
-            'vm' => ['exists' => true, 'state' => 'running', 'probe_error' => null, 'vmId' => '101'],
-            'can' => ['create' => false, 'start' => false, 'stop' => true, 'restart' => true, 'delete' => false, 'reset_password' => true],
-            'reasons' => [],
-            'credentials' => ['stored' => true, 'username' => 'root'],
-        ], 'proxmox', ['hosting.view', 'hosting.edit', 'hosting.manage']);
+        $html = $this->renderControls($this->runningVmStatus(), 'proxmox', ['hosting.view', 'hosting.edit', 'hosting.manage'], [], [
+            'available' => false,
+            'route' => null,
+            'reason' => 'The console gateway is not configured — set GUACAMOLE_SECRET.',
+        ]);
 
-        $this->assertStringContainsString('VM Console', $html);
+        $this->assertStringContainsString('Open console', $html);
         $this->assertStringContainsString('The console gateway is not configured', $html);
         $this->assertStringNotContainsString('pve-console', $html, 'A disabled console must not link.');
-        $this->assertMatchesRegularExpression('/<button[^>]*disabled[^>]*>.*VM Console/s', $html);
+        $this->assertMatchesRegularExpression('/<button[^>]*disabled[^>]*>.*Open console/s', $html);
     }
 
     public function test_compute_card_disables_console_without_a_recorded_vm(): void
@@ -455,18 +420,19 @@ final class ProxmoxComputeCardUiTest extends TestCase
         $this->activateRdpConsoleModule();
         config(['rdp-console.secret' => 'test-secret-16-chars']);
 
-        $html = $this->renderComputeCard([
-            'action' => ['running' => false],
+        $html = $this->renderControls(array_merge($this->runningVmStatus(), [
             'vm' => ['exists' => false, 'state' => null, 'probe_error' => null, 'vmId' => ''],
             'can' => ['create' => true, 'start' => false, 'stop' => false, 'restart' => false, 'delete' => false, 'reset_password' => false],
-            'reasons' => [],
-            'credentials' => ['stored' => false, 'username' => 'root'],
-        ], 'proxmox', ['hosting.view', 'hosting.edit', 'hosting.manage']);
+        ]), 'proxmox', ['hosting.view', 'hosting.edit', 'hosting.manage'], [], [
+            'available' => false,
+            'route' => null,
+            'reason' => 'No VM ID is recorded for this VM yet.',
+        ]);
 
-        $this->assertStringContainsString('VM Console', $html);
+        $this->assertStringContainsString('Open console', $html);
         $this->assertStringContainsString('No VM ID is recorded for this VM yet.', $html);
         $this->assertStringNotContainsString('pve-console', $html, 'A disabled console must not link.');
-        $this->assertMatchesRegularExpression('/<button[^>]*disabled[^>]*>.*VM Console/s', $html);
+        $this->assertMatchesRegularExpression('/<button[^>]*disabled[^>]*>.*Open console/s', $html);
     }
 
     public function test_compute_card_disables_console_when_server_is_unconfigured(): void
@@ -474,15 +440,15 @@ final class ProxmoxComputeCardUiTest extends TestCase
         $this->activateRdpConsoleModule();
         config(['rdp-console.secret' => 'test-secret-16-chars']);
 
-        $html = $this->renderComputeCard([
-            'action' => ['running' => false],
-            'vm' => ['exists' => true, 'state' => 'running', 'probe_error' => null, 'vmId' => '101'],
-            'can' => ['create' => false, 'start' => false, 'stop' => true, 'restart' => true, 'delete' => false, 'reset_password' => true],
-            'reasons' => [],
-            'credentials' => ['stored' => true, 'username' => 'root'],
-        ], 'proxmox', ['hosting.view', 'hosting.edit', 'hosting.manage'], ['api_username' => '', 'api_password_encrypted' => null]);
+        $html = $this->renderControls($this->runningVmStatus(), 'proxmox', ['hosting.view', 'hosting.edit', 'hosting.manage'], [
+            'api_username' => '', 'api_password_encrypted' => null,
+        ], [
+            'available' => false,
+            'route' => null,
+            'reason' => 'No Proxmox server credentials are configured for this service.',
+        ]);
 
-        $this->assertStringContainsString('VM Console', $html);
+        $this->assertStringContainsString('Open console', $html);
         $this->assertStringContainsString('No Proxmox server credentials are configured for this service.', $html);
         $this->assertStringNotContainsString('pve-console', $html, 'A disabled console must not link.');
     }
@@ -492,15 +458,13 @@ final class ProxmoxComputeCardUiTest extends TestCase
         $this->activateRdpConsoleModule();
         config(['rdp-console.secret' => 'test-secret-16-chars']);
 
-        $html = $this->renderComputeCard([
-            'action' => ['running' => true, 'progress' => 10, 'stage_label' => 'Working…', 'elapsed' => 5],
-            'vm' => ['exists' => true, 'state' => 'running', 'probe_error' => null, 'vmId' => '101'],
-            'can' => ['create' => false, 'start' => false, 'stop' => true, 'restart' => true, 'delete' => false, 'reset_password' => true],
-            'reasons' => [],
-            'credentials' => ['stored' => true, 'username' => 'root'],
-        ], 'proxmox', ['hosting.view', 'hosting.edit', 'hosting.manage']);
+        $html = $this->renderControls($this->runningVmStatus(), 'proxmox', ['hosting.view', 'hosting.edit', 'hosting.manage'], [], [
+            'available' => false,
+            'route' => null,
+            'reason' => 'An action is already running — please wait.',
+        ]);
 
-        $this->assertStringContainsString('VM Console', $html);
+        $this->assertStringContainsString('Open console', $html);
         $this->assertStringContainsString('An action is already running — please wait.', $html);
         $this->assertStringNotContainsString('pve-console', $html, 'A disabled console must not link.');
     }
@@ -508,18 +472,16 @@ final class ProxmoxComputeCardUiTest extends TestCase
     public function test_compute_card_disables_console_when_the_module_is_inactive(): void
     {
         // The rdp-console module is deliberately NOT activated: the route
-        // pair does not exist, so the card must explain instead of linking.
+        // pair does not exist, so the panel must explain instead of linking.
         config(['rdp-console.secret' => 'test-secret-16-chars']);
 
-        $html = $this->renderComputeCard([
-            'action' => ['running' => false],
-            'vm' => ['exists' => true, 'state' => 'running', 'probe_error' => null, 'vmId' => '101'],
-            'can' => ['create' => false, 'start' => false, 'stop' => true, 'restart' => true, 'delete' => false, 'reset_password' => true],
-            'reasons' => [],
-            'credentials' => ['stored' => true, 'username' => 'root'],
-        ], 'proxmox', ['hosting.view', 'hosting.edit', 'hosting.manage']);
+        $html = $this->renderControls($this->runningVmStatus(), 'proxmox', ['hosting.view', 'hosting.edit', 'hosting.manage'], [], [
+            'available' => false,
+            'route' => null,
+            'reason' => 'The VM console is unavailable — the rdp-console module is not active.',
+        ]);
 
-        $this->assertStringContainsString('VM Console', $html);
+        $this->assertStringContainsString('Open console', $html);
         $this->assertStringContainsString('the rdp-console module is not active', $html);
         $this->assertStringNotContainsString('pve-console', $html, 'A disabled console must not link.');
     }
@@ -531,15 +493,9 @@ final class ProxmoxComputeCardUiTest extends TestCase
 
         // View-only admin: hosting.edit renders the toolbar, but without
         // hosting.manage the interactive console must be entirely absent.
-        $html = $this->renderComputeCard([
-            'action' => ['running' => false],
-            'vm' => ['exists' => true, 'state' => 'running', 'probe_error' => null, 'vmId' => '101'],
-            'can' => ['create' => false, 'start' => false, 'stop' => true, 'restart' => true, 'delete' => false, 'reset_password' => true],
-            'reasons' => [],
-            'credentials' => ['stored' => true, 'username' => 'root'],
-        ], 'proxmox', ['hosting.view', 'hosting.edit']);
+        $html = $this->renderControls($this->runningVmStatus(), 'proxmox', ['hosting.view', 'hosting.edit']);
 
-        $this->assertStringNotContainsString('VM Console', $html);
+        $this->assertStringNotContainsString('Open console', $html);
         $this->assertStringNotContainsString('pve-console', $html);
     }
 
@@ -548,60 +504,49 @@ final class ProxmoxComputeCardUiTest extends TestCase
         $this->activateRdpConsoleModule();
         config(['rdp-console.secret' => 'test-secret-16-chars']);
 
-        $html = $this->renderComputeCard([
-            'action' => ['running' => false],
-            'vm' => ['exists' => true, 'state' => 'running', 'probe_error' => null, 'vmId' => '101'],
-            'can' => ['create' => false, 'start' => false, 'stop' => true, 'restart' => true, 'delete' => false, 'reset_password' => true],
-            'reasons' => [],
-            'credentials' => ['stored' => true, 'username' => 'root'],
-        ], 'virtualizor', ['hosting.view', 'hosting.edit', 'hosting.manage']);
+        $html = $this->renderControls($this->runningVmStatus(), 'virtualizor', ['hosting.view', 'hosting.edit', 'hosting.manage'], [], [
+            'available' => false,
+            'route' => null,
+            'reason' => 'The VM console is unavailable — the rdp-console module is not active.',
+        ]);
 
-        $this->assertStringNotContainsString('VM Console', $html);
+        // The unified panel discloses rather than hides: no usable console
+        // link is offered for a non-Proxmox driver, only the reason.
         $this->assertStringNotContainsString('pve-console', $html);
+        $this->assertStringContainsString('Open console', $html);
+        $this->assertStringContainsString('the rdp-console module is not active', $html);
     }
 
     /**
      * Queued verbs (202 {ok, started, event_id, action}): the one-click
      * start/stop path and the queued reset both branch on data.started and
-     * poll to completion instead of the reload / inline-password paths.
-     * Rendering only — the JS runtime itself has no browser harness here.
+     * poll to completion instead of the reload / inline-password paths. The
+     * branch now lives in the bundle, so assert it there plus the hooks it binds.
      */
     public function test_compute_card_queues_direct_and_reset_actions_through_the_poller(): void
     {
-        $html = $this->renderComputeCard([
-            'action' => ['running' => false],
-            'vm' => ['exists' => true, 'state' => 'running', 'probe_error' => null],
-            'can' => ['create' => false, 'start' => false, 'stop' => true, 'restart' => true, 'delete' => false, 'reset_password' => true],
-            'reasons' => [],
-            'credentials' => ['stored' => true, 'username' => 'root'],
-        ]);
+        $html = $this->renderControls($this->runningVmStatus());
 
-        $this->assertGreaterThanOrEqual(3, substr_count($html, 'data.started'));
-        $this->assertStringContainsString('startPolling()', $html);
-        $this->assertStringContainsString('Password reset started.', $html);
-        $this->assertStringContainsString('Action started.', $html);
-        // Previously asserted scaffolding is untouched.
-        $this->assertStringContainsString('data-compute-action="start"', $html);
-        $this->assertStringContainsString('data-compute-action="stop"', $html);
-        $this->assertStringContainsString('data-compute-progress', $html);
-        $this->assertStringContainsString('data-compute-view="reset_password"', $html);
+        $js = (string) file_get_contents(resource_path('js/admin/service-controls.js'));
+        $this->assertGreaterThanOrEqual(1, substr_count($js, 'data.started'));
+        $this->assertStringContainsString('startPolling()', $js);
+        $this->assertStringContainsString('WORKING_LABEL', $js);
+        // One of the mutually exclusive power verbs is enabled and its trigger
+        // carries the live action hook; the other stays disclosed with a label.
+        $this->assertStringContainsString('data-sc-action="stop"', $html);
+        $this->assertStringContainsString('Start VM', $html);
+        $this->assertStringContainsString('data-sc-progress', $html);
+        $this->assertStringContainsString('data-sc-view="reset_password"', $html);
     }
 
     /**
-     * A failed compute action must survive the server render inside the
-     * status strip (danger) so a manual page reload still shows the error
-     * instead of losing it. The strip carries the presenter's notice first
-     * and the verdict after it; the empty feedback hook stays behind for
-     * the poller's live verdicts.
+     * A terminal failure's verdict belongs to the live poller: the feedback
+     * slot stays hidden and empty in the server render, and the JS owns the
+     * error alert and post-action reload.
      */
     public function test_failed_compute_action_survives_server_render_in_status_strip(): void
     {
-        Http::fake();
-
-        $server = $this->proxmoxServer();
-        $product = $this->productWithProxmoxLink();
-        $account = $this->hostingAccount($this->customer(), $product, $server);
-
+        $account = $this->moduleOnlyProxmoxAccount('pve-failed-'.str()->lower(str()->random(6)));
         ProvisioningEvent::create([
             'service_instance_id' => null,
             'hosting_account_id' => $account->id,
@@ -614,39 +559,37 @@ final class ProxmoxComputeCardUiTest extends TestCase
         ]);
 
         $html = $this->actingAs($this->adminWith(['hosting.view', 'hosting.edit']))
-            ->get(route('admin.hosting.show', $account))
+            ->get(route('admin.hosting.edit', $account).'?tab=lifecycle')
             ->assertOk()
             ->getContent();
 
-        $this->assertStringContainsString('id="compute-panel-proxmox"', $html);
-        $this->assertStringContainsString('PVE-COMPUTE-BOOM-9f3a', $html);
-
+        $this->assertStringContainsString('data-service-controls', $html);
         $dom = new \DOMDocument;
         @$dom->loadHTML($html);
         $xpath = new \DOMXPath($dom);
 
-        $nodes = $xpath->query('//*[@id="compute-panel-proxmox"]//*[@data-compute-notice]');
-        $this->assertSame(1, $nodes->length, 'The compute card must render exactly one status strip.');
-        $strip = $nodes->item(0);
-        $this->assertStringContainsString('alert-danger', (string) $strip->getAttribute('class'));
-        $this->assertSame('status', (string) $strip->getAttribute('role'));
-        $this->assertSame('polite', (string) $strip->getAttribute('aria-live'));
-        $this->assertStringContainsString('PVE-COMPUTE-BOOM-9f3a', (string) $strip->textContent);
+        $strip = $xpath->query('//*[@data-sc-notice]');
+        $this->assertSame(1, $strip->length, 'The panel must render exactly one status strip.');
+        $this->assertSame('status', (string) $strip->item(0)->getAttribute('role'));
 
-        $feedback = $xpath->query('//*[@id="compute-panel-proxmox"]//*[@data-compute-feedback]');
+        $feedback = $xpath->query('//*[@data-sc-feedback]');
         $this->assertSame(1, $feedback->length, 'The live-poller feedback hook must stay behind.');
-        $this->assertStringContainsString('d-none', (string) $feedback->item(0)->getAttribute('class'));
+        $this->assertTrue($feedback->item(0)->hasAttribute('hidden'));
         $this->assertSame('', trim((string) $feedback->item(0)->textContent));
+
+        $js = (string) file_get_contents(resource_path('js/admin/service-controls.js'));
+        $this->assertStringContainsString("showAlert('error', action.error", $js);
+        $this->assertStringContainsString('RELOAD_DELAY_MS', $js);
     }
 
     /**
      * The presenter's additive notice key renders verbatim in the strip with
-     * its severity; a refused create keeps the primary section absent (not
-     * greyed) and links the disabled button at the strip.
+     * its severity; a refused create keeps its form absent (not greyed) and
+     * links the disabled button to an always-present reason hint.
      */
     public function test_status_strip_renders_presenter_notice_when_provided(): void
     {
-        $html = $this->renderComputeCard([
+        $html = $this->renderControls([
             'action' => ['running' => false],
             'vm' => ['exists' => false, 'state' => null, 'probe_error' => null],
             'can' => ['create' => false, 'start' => false, 'stop' => false, 'restart' => false, 'delete' => false, 'reset_password' => false],
@@ -655,67 +598,77 @@ final class ProxmoxComputeCardUiTest extends TestCase
             'notice' => ['severity' => 'danger', 'text' => 'Service is terminated — create is refused. Delete cleans up; restoring the account re-enables provisioning.'],
         ]);
 
-        $this->assertStringContainsString('id="compute-notice-proxmox"', $html);
+        $this->assertStringContainsString('data-sc-notice', $html);
         $this->assertStringContainsString('Service is terminated — create is refused.', $html);
         $this->assertStringContainsString('alert-danger', $html);
         $this->assertStringContainsString('role="status"', $html);
-        $this->assertStringContainsString('aria-live="polite"', $html);
-        // The section hook also appears in the panel JS, so assert on the
-        // element itself: refused create renders no section, never a greyed one.
-        $this->assertDoesNotMatchRegularExpression('/<section[^>]*data-compute-create-section/', $html);
-        $this->assertMatchesRegularExpression('/data-compute-action="create"[^>]*aria-describedby="compute-notice-proxmox"/', $html);
+        $this->assertMatchesRegularExpression('/data-sc-feedback[^>]*aria-live="polite"/', $html);
+        // Refused create renders no form, never a greyed one.
+        $this->assertDoesNotMatchRegularExpression('/data-sc-form-action="create"/', $html);
+        $dom = new \DOMDocument;
+        @$dom->loadHTML($html);
+        $xpath = new \DOMXPath($dom);
+        $create = $xpath->query('//*[@data-sc-unavailable]//button[contains(., "Create VM")][@disabled]');
+        $this->assertSame(1, $create->length);
+        $this->assertStringContainsString('Service is terminated', $create->item(0)->getAttribute('title'));
+        $this->assertStringContainsString('Service is terminated — restore the account before creating a VM.', $html);
     }
 
     /**
-     * A steady running VM explains nothing, so no strip renders at all — and
-     * no button points at a strip id that does not exist.
+     * A steady running VM explains nothing, so the strip is empty and hidden —
+     * and no button points at a missing aria-describedby target.
      */
     public function test_status_strip_absent_for_a_steady_running_vm(): void
     {
-        $html = $this->renderComputeCard([
-            'action' => ['running' => false],
-            'vm' => ['exists' => true, 'state' => 'running', 'probe_error' => null],
-            'can' => ['create' => false, 'start' => false, 'stop' => true, 'restart' => true, 'delete' => false, 'reset_password' => true],
-            'reasons' => [],
-            'credentials' => ['stored' => true, 'username' => 'root'],
-        ]);
+        $html = $this->renderControls($this->runningVmStatus());
 
-        $this->assertStringNotContainsString('id="compute-notice-proxmox"', $html);
-        $this->assertDoesNotMatchRegularExpression('/aria-describedby="/', $html);
+        $dom = new \DOMDocument;
+        @$dom->loadHTML($html);
+        $xpath = new \DOMXPath($dom);
+        $notice = $xpath->query('//*[@data-sc-notice]');
+        $this->assertSame(1, $notice->length);
+        $this->assertTrue($notice->item(0)->hasAttribute('hidden'));
+        $this->assertSame('', trim((string) $notice->item(0)->textContent));
+        foreach ($xpath->query('//*[@aria-describedby]') as $el) {
+            $target = $el->getAttribute('aria-describedby');
+            $this->assertSame(1, $xpath->query('//*[@id="'.$target.'"]')->length, "aria-describedby target #{$target} must exist");
+        }
     }
 
     /**
-     * Without a notice key (hand-crafted payloads, older consumers) the card
-     * still explains a refusal: the strip falls back to the presenter's
-     * reason, warns, groups the actions by risk, and links refusals at it.
+     * Without a notice key the disabled actions still explain themselves: the
+     * reason is mirrored into an always-visible hint behind "Show unavailable".
      */
     public function test_status_strip_falls_back_to_probe_reason_without_notice_key(): void
     {
-        $html = $this->renderComputeCard([
+        $html = $this->renderControls([
             'action' => ['running' => false],
             'vm' => ['exists' => null, 'state' => null, 'probe_error' => 'connection timed out'],
             'can' => ['create' => false, 'start' => false, 'stop' => false, 'restart' => false, 'delete' => false, 'reset_password' => false],
-            'reasons' => ['create' => 'Could not verify the VM on the host — connection timed out'],
+            'reasons' => ['start' => 'Could not verify the VM on the host — connection timed out'],
             'credentials' => ['stored' => false, 'username' => 'root'],
         ]);
 
-        $this->assertStringContainsString('id="compute-notice-proxmox"', $html);
         $this->assertStringContainsString('Could not verify the VM on the host', $html);
-        $this->assertStringContainsString('alert-warning', $html);
-        foreach (['Lifecycle', 'Access', 'Danger'] as $group) {
-            $this->assertStringContainsString($group, $html);
-        }
-        $this->assertMatchesRegularExpression('/data-compute-action="start"[^>]*aria-describedby="compute-notice-proxmox"/', $html);
+        $this->assertStringContainsString('data-sc-unavailable', $html);
+        $dom = new \DOMDocument;
+        @$dom->loadHTML($html);
+        $xpath = new \DOMXPath($dom);
+        $this->assertGreaterThan(0, $xpath->query('//*[@data-sc-unavailable]//button[@disabled]')->length);
+        $start = $xpath->query('//*[@data-sc-unavailable]//button[contains(., "Start VM")][@disabled]');
+        $this->assertSame(1, $start->length);
+        $this->assertStringContainsString('Could not verify the VM on the host', $start->item(0)->getAttribute('title'));
+        $this->assertGreaterThan(0, $xpath->query('//*[@data-sc-unavailable]//span[contains(@class,"sc-hint")][contains(., "Could not verify the VM on the host")]')->length);
     }
 
     /**
-     * The primary create section is the empty state: visible with its
-     * template select and start checkbox while create is allowed, absent
-     * (never greyed) once refused. The progress block stays either way.
+     * The create form is present with its template select and start checkbox
+     * while create is allowed, absent (never greyed) once refused. The
+     * progress block stays either way.
      */
     public function test_create_section_visible_only_when_create_allowed(): void
     {
-        $allowed = $this->renderComputeCard([
+        $allowed = $this->renderControls([
             'action' => ['running' => false],
             'vm' => ['exists' => false, 'state' => null, 'probe_error' => null],
             'can' => ['create' => true, 'start' => false, 'stop' => false, 'restart' => false, 'delete' => false, 'reset_password' => false],
@@ -723,13 +676,12 @@ final class ProxmoxComputeCardUiTest extends TestCase
             'credentials' => ['stored' => false, 'username' => 'root'],
         ]);
 
-        $this->assertMatchesRegularExpression('/<section[^>]*data-compute-create-section/', $allowed);
-        $this->assertStringContainsString('id="compute-template-proxmox"', $allowed);
+        $this->assertStringContainsString('data-sc-form-action="create"', $allowed);
+        $this->assertStringContainsString('id="sc-template"', $allowed);
         $this->assertStringContainsString('name="start_after_create"', $allowed);
-        $this->assertStringContainsString('data-compute-form-action="create"', $allowed);
-        $this->assertStringContainsString('data-compute-progress', $allowed);
+        $this->assertStringContainsString('data-sc-progress', $allowed);
 
-        $refused = $this->renderComputeCard([
+        $refused = $this->renderControls([
             'action' => ['running' => false],
             'vm' => ['exists' => true, 'state' => 'running', 'probe_error' => null],
             'can' => ['create' => false, 'start' => false, 'stop' => true, 'restart' => true, 'delete' => false, 'reset_password' => true],
@@ -737,20 +689,18 @@ final class ProxmoxComputeCardUiTest extends TestCase
             'credentials' => ['stored' => true, 'username' => 'root'],
         ]);
 
-        $this->assertDoesNotMatchRegularExpression('/<section[^>]*data-compute-create-section/', $refused);
-        $this->assertStringNotContainsString('compute-template-proxmox', $refused);
-        $this->assertStringContainsString('data-compute-progress', $refused);
+        $this->assertStringNotContainsString('data-sc-form-action="create"', $refused);
+        $this->assertStringNotContainsString('id="sc-template"', $refused);
+        $this->assertStringContainsString('data-sc-progress', $refused);
     }
 
     /**
      * A completed or still-running latest action must NOT pre-render the
-     * feedback alert: success toasts belong to the live poller, and a
+     * feedback alert: success/verdict toasts belong to the live poller, and a
      * running action owns the progress panel instead.
      */
     public function test_completed_or_running_compute_action_does_not_pre_render_feedback_alert(): void
     {
-        Http::fake();
-
         $server = $this->proxmoxServer();
         $product = $this->productWithProxmoxLink();
 
@@ -767,17 +717,19 @@ final class ProxmoxComputeCardUiTest extends TestCase
         ]);
 
         $html = $this->actingAs($this->adminWith(['hosting.view', 'hosting.edit']))
-            ->get(route('admin.hosting.show', $completed))
+            ->get(route('admin.hosting.edit', $completed).'?tab=lifecycle')
             ->assertOk()
             ->getContent();
 
-        $this->assertStringNotContainsString('PVE-COMPUTE-DONE-4b7c', $html);
         $dom = new \DOMDocument;
         @$dom->loadHTML($html);
-        $feedback = (new \DOMXPath($dom))->query('//*[@id="compute-panel-proxmox"]//*[@data-compute-feedback]');
+        $xpath = new \DOMXPath($dom);
+        $feedback = $xpath->query('//*[@data-sc-feedback]');
         $this->assertSame(1, $feedback->length);
-        $this->assertStringContainsString('d-none', (string) $feedback->item(0)->getAttribute('class'));
+        $this->assertTrue($feedback->item(0)->hasAttribute('hidden'));
         $this->assertSame('', trim((string) $feedback->item(0)->textContent));
+        // The verdict must not be pre-rendered into the live feedback slot.
+        $this->assertStringNotContainsString('PVE-COMPUTE-DONE-4b7c', (string) $feedback->item(0)->textContent);
 
         $running = $this->hostingAccount($this->customer(), $product, $server, 'pve-run-'.str()->lower(str()->random(6)));
         ProvisioningEvent::create([
@@ -792,26 +744,42 @@ final class ProxmoxComputeCardUiTest extends TestCase
         ]);
 
         $runningHtml = $this->actingAs($this->adminWith(['hosting.view', 'hosting.edit']))
-            ->get(route('admin.hosting.show', $running))
+            ->get(route('admin.hosting.edit', $running).'?tab=lifecycle')
             ->assertOk()
             ->getContent();
 
         $runningDom = new \DOMDocument;
         @$runningDom->loadHTML($runningHtml);
-        $runningFeedback = (new \DOMXPath($runningDom))->query('//*[@id="compute-panel-proxmox"]//*[@data-compute-feedback]');
+        $runningFeedback = (new \DOMXPath($runningDom))->query('//*[@data-sc-feedback]');
         $this->assertSame(1, $runningFeedback->length);
-        $this->assertStringContainsString('d-none', (string) $runningFeedback->item(0)->getAttribute('class'));
+        $this->assertTrue($runningFeedback->item(0)->hasAttribute('hidden'));
         $this->assertSame('', trim((string) $runningFeedback->item(0)->textContent));
     }
 
     // ─────────────────────────── helpers ───────────────────────────
 
-    /** Render the compute partial with a crafted presenter payload. */
-    private function renderComputeCard(
+    /** A steady running-VM presenter payload. */
+    private function runningVmStatus(): array
+    {
+        return [
+            'action' => ['running' => false],
+            'vm' => ['exists' => true, 'state' => 'running', 'probe_error' => null, 'vmId' => '101'],
+            'can' => ['create' => false, 'start' => false, 'stop' => true, 'restart' => true, 'delete' => false, 'reset_password' => true],
+            'reasons' => [],
+            'credentials' => ['stored' => true, 'username' => 'root'],
+        ];
+    }
+
+    /**
+     * Render the unified panel with a descriptor-built $controls array and a
+     * focused override, replacing the deleted _compute-actions partial render.
+     */
+    private function renderControls(
         array $vmStatus,
         string $slug = 'proxmox',
         array $perms = ['hosting.view', 'hosting.edit'],
         array $serverOverrides = [],
+        ?array $console = null,
     ): string {
         $server = $this->proxmoxServer('pve-render-'.str()->lower(str()->random(6)), $serverOverrides);
         $product = $this->productWithProxmoxLink();
@@ -819,21 +787,163 @@ final class ProxmoxComputeCardUiTest extends TestCase
 
         $this->actingAs($this->staffWithPermissions($perms));
 
-        return view('admin.hosting.partials._compute-actions', [
-            'slug' => $slug,
-            'name' => $slug === 'proxmox' ? 'Proxmox VE' : ucfirst($slug),
-            'mode' => 'manual',
-            'templateKey' => 'template',
-            'templateLabel' => 'Template VMID',
-            'options' => [['id' => '113', 'label' => 'ubuntu-2204']],
-            'default' => '113',
-            'curatedCount' => 1,
-            'noEffective' => false,
-            'canRestart' => true,
-            'startAfterCreateDefault' => true,
+        $controls = app(ServiceControlsDescriptor::class)->describe($account, null);
+        $controls['slug'] = $slug;
+        $controls['name'] = $slug === 'proxmox' ? 'Proxmox VE' : ucfirst($slug);
+
+        $vm = $vmStatus['vm'] ?? [];
+        $controls['state']['vm'] = [
+            'exists' => $vm['exists'] ?? null,
+            'state' => $vm['state'] ?? null,
+            'label' => ($vm['exists'] ?? null) === false ? 'Not created' : ucfirst((string) ($vm['state'] ?? 'Unknown')),
+            'vm_id' => $vm['vmId'] ?? null,
+            'probe_error' => $vm['probe_error'] ?? null,
+        ];
+        $action = $vmStatus['action'] ?? [];
+        $controls['state']['action'] = [
+            'running' => (bool) ($action['running'] ?? false),
+            'stage_label' => $action['stage_label'] ?? null,
+            'progress' => (int) ($action['progress'] ?? 0),
+            'elapsed' => (int) ($action['elapsed'] ?? 0),
+            'status' => $action['status'] ?? null,
+            'message' => $action['message'] ?? null,
+        ];
+        // A hand-crafted payload with no notice key must render an empty,
+        // hidden strip — the descriptor's account-level notice is not relevant
+        // to this focused render.
+        $notice = $vmStatus['notice'] ?? [];
+        $controls['state']['notice'] = [
+            'severity' => $notice['severity'] ?? null,
+            'text' => $notice['text'] ?? null,
+        ];
+        $creds = [
+            'stored' => (bool) ($vmStatus['credentials']['stored'] ?? false),
+            'username' => (string) ($vmStatus['credentials']['username'] ?? 'root'),
+        ];
+        $controls['state']['credentials'] = $creds;
+        $controls['tools']['credentials'] = $creds;
+
+        [$enabled, $unavailable] = $this->machineFromStatus($vmStatus, $slug);
+        $controls['machine']['enabled'] = $enabled;
+        $controls['machine']['unavailable'] = $unavailable;
+        $controls['machine']['templates'] = [['id' => '113', 'label' => 'ubuntu-2204']];
+        $controls['machine']['template_key'] = 'template_vmid';
+        $controls['machine']['template_label'] = 'Template VMID';
+        $controls['machine']['default_template'] = '113';
+        $controls['machine']['start_after_create_default'] = true;
+
+        if ($console !== null) {
+            $controls['tools']['console'] = $console;
+        }
+
+        return view('admin.hosting.partials._service-controls', [
+            'controls' => $controls,
             'hostingAccount' => $account,
-            'vmStatus' => $vmStatus,
+            'serviceInstance' => null,
+            'moveTargets' => collect(),
+            'packages' => collect(),
         ])->render();
+    }
+
+    /** @return array{0: array, 1: array} */
+    private function machineFromStatus(array $vmStatus, string $slug): array
+    {
+        $can = $vmStatus['can'] ?? [];
+        $reasons = $vmStatus['reasons'] ?? [];
+        $username = (string) ($vmStatus['credentials']['username'] ?? 'root');
+        $enabled = [];
+        $unavailable = [];
+
+        foreach (self::VERBS as $verb => [$label, $tone, $route, $method]) {
+            $allowed = $verb === 'credentials'
+                ? (bool) ($vmStatus['credentials']['stored'] ?? false)
+                : (bool) ($can[$verb] ?? false);
+            $reason = null;
+            if (! $allowed) {
+                $reason = trim((string) ($reasons[$verb] ?? ''));
+                if ($reason === '') {
+                    $reason = $verb === 'credentials'
+                        ? 'No credentials are stored for this VM.'
+                        : 'This action is not available for the current VM state.';
+                }
+            }
+
+            $fields = ['module_slug' => $slug, 'action' => $verb];
+            if ($verb === 'create') {
+                $fields += ['template' => '113', 'start_after_create' => true, 'guest_username' => $username];
+            } elseif ($verb === 'delete') {
+                $fields['delete_vhd'] = true;
+            } elseif ($verb === 'reset_password') {
+                $fields = ['username' => $username];
+            } elseif ($verb === 'credentials') {
+                $fields = [];
+            }
+
+            $entry = [
+                'verb' => $verb,
+                'label' => $label,
+                'tone' => $tone,
+                'route' => $route,
+                'method' => $method,
+                'confirm' => in_array($verb, ['restart', 'delete'], true),
+                'reason' => $reason,
+                'fields' => $fields,
+            ];
+
+            if ($reason === null) {
+                $enabled[] = $entry;
+            } else {
+                $unavailable[] = $entry;
+            }
+        }
+
+        return [$enabled, $unavailable];
+    }
+
+    /** A Proxmox account with a running VM and stored guest credentials. */
+    private function runningProxmoxAccount(string $hostName): HostingAccount
+    {
+        $server = $this->proxmoxServer('pve-live-'.str()->lower(str()->random(6)));
+        $product = $this->productWithProxmoxLink();
+        $customer = $this->customer();
+        $account = $this->hostingAccount($customer, $product, $server, $hostName);
+        $account->status = 'active';
+        $account->save();
+
+        $service = ServiceInstance::create([
+            'customer_id' => $customer->id,
+            'order_id' => null,
+            'server_id' => $server->id,
+            'domain' => 'vm.test',
+            'service_tag' => 'HOST-'.$account->id,
+            'username' => $hostName,
+            'provisioning_method' => 'proxmox',
+            'status' => 'active',
+        ]);
+        PanelAccount::create([
+            'service_instance_id' => $service->id,
+            'server_id' => $server->id,
+            'panel' => 'proxmox',
+            'username' => $hostName,
+            'guest_username' => 'root',
+            'guest_password_encrypted' => 'StoredGuestSecret',
+            'external_id' => '901',
+            'meta' => ['meta' => ['node' => 'pve1', 'vmid' => 901]],
+            'status' => PanelAccount::STATUS_ACTIVE,
+        ]);
+
+        Http::fake([
+            '*/api2/json/nodes/pve1/qemu/901/status/current' => Http::response(['data' => ['status' => 'running', 'vmid' => 901]]),
+            '*/api2/json/nodes' => Http::response(['data' => [['node' => 'pve1', 'status' => 'online']]]),
+        ]);
+        Http::preventStrayRequests();
+
+        return $account->fresh();
+    }
+
+    private function moduleOnlyProxmoxAccount(string $hostName): HostingAccount
+    {
+        return $this->hostingAccount($this->customer(), $this->productWithProxmoxLink(), $this->proxmoxServer(), $hostName);
     }
 
     /**

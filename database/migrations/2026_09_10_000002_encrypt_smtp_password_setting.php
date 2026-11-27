@@ -48,7 +48,7 @@ return new class extends Migration
 
             try {
                 return Crypt::decryptString($stored);
-            } catch (\Throwable) {
+            } catch (Throwable) {
                 return null;
             }
         });
@@ -81,7 +81,7 @@ return new class extends Migration
 
         try {
             $next = $transform($value);
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             report($e);
 
             return;
@@ -103,7 +103,7 @@ return new class extends Migration
             Crypt::decryptString($value);
 
             return true;
-        } catch (\Throwable) {
+        } catch (Throwable) {
             return false;
         }
     }

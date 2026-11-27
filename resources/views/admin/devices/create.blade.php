@@ -69,7 +69,6 @@
                 </x-adminlte-select>
             </div>
         </div>
-        @include('admin.devices._ip_picker')
         <div class="row">
             <div class="col-md-4"><x-adminlte-input name="purchase_date" label="Purchase Date" type="date" value="{{ old('purchase_date') }}" /></div>
             <div class="col-md-4"><x-adminlte-input name="warranty_expiry" label="Warranty Expiry" type="date" value="{{ old('warranty_expiry') }}" /></div>

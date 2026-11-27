@@ -12,6 +12,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\RateLimiter;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -72,7 +73,7 @@ final class UserPasswordTest extends TestCase
 
     public function test_reset_email_rejects_client_accounts(): void
     {
-        $actor  = $this->adminWith('users.edit');
+        $actor = $this->adminWith('users.edit');
         $client = $this->clientUser();
 
         $this->actingAs($actor)
@@ -84,7 +85,7 @@ final class UserPasswordTest extends TestCase
     {
         Notification::fake();
 
-        $actor  = $this->adminWith('users.edit');
+        $actor = $this->adminWith('users.edit');
         $target = $this->staffUser();
 
         $this->actingAs($actor)
@@ -99,7 +100,7 @@ final class UserPasswordTest extends TestCase
     {
         Notification::fake();
 
-        $actor  = $this->adminWith('users.edit');
+        $actor = $this->adminWith('users.edit');
         $target = $this->staffUser();
 
         $this->actingAs($actor)
@@ -118,38 +119,38 @@ final class UserPasswordTest extends TestCase
         $target = $this->staffUser();
 
         $this->post(route('admin.users.set-password', $target), [
-            'new_password'              => 'NewPass1',
+            'new_password' => 'NewPass1',
             'new_password_confirmation' => 'NewPass1',
         ])->assertRedirect(route('admin.login'));
     }
 
     public function test_set_password_requires_users_edit_permission(): void
     {
-        $actor  = User::factory()->create(['role' => 'support']);
+        $actor = User::factory()->create(['role' => 'support']);
         $target = $this->staffUser();
 
         $this->actingAs($actor)
             ->post(route('admin.users.set-password', $target), [
-                'new_password'              => 'NewPass1',
+                'new_password' => 'NewPass1',
                 'new_password_confirmation' => 'NewPass1',
             ])->assertForbidden();
     }
 
     public function test_set_password_rejects_client_accounts(): void
     {
-        $actor  = $this->adminWith('users.edit');
+        $actor = $this->adminWith('users.edit');
         $client = $this->clientUser();
 
         $this->actingAs($actor)
             ->post(route('admin.users.set-password', $client), [
-                'new_password'              => 'NewPass1',
+                'new_password' => 'NewPass1',
                 'new_password_confirmation' => 'NewPass1',
             ])->assertNotFound();
     }
 
     public function test_set_password_requires_new_password_field(): void
     {
-        $actor  = $this->adminWith('users.edit');
+        $actor = $this->adminWith('users.edit');
         $target = $this->staffUser();
 
         $this->actingAs($actor)
@@ -157,15 +158,15 @@ final class UserPasswordTest extends TestCase
             ->assertSessionHasErrors('new_password');
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('weakPasswordProvider')]
+    #[DataProvider('weakPasswordProvider')]
     public function test_set_password_rejects_weak_passwords(string $password, string $confirm): void
     {
-        $actor  = $this->adminWith('users.edit');
+        $actor = $this->adminWith('users.edit');
         $target = $this->staffUser();
 
         $this->actingAs($actor)
             ->post(route('admin.users.set-password', $target), [
-                'new_password'              => $password,
+                'new_password' => $password,
                 'new_password_confirmation' => $confirm,
             ])->assertSessionHasErrors('new_password');
     }
@@ -173,23 +174,23 @@ final class UserPasswordTest extends TestCase
     public static function weakPasswordProvider(): array
     {
         return [
-            'too short'     => ['Ab1',        'Ab1'],
-            'no uppercase'  => ['newpass1',   'newpass1'],
-            'no lowercase'  => ['NEWPASS1',   'NEWPASS1'],
-            'no digit'      => ['NewPassword', 'NewPassword'],
+            'too short' => ['Ab1',        'Ab1'],
+            'no uppercase' => ['newpass1',   'newpass1'],
+            'no lowercase' => ['NEWPASS1',   'NEWPASS1'],
+            'no digit' => ['NewPassword', 'NewPassword'],
             'not confirmed' => ['NewPass1',   'DifferentPass1'],
         ];
     }
 
     public function test_set_password_updates_hash_in_database(): void
     {
-        $actor     = $this->adminWith('users.edit');
-        $target    = $this->staffUser();
-        $oldHash   = $target->password_hash;
+        $actor = $this->adminWith('users.edit');
+        $target = $this->staffUser();
+        $oldHash = $target->password_hash;
 
         $this->actingAs($actor)
             ->post(route('admin.users.set-password', $target), [
-                'new_password'              => 'NewPass1',
+                'new_password' => 'NewPass1',
                 'new_password_confirmation' => 'NewPass1',
             ])
             ->assertRedirect()
@@ -202,17 +203,17 @@ final class UserPasswordTest extends TestCase
 
     public function test_set_password_logs_activity(): void
     {
-        $actor  = $this->adminWith('users.edit');
+        $actor = $this->adminWith('users.edit');
         $target = $this->staffUser();
 
         $this->actingAs($actor)
             ->post(route('admin.users.set-password', $target), [
-                'new_password'              => 'NewPass1',
+                'new_password' => 'NewPass1',
                 'new_password_confirmation' => 'NewPass1',
             ]);
 
         $this->assertDatabaseHas('activity_log', [
-            'action'  => 'password_set',
+            'action' => 'password_set',
             'user_id' => $actor->id,
         ]);
     }
@@ -234,9 +235,9 @@ final class UserPasswordTest extends TestCase
     {
         Notification::fake();
 
-        $actor  = $this->adminWith('users.edit');
+        $actor = $this->adminWith('users.edit');
         $target = $this->staffUser();
-        $route  = route('admin.users.reset-password', $target);
+        $route = route('admin.users.reset-password', $target);
 
         RateLimiter::clear($this->resetEmailKey($actor, $target));
 
@@ -252,10 +253,10 @@ final class UserPasswordTest extends TestCase
 
     public function test_set_password_throttled_after_five_requests(): void
     {
-        $actor  = $this->adminWith('users.edit');
+        $actor = $this->adminWith('users.edit');
         $target = $this->staffUser();
-        $route  = route('admin.users.set-password', $target);
-        $data   = ['new_password' => 'NewPass1', 'new_password_confirmation' => 'NewPass1'];
+        $route = route('admin.users.set-password', $target);
+        $data = ['new_password' => 'NewPass1', 'new_password_confirmation' => 'NewPass1'];
 
         RateLimiter::clear($this->setPasswordKey($actor, $target));
 
@@ -276,7 +277,7 @@ final class UserPasswordTest extends TestCase
         $actorA = $this->adminWith('users.edit');
         $actorB = $this->adminWith('users.edit');
         $target = $this->staffUser();
-        $route  = route('admin.users.reset-password', $target);
+        $route = route('admin.users.reset-password', $target);
 
         RateLimiter::clear($this->resetEmailKey($actorA, $target));
         RateLimiter::clear($this->resetEmailKey($actorB, $target));
@@ -297,7 +298,7 @@ final class UserPasswordTest extends TestCase
     {
         Notification::fake();
 
-        $actor   = $this->adminWith('users.edit');
+        $actor = $this->adminWith('users.edit');
         $targetX = $this->staffUser();
         $targetY = $this->staffUser();
 
@@ -325,8 +326,8 @@ final class UserPasswordTest extends TestCase
         $actorA = $this->adminWith('users.edit');
         $actorB = $this->adminWith('users.edit');
         $target = $this->staffUser();
-        $route  = route('admin.users.set-password', $target);
-        $data   = ['new_password' => 'NewPass1', 'new_password_confirmation' => 'NewPass1'];
+        $route = route('admin.users.set-password', $target);
+        $data = ['new_password' => 'NewPass1', 'new_password_confirmation' => 'NewPass1'];
 
         RateLimiter::clear($this->setPasswordKey($actorA, $target));
         RateLimiter::clear($this->setPasswordKey($actorB, $target));
@@ -345,10 +346,10 @@ final class UserPasswordTest extends TestCase
 
     public function test_set_password_limit_is_per_target_not_shared(): void
     {
-        $actor   = $this->adminWith('users.edit');
+        $actor = $this->adminWith('users.edit');
         $targetX = $this->staffUser();
         $targetY = $this->staffUser();
-        $data    = ['new_password' => 'NewPass1', 'new_password_confirmation' => 'NewPass1'];
+        $data = ['new_password' => 'NewPass1', 'new_password_confirmation' => 'NewPass1'];
 
         RateLimiter::clear($this->setPasswordKey($actor, $targetX));
         RateLimiter::clear($this->setPasswordKey($actor, $targetY));

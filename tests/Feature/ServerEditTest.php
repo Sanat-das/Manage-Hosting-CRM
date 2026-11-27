@@ -7,6 +7,8 @@ namespace Tests\Feature;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Server;
+use App\Models\ServerGroup;
+use App\Models\ServerGroupMember;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -86,6 +88,105 @@ final class ServerEditTest extends TestCase
         $fresh = $server->fresh();
         $this->assertSame('legacy-generic-renamed', $fresh->name);
         $this->assertSame('generic', $fresh->server_type);
+    }
+
+    public function test_update_with_group_id_replaces_group_membership(): void
+    {
+        $server = $this->hypervServer();
+        $oldGroup = $this->hypervGroup('Old group');
+        $newGroup = $this->hypervGroup('New group');
+        ServerGroupMember::create([
+            'server_group_id' => $oldGroup->id,
+            'server_id' => $server->id,
+            'priority' => 0,
+        ]);
+
+        $response = $this->actingAsAdminWith(['hosting.manage'])
+            ->put(route('admin.servers.update', $server), $this->hypervUpdatePayload() + [
+                'server_group_id' => $newGroup->id,
+            ]);
+
+        $response->assertRedirect(route('admin.servers.show', $server));
+
+        $this->assertSame(1, ServerGroupMember::where('server_id', $server->id)->count());
+        $this->assertDatabaseHas('server_group_members', [
+            'server_id' => $server->id,
+            'server_group_id' => $newGroup->id,
+            'priority' => 0,
+        ]);
+    }
+
+    public function test_update_with_empty_group_id_detaches_all_groups(): void
+    {
+        $server = $this->hypervServer();
+        $group = $this->hypervGroup('Detach group');
+        ServerGroupMember::create([
+            'server_group_id' => $group->id,
+            'server_id' => $server->id,
+            'priority' => 0,
+        ]);
+
+        $response = $this->actingAsAdminWith(['hosting.manage'])
+            ->put(route('admin.servers.update', $server), $this->hypervUpdatePayload() + [
+                'server_group_id' => '',
+            ]);
+
+        $response->assertRedirect(route('admin.servers.show', $server));
+
+        $this->assertSame(0, ServerGroupMember::where('server_id', $server->id)->count());
+    }
+
+    public function test_update_without_group_id_preserves_existing_membership(): void
+    {
+        $server = $this->hypervServer();
+        $group = $this->hypervGroup('Untouched group');
+        ServerGroupMember::create([
+            'server_group_id' => $group->id,
+            'server_id' => $server->id,
+            'priority' => 0,
+        ]);
+
+        $response = $this->actingAsAdminWith(['hosting.manage'])
+            ->put(route('admin.servers.update', $server), $this->hypervUpdatePayload());
+
+        $response->assertRedirect(route('admin.servers.show', $server));
+
+        $this->assertDatabaseHas('server_group_members', [
+            'server_id' => $server->id,
+            'server_group_id' => $group->id,
+            'priority' => 0,
+        ]);
+    }
+
+    private function hypervGroup(string $name): ServerGroup
+    {
+        return ServerGroup::create([
+            'name' => $name,
+            'status' => 'active',
+            'allowed_server_type' => 'hyperv',
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function hypervUpdatePayload(): array
+    {
+        return [
+            'name' => 'hv-edit-1',
+            'ip_address' => '10.0.0.9',
+            'server_type' => 'hyperv',
+            'status' => 'active',
+            'api_url' => 'http://10.0.0.9:5985',
+            'api_username' => 'admin',
+            'api_key' => '',
+            'max_accounts' => 0,
+            'host' => '10.0.0.9',
+            'port' => 5985,
+            'use_ssl' => '0',
+            'verify_tls' => '1',
+            'password' => '',
+        ];
     }
 
     private function hypervServer(): Server

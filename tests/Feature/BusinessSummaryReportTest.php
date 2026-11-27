@@ -3,12 +3,17 @@
 namespace Tests\Feature;
 
 use App\Jobs\SendEmail;
+use App\Models\CronTask;
+use App\Models\CronTaskRun;
 use App\Models\Customer;
 use App\Models\CustomerWallet;
+use App\Models\Domain;
+use App\Models\HostingAccount;
 use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Product;
+use App\Models\Role;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Services\Billing\BillingService;
@@ -403,6 +408,40 @@ class BusinessSummaryReportTest extends TestCase
         $this->assertStringContainsString('Total', $body);
     }
 
+    public function test_restricted_plain_body_omits_financial_sections_but_keeps_support_renewals_and_tasks(): void
+    {
+        $customer = $this->makeCustomer();
+        $this->makeInvoice($customer, [
+            'status' => Invoice::STATUS_PAID,
+            'total' => 450.00,
+            'paid_amount' => 450.00,
+            'paid_at' => now()->subDays(2),
+        ]);
+
+        $report = new BusinessSummaryReport(7);
+        $full = $report->renderBody();
+        $restricted = $report->renderBody(false);
+
+        $this->assertStringContainsString('REVENUE', $full);
+        $this->assertStringContainsString('DAILY REVENUE', $full);
+        $this->assertStringContainsString('Full report:', $full);
+
+        $this->assertStringNotContainsString('REVENUE', $restricted);
+        $this->assertStringNotContainsString('Revenue collected', $restricted);
+        $this->assertStringNotContainsString('DAILY REVENUE', $restricted);
+        $this->assertStringNotContainsString('Outstanding', $restricted);
+        $this->assertStringNotContainsString('Overdue', $restricted);
+        $this->assertStringNotContainsString('Projected value', $restricted);
+        $this->assertStringNotContainsString('Full report:', $restricted);
+        $this->assertStringNotContainsString($report->currencySymbol.'450.00', $restricted);
+
+        $this->assertStringContainsString('GROWTH', $restricted);
+        $this->assertStringContainsString('SUPPORT & COLLECTIONS', $restricted);
+        $this->assertStringContainsString('Open tickets', $restricted);
+        $this->assertStringContainsString('RENEWALS', $restricted);
+        $this->assertStringContainsString('TASKS', $restricted);
+    }
+
     /**
      * A one-day window covers exactly one complete day, so the period is
      * printed as a SINGLE date instead of the same date twice. The window
@@ -446,6 +485,152 @@ class BusinessSummaryReportTest extends TestCase
         );
     }
 
+    // ------------------------------------------------------------ html view
+
+    public function test_view_data_exposes_the_documented_contract_with_renewal_and_cron_shape(): void
+    {
+        $customer = $this->makeCustomer();
+        $product = $this->makeProduct();
+
+        HostingAccount::create([
+            'customer_id' => $customer->id,
+            'product_id' => $product->id,
+            'username' => 'upcoming-host',
+            'domain' => 'upcoming.example.test',
+            'status' => 'active',
+            'next_due_date' => now()->addDays(10)->toDateString(),
+        ]);
+        HostingAccount::create([
+            'customer_id' => $customer->id,
+            'product_id' => $product->id,
+            'username' => 'overdue-host',
+            'domain' => 'overdue.example.test',
+            'status' => 'active',
+            'next_due_date' => now()->subDays(10)->toDateString(),
+        ]);
+        Domain::create([
+            'customer_id' => $customer->id,
+            'name' => 'upcoming.example.test',
+            'status' => 'active',
+            'next_due_date' => now()->addDays(10)->toDateString(),
+            'recurring_amount' => 249.50,
+        ]);
+        Domain::create([
+            'customer_id' => $customer->id,
+            'name' => 'overdue.example.test',
+            'status' => 'active',
+            'next_due_date' => now()->subDays(10)->toDateString(),
+            'recurring_amount' => 120.00,
+        ]);
+        $this->makeCronRun("Nightly <script>alert('xss')</script> check", CronTaskRun::STATUS_FAILED);
+
+        $report = new BusinessSummaryReport(7);
+        $data = $report->viewData();
+
+        $this->assertEqualsCanonicalizing([
+            'days', 'periodStart', 'periodEnd', 'generatedAt', 'appName', 'primaryColor',
+            'currencySymbol', 'reportUrl', 'revenue', 'growth', 'dailyRevenue',
+            'billing', 'support', 'renewals', 'cronHealth',
+        ], array_keys($data));
+        $this->assertIsInt($data['days']);
+        $this->assertIsString($data['periodStart']);
+        $this->assertIsString($data['periodEnd']);
+        $this->assertIsString($data['generatedAt']);
+        $this->assertIsString($data['appName']);
+        $this->assertIsString($data['primaryColor']);
+        $this->assertIsString($data['currencySymbol']);
+        $this->assertIsString($data['reportUrl']);
+        $this->assertIsArray($data['revenue']);
+        $this->assertIsArray($data['growth']);
+        $this->assertIsArray($data['dailyRevenue']);
+        $this->assertIsArray($data['billing']);
+        $this->assertIsArray($data['support']);
+        $this->assertIsArray($data['renewals']);
+        $this->assertIsArray($data['cronHealth']);
+
+        $this->assertEqualsCanonicalizing([
+            'hostingUpcomingCount', 'domainUpcomingCount', 'projectedValue',
+            'hostingOverdueCount', 'domainOverdueCount', 'upcomingWindowDays',
+        ], array_keys($data['renewals']));
+        $this->assertSame(1, $data['renewals']['hostingUpcomingCount']);
+        $this->assertSame(1, $data['renewals']['domainUpcomingCount']);
+        $this->assertSame($report->currencySymbol.'249.50', $data['renewals']['projectedValue']);
+        $this->assertSame(1, $data['renewals']['hostingOverdueCount']);
+        $this->assertSame(1, $data['renewals']['domainOverdueCount']);
+        $this->assertSame(30, $data['renewals']['upcomingWindowDays']);
+
+        $this->assertEqualsCanonicalizing([
+            'enabledCount', 'failedCount24h', 'lastRuns', 'hasFailures',
+        ], array_keys($data['cronHealth']));
+        $this->assertIsInt($data['cronHealth']['enabledCount']);
+        $this->assertGreaterThanOrEqual(1, $data['cronHealth']['enabledCount']);
+        $this->assertSame(1, $data['cronHealth']['failedCount24h']);
+        $this->assertIsBool($data['cronHealth']['hasFailures']);
+        $this->assertTrue($data['cronHealth']['hasFailures']);
+        $this->assertIsArray($data['cronHealth']['lastRuns']);
+        $this->assertSame('reports:send-scheduled --days=1', $data['cronHealth']['lastRuns'][0]['key']);
+        $this->assertSame("Nightly <script>alert('xss')</script> check", $data['cronHealth']['lastRuns'][0]['description']);
+        $this->assertIsString($data['cronHealth']['lastRuns'][0]['status']);
+        $this->assertIsString($data['cronHealth']['lastRuns'][0]['startedAt']);
+    }
+
+    public function test_to_html_renders_a_complete_document_with_escaped_section_data(): void
+    {
+        $this->makeCronRun("Nightly <script>alert('xss')</script> check", CronTaskRun::STATUS_FAILED);
+
+        $report = new BusinessSummaryReport(7);
+        $html = $report->toHtml();
+        $data = $report->viewData();
+
+        $this->assertStringStartsWith('<!doctype html>', $html);
+        $this->assertStringEndsWith('</html>', trim($html));
+        $this->assertStringContainsString('Daily Operations Report', $html);
+        $this->assertStringContainsString('Period: '.$data['periodStart'].' to '.$data['periodEnd'], $html);
+        $this->assertStringContainsString('Renewals', $html);
+        $this->assertStringContainsString('Billing', $html);
+        $this->assertStringContainsString('Tasks', $html);
+        $this->assertStringContainsString('Tickets', $html);
+        $this->assertMatchesRegularExpression('/\d[\d,]*\.\d{2}/', $html);
+        $this->assertStringContainsString('&lt;script&gt;', $html);
+        $this->assertStringNotContainsString("<script>alert('xss')</script>", $html);
+    }
+
+    public function test_restricted_html_omits_financials_and_the_revenue_link_but_keeps_non_financial_sections(): void
+    {
+        $customer = $this->makeCustomer();
+        $this->makeInvoice($customer, [
+            'status' => Invoice::STATUS_PAID,
+            'total' => 450.00,
+            'paid_amount' => 450.00,
+            'paid_at' => now()->subDays(2),
+        ]);
+
+        $report = new BusinessSummaryReport(7);
+        $full = $report->toHtml();
+        $restricted = $report->toHtml(false);
+
+        $this->assertStringContainsString('Revenue collected', $full);
+        $this->assertStringContainsString('Billing', $full);
+        $this->assertStringContainsString('Daily revenue', $full);
+        $this->assertSame(2, substr_count($full, 'View full reports'));
+
+        $this->assertStringNotContainsString('Revenue collected', $restricted);
+        $this->assertStringNotContainsString('Invoices settled', $restricted);
+        $this->assertStringNotContainsString('Average order value', $restricted);
+        $this->assertStringNotContainsString('Refunds issued', $restricted);
+        $this->assertStringNotContainsString('Projected renewal value', $restricted);
+        $this->assertStringNotContainsString('Billing', $restricted);
+        $this->assertStringNotContainsString('Outstanding', $restricted);
+        $this->assertStringNotContainsString('Daily revenue', $restricted);
+        $this->assertStringNotContainsString('View full reports', $restricted);
+        $this->assertStringNotContainsString($report->currencySymbol.'450.00', $restricted);
+
+        $this->assertStringContainsString('New customers', $restricted);
+        $this->assertStringContainsString('Renewals', $restricted);
+        $this->assertStringContainsString('Tasks (cron health)', $restricted);
+        $this->assertStringContainsString('Tickets', $restricted);
+    }
+
     // --------------------------------------------------------------- command
 
     public function test_dry_run_prints_the_report_and_dispatches_no_email(): void
@@ -465,6 +650,114 @@ class BusinessSummaryReportTest extends TestCase
         $this->assertStringContainsString('SUPPORT & COLLECTIONS', $output);
 
         Queue::assertNotPushed(SendEmail::class);
+    }
+
+    public function test_scheduled_report_dispatches_a_job_with_an_html_body(): void
+    {
+        Queue::fake();
+
+        Artisan::call('reports:send-scheduled', [
+            '--days' => 1,
+            '--to' => ['ops@example.test'],
+        ]);
+
+        Queue::assertPushed(SendEmail::class, function (SendEmail $job): bool {
+            return $job->toEmail === 'ops@example.test'
+                && $job->htmlBody !== null
+                && str_contains($job->htmlBody, 'Daily Operations Report')
+                && $job->templateName === 'scheduled_report';
+        });
+    }
+
+    public function test_scheduled_report_sends_a_restricted_body_to_support_and_a_full_body_to_admin(): void
+    {
+        Queue::fake();
+
+        // staffPool()/audienceFor() resolve audiences from the live RBAC roles;
+        // without the support row a support user would fall through to null and
+        // be treated as a full-report recipient.
+        Role::firstOrCreate(['name' => 'support'], ['label' => 'Support']);
+        Role::firstOrCreate(['name' => 'admin'], ['label' => 'Admin']);
+
+        User::factory()->create(['role' => 'admin', 'email' => 'admin.report@example.test']);
+        User::factory()->create(['role' => 'support', 'email' => 'support.report@example.test']);
+
+        $exitCode = Artisan::call('reports:send-scheduled', ['--days' => 1]);
+
+        $this->assertSame(0, $exitCode);
+        $this->assertSame(2, Queue::pushed(SendEmail::class)->count());
+
+        $jobs = Queue::pushed(SendEmail::class)->keyBy(fn (SendEmail $job): string => $job->toEmail);
+        $full = $jobs->get('admin.report@example.test');
+        $restricted = $jobs->get('support.report@example.test');
+
+        $this->assertNotNull($full);
+        $this->assertNotNull($restricted);
+        $this->assertSame('scheduled_report', $full->templateName);
+        $this->assertSame('scheduled_report', $restricted->templateName);
+        $this->assertSame($full->subject, $restricted->subject);
+
+        $this->assertStringContainsString('Revenue collected', $full->htmlBody);
+        $this->assertStringContainsString('View full reports', $full->htmlBody);
+        $this->assertStringContainsString('REVENUE', $full->body);
+
+        $this->assertStringNotContainsString('Revenue collected', $restricted->htmlBody);
+        $this->assertStringNotContainsString('Billing', $restricted->htmlBody);
+        $this->assertStringNotContainsString('Daily revenue', $restricted->htmlBody);
+        $this->assertStringNotContainsString('View full reports', $restricted->htmlBody);
+        $this->assertStringNotContainsString('REVENUE', $restricted->body);
+        $this->assertStringNotContainsString('Full report:', $restricted->body);
+        $this->assertStringContainsString('RENEWALS', $restricted->body);
+        $this->assertStringContainsString('TASKS', $restricted->body);
+    }
+
+    public function test_a_to_override_for_a_support_user_dispatches_a_restricted_report(): void
+    {
+        Queue::fake();
+
+        // A --to address must not bypass the audience scoping applied to the
+        // matrix pool. Without the support row, audienceFor() would resolve to
+        // null and this user would fall through to the full report.
+        Role::firstOrCreate(['name' => 'support'], ['label' => 'Support']);
+        User::factory()->create([
+            'role' => 'support',
+            'status' => 'active',
+            'email' => 'support.override@example.test',
+        ]);
+
+        $exitCode = Artisan::call('reports:send-scheduled', [
+            '--days' => 1,
+            '--to' => ['support.override@example.test'],
+        ]);
+
+        $this->assertSame(0, $exitCode);
+        $this->assertSame(1, Queue::pushed(SendEmail::class)->count());
+
+        $job = Queue::pushed(SendEmail::class)->first();
+
+        $this->assertSame('support.override@example.test', $job->toEmail);
+        $this->assertSame('scheduled_report', $job->templateName);
+        $this->assertStringContainsString('New customers', $job->htmlBody);
+
+        $this->assertStringNotContainsString('Revenue collected', $job->htmlBody);
+        $this->assertStringNotContainsString('Billing', $job->htmlBody);
+        $this->assertStringNotContainsString('Daily revenue', $job->htmlBody);
+        $this->assertStringNotContainsString('View full reports', $job->htmlBody);
+        $this->assertStringNotContainsString('REVENUE', $job->body);
+        $this->assertStringNotContainsString('Full report:', $job->body);
+    }
+
+    public function test_to_overrides_are_deduped_case_insensitively_and_keep_the_original_casing(): void
+    {
+        Queue::fake();
+
+        Artisan::call('reports:send-scheduled', [
+            '--days' => 1,
+            '--to' => ['Ops@Case.example.test', 'ops@case.example.test'],
+        ]);
+
+        $this->assertSame(1, Queue::pushed(SendEmail::class)->count());
+        $this->assertSame('Ops@Case.example.test', Queue::pushed(SendEmail::class)->first()->toEmail);
     }
 
     /**
@@ -524,6 +817,26 @@ class BusinessSummaryReportTest extends TestCase
     }
 
     // --------------------------------------------------------------- helpers
+
+    private function makeCronRun(string $description, string $status): CronTaskRun
+    {
+        $key = 'reports:send-scheduled --days=1';
+
+        CronTask::create([
+            'key' => $key,
+            'enabled' => true,
+            'description' => $description,
+        ]);
+
+        return CronTaskRun::create([
+            'task_key' => $key,
+            'status' => $status,
+            'trigger' => CronTaskRun::TRIGGER_SCHEDULE,
+            'started_at' => now()->subHours(2),
+            'finished_at' => now()->subHours(2),
+            'exit_code' => $status === CronTaskRun::STATUS_FAILED ? 1 : 0,
+        ]);
+    }
 
     private function makeCustomer(): Customer
     {

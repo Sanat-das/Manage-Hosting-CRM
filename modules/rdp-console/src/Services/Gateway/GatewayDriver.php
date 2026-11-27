@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\RdpConsole\Services\Gateway;
 
+use Modules\RdpConsole\Exceptions\GatewayNotConfiguredException;
+
 /**
  * Contract for the browser-side RDP gateway: mint a short-lived connection
  * token for one session and report the websocket endpoint of the sidecar
@@ -14,9 +16,9 @@ interface GatewayDriver
     /**
      * Mint an encrypted, TTL'd token authorizing exactly one RDP connection.
      *
-     * @throws \Modules\RdpConsole\Exceptions\GatewayNotConfiguredException
-     *         when the shared secret is missing or too short — fail closed,
-     *         never default the secret
+     * @throws GatewayNotConfiguredException
+     *                                       when the shared secret is missing or too short — fail closed,
+     *                                       never default the secret
      * @throws \RuntimeException when minting fails for any other reason
      *                           (encryption / serialization failure)
      */

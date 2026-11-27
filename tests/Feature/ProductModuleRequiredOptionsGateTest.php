@@ -7,7 +7,6 @@ namespace Tests\Feature;
 use App\Models\Module;
 use App\Models\Permission;
 use App\Models\Product;
-use App\Models\ProductModule;
 use App\Models\ProductOptionGroup;
 use App\Models\Role;
 use App\Models\User;

@@ -11,6 +11,7 @@ use App\Models\ProductOptionGroup;
 use App\Models\ProductOptionGroupProduct;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\ProductOptionLinkService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -54,7 +55,7 @@ class RequiredOptionGroupGuardTest extends TestCase
 
     private function attachGroup(Product $product, ProductOptionGroup $group): ProductOptionGroupProduct
     {
-        $link = app(\App\Services\ProductOptionLinkService::class)->attachGroup($product, $group);
+        $link = app(ProductOptionLinkService::class)->attachGroup($product, $group);
         $this->assertNotNull($link);
 
         return $link;

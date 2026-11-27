@@ -2,10 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Models\Permission;
+use App\Models\Role;
 use App\Models\User;
 use App\Support\AppSettings;
 use App\Support\MathCaptcha;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
@@ -70,7 +73,7 @@ class SecurityHardeningTest extends TestCase
 
     public function test_math_captcha_generate_and_verify(): void
     {
-        $request = \Illuminate\Http\Request::create('/test', 'GET');
+        $request = Request::create('/test', 'GET');
         $request->setLaravelSession(app('session')->driver());
 
         $generated = MathCaptcha::generate($request);
@@ -81,13 +84,13 @@ class SecurityHardeningTest extends TestCase
 
         // Verify correct answer returns true (needs toggle enabled)
         $this->enableMathCaptcha();
-        $request2 = \Illuminate\Http\Request::create('/test', 'POST');
+        $request2 = Request::create('/test', 'POST');
         $request2->setLaravelSession($request->session());
         $this->assertTrue(MathCaptcha::verify($request2, (string) $generated['answer']));
         // Second verify in same request should also succeed due to verified flag (Fortify double-call handling)
         $this->assertTrue(MathCaptcha::verify($request2, (string) $generated['answer']));
         // Fresh request without verified flag should fail (replay prevention across requests)
-        $request3 = \Illuminate\Http\Request::create('/test', 'POST');
+        $request3 = Request::create('/test', 'POST');
         $request3->setLaravelSession($request->session()); // session already forgotten after first verify
         $this->assertFalse(MathCaptcha::verify($request3, (string) $generated['answer']));
     }
@@ -95,7 +98,7 @@ class SecurityHardeningTest extends TestCase
     public function test_math_captcha_verify_skipped_when_disabled(): void
     {
         // Toggle off (default in setUp) -> verify always true regardless of input
-        $request = \Illuminate\Http\Request::create('/test', 'POST');
+        $request = Request::create('/test', 'POST');
         $request->setLaravelSession(app('session')->driver());
         $this->assertTrue(MathCaptcha::verify($request, 'wrong'));
         $this->assertTrue(MathCaptcha::verify($request, null));
@@ -104,7 +107,7 @@ class SecurityHardeningTest extends TestCase
     public function test_math_captcha_verify_fails_with_wrong_answer(): void
     {
         $this->enableMathCaptcha();
-        $request = \Illuminate\Http\Request::create('/test', 'POST');
+        $request = Request::create('/test', 'POST');
         $request->setLaravelSession(app('session')->driver());
         $request->session()->put('math_captcha_answer', 42);
         $request->session()->put('math_captcha_question', '20 + 22 = ?');
@@ -118,7 +121,7 @@ class SecurityHardeningTest extends TestCase
 
     public function test_math_captcha_question_lazily_generates(): void
     {
-        $request = \Illuminate\Http\Request::create('/test', 'GET');
+        $request = Request::create('/test', 'GET');
         $request->setLaravelSession(app('session')->driver());
         $this->assertFalse($request->session()->has('math_captcha_question'));
         $q = MathCaptcha::question($request);
@@ -358,9 +361,9 @@ class SecurityHardeningTest extends TestCase
     public function test_settings_page_exposes_security_toggles(): void
     {
         $admin = User::factory()->create();
-        $role = \App\Models\Role::firstOrCreate(['name' => 'admin'], ['label' => 'Administrator']);
+        $role = Role::firstOrCreate(['name' => 'admin'], ['label' => 'Administrator']);
         foreach (['settings.view', 'settings.manage'] as $permName) {
-            $perm = \App\Models\Permission::firstOrCreate(['name' => $permName], ['label' => $permName]);
+            $perm = Permission::firstOrCreate(['name' => $permName], ['label' => $permName]);
             $role->permissions()->syncWithoutDetaching($perm->id);
         }
         $admin->assignRole('admin');

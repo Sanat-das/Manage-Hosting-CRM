@@ -2,11 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Models\Customer;
 use App\Models\HostingAccount;
 use App\Models\IpAddress;
 use App\Models\IpSubnet;
 use App\Models\Permission;
 use App\Models\Role;
+use App\Models\ServiceInstance;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -179,8 +181,8 @@ class HostingIpCardTest extends TestCase
             ->assertDontSee('Pull Next Available')
             ->assertDontSee('Assign selected')
             // ...and no lifecycle / asset-linking controls (all moved to edit).
-            ->assertDontSee('Suspend account')
-            ->assertDontSee('Change password')
+            ->assertDontSee('Account suspend')
+            ->assertDontSee('Panel password')
             ->assertDontSee('Link a device');
     }
 
@@ -190,18 +192,28 @@ class HostingIpCardTest extends TestCase
         $account = $this->makeAccount();
         $this->makeIp($subnet, '10.1.0.22');
 
-        $this->actingAsAdmin()
+        $html = $this->actingAsAdmin()
             ->get(route('admin.hosting.edit', $account))
             ->assertOk()
             ->assertSee('data-bs-target="#details"', false)
-            ->assertSee('data-bs-target="#lifecycle"', false)
-            ->assertSee('data-bs-target="#ips"', false)
+            ->assertDontSee('data-bs-target="#lifecycle"', false)
+            ->assertSee('mh-service-console', false)
+            ->assertDontSee('data-bs-target="#ips"', false)
+            ->assertSee('Assign IPs')
+            ->assertSee('data-bs-target="#hosting-ip-assignment"', false)
             ->assertSee('Pull Next Available')
-            ->assertSee('Assign selected');
+            ->assertSee('Assign selected')
+            ->getContent();
 
-        // The free pool is browsed through the full-pool JSON search (loaded
-        // on page open, extended by typing) — not a server-rendered slice —
-        // so the created IP must be discoverable through that endpoint.
+        $dom = new \DOMDocument;
+        @$dom->loadHTML($html);
+        $xpath = new \DOMXPath($dom);
+        $this->assertSame(1, $xpath->query('//*[@id="hosting-ip-assignment"]')->length);
+        $this->assertSame(0, $xpath->query('//*[@id="ips"]')->length);
+
+        // The free pool is browsed through the full-pool JSON search inside
+        // the assignment modal — not a server-rendered slice — so the
+        // created IP must be discoverable through that endpoint.
         $this->actingAsAdmin()
             ->get(route('admin.hosting.available-ips', $account).'?q=10.1.0')
             ->assertOk()
@@ -215,14 +227,34 @@ class HostingIpCardTest extends TestCase
         $account->update(['status' => 'active']);
         $this->makeIp($subnet, '10.1.0.23');
 
+        // The merged service form needs both a linked ServiceInstance and the
+        // hosting.edit gate before it renders alongside the account controls.
+        $customer = Customer::create([
+            'user_id' => User::factory()->create()->id,
+            'status' => 'active',
+        ]);
+        $account->update(['customer_id' => $customer->id]);
+        ServiceInstance::create([
+            'customer_id' => $customer->id,
+            'service_tag' => 'HOST-'.$account->id,
+            'username' => 'acct-service',
+            'provisioning_method' => 'proxmox',
+            'status' => 'active',
+            'provision_status' => 'provisioned',
+        ]);
+        $adminRole = Role::firstOrCreate(['name' => 'admin'], ['label' => 'Administrator']);
+        $adminRole->permissions()->syncWithoutDetaching(
+            Permission::firstOrCreate(['name' => 'hosting.edit'], ['label' => 'hosting.edit'])->id
+        );
+
         $this->actingAsAdmin()
             ->get(route('admin.hosting.edit', $account))
             ->assertOk()
-            ->assertSee('Suspend account')
+            ->assertSee('Account suspend')
             ->assertSee('Change package')
-            ->assertSee('Change password')
-            // Direct status override dropdown removed — lifecycle buttons only.
-            ->assertDontSee('name="status"', false);
+            ->assertSee('Panel password')
+            // The service status form now lives alongside these account-level controls.
+            ->assertSee('name="status"', false);
     }
 
     private function actingAsAdmin(): self

@@ -379,7 +379,7 @@ final class EventCatalogue
             [
                 'key' => 'scheduled.report',
                 'label' => 'Scheduled business report',
-                'description' => 'Weekly business summary email (reports:send-scheduled). Staff enabled here receive the report.',
+                'description' => 'Daily business summary email (reports:send-scheduled). Staff enabled here receive the report.',
                 'category' => 'System',
                 'staff_broadcast' => true,
                 'audiences' => ['admin', 'staff', 'support'],

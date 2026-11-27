@@ -23,6 +23,7 @@ final class EmailTemplateDefaults
         foreach ($templates as $t) {
             $map[$t['name']] = ['subject' => $t['subject'], 'body' => $t['body'], 'status' => $t['status']];
         }
+
         return $map;
     }
 
@@ -113,8 +114,11 @@ final class EmailTemplateDefaults
     {
         $keys = [];
         foreach (self::variableGroups() as $group) {
-            foreach ($group as $v) $keys[] = $v['key'];
+            foreach ($group as $v) {
+                $keys[] = $v['key'];
+            }
         }
+
         return array_unique($keys);
     }
 }

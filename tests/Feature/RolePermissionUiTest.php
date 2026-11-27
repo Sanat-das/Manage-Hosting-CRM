@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\AdminLteRbacSeeder;
@@ -99,7 +100,7 @@ final class RolePermissionUiTest extends TestCase
 
         $user = User::factory()->create(['role' => 'admin']);
 
-        $ungranted = \App\Models\Permission::pluck('name')
+        $ungranted = Permission::pluck('name')
             ->reject(fn (string $name): bool => $user->hasPermission($name))
             ->values()
             ->all();
@@ -107,8 +108,8 @@ final class RolePermissionUiTest extends TestCase
         $this->assertSame(
             [],
             $ungranted,
-            'An administrator no longer passes [' . implode(', ', $ungranted) . '] -- with the '
-                . 'isAdmin() short-circuit gone, every permission must be on the admin role.'
+            'An administrator no longer passes ['.implode(', ', $ungranted).'] -- with the '
+                .'isAdmin() short-circuit gone, every permission must be on the admin role.'
         );
     }
 

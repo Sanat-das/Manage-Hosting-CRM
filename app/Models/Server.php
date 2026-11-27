@@ -2,13 +2,16 @@
 
 namespace App\Models;
 
+use App\Services\Integrations\IntegrationRegistry;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Support\Str;
 
-#[Fillable(['name', 'ip_address', 'server_type', 'panel_type', 'api_url', 'api_key', 'api_username', 'api_password_encrypted', 'max_accounts', 'status', 'connection_status', 'last_checked_at', 'connection_meta', 'connection_error'])]
+#[Fillable(['name', 'ip_address', 'device_id', 'server_type', 'panel_type', 'api_url', 'api_key', 'api_username', 'api_password_encrypted', 'max_accounts', 'status', 'connection_status', 'last_checked_at', 'connection_meta', 'connection_error'])]
 class Server extends Model
 {
     protected function casts(): array
@@ -21,14 +24,29 @@ class Server extends Model
         ];
     }
 
+    public function device(): BelongsTo
+    {
+        return $this->belongsTo(Device::class, 'device_id');
+    }
+
     public function hostingAccounts(): HasMany
     {
         return $this->hasMany(HostingAccount::class);
     }
 
+    public function ipAddresses(): MorphMany
+    {
+        return $this->morphMany(IpAddress::class, 'assigned_to');
+    }
+
     public function groupMembers(): HasMany
     {
         return $this->hasMany(ServerGroupMember::class);
+    }
+
+    public function remoteProtocol(): string
+    {
+        return strtolower((string) $this->server_type) === 'hyperv' ? 'rdp' : 'ssh';
     }
 
     protected function displayType(): Attribute
@@ -39,14 +57,14 @@ class Server extends Model
 
                 if ($type !== '') {
                     try {
-                        $name = app(\App\Services\Integrations\IntegrationRegistry::class)->nameFor($type);
+                        $name = app(IntegrationRegistry::class)->nameFor($type);
                         // nameFor returns slug when unknown; fallback to title-cased form only then.
                         if ($name !== $type) {
                             return $name;
                         }
                         // For builtins where name equals slug? still use registry result if it was custom.
                         // If registry returned same slug, check entry existence to decide.
-                        $registry = app(\App\Services\Integrations\IntegrationRegistry::class);
+                        $registry = app(IntegrationRegistry::class);
                         if ($registry->has($type) && $registry->entry($type) !== null) {
                             return $name;
                         }
@@ -96,6 +114,7 @@ class Server extends Model
             $legacy = trim($meta['template_vm']);
             if ($legacy !== '') {
                 $legacy = mb_substr($legacy, 0, 64);
+
                 return [$legacy];
             }
         }
@@ -103,6 +122,7 @@ class Server extends Model
             $legacy = trim((string) $meta['template_vm']);
             if ($legacy !== '') {
                 $legacy = mb_substr($legacy, 0, 64);
+
                 return [$legacy];
             }
         }
@@ -132,13 +152,13 @@ class Server extends Model
         }
         $trimmed = mb_substr($trimmed, 0, 64);
         $list = $this->hypervTemplateVms();
+
         return in_array($trimmed, $list, true) ? $trimmed : null;
     }
 
     /**
      * Sanitize a raw template_vms value into the canonical list.
      *
-     * @param  mixed  $raw
      * @return list<string>
      */
     public static function sanitizeTemplateVms(mixed $raw): array
@@ -166,6 +186,7 @@ class Server extends Model
                 break;
             }
         }
+
         return $out;
     }
 
@@ -221,7 +242,7 @@ class Server extends Model
     /**
      * Sanitize a raw template_labels value.
      *
-     * @param  mixed  $raw   associative array VM name => label
+     * @param  mixed  $raw  associative array VM name => label
      * @param  list<string>  $curatedList  when provided, only keys inside this list are kept
      * @return array<string, string>
      */

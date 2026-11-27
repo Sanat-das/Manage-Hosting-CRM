@@ -8,10 +8,10 @@ return new class extends Migration
     public function up(): void
     {
         $new = [
-            'hosting.create'  => 'Create Hosting Services',
-            'hosting.edit'    => 'Edit Hosting Services',
+            'hosting.create' => 'Create Hosting Services',
+            'hosting.edit' => 'Edit Hosting Services',
             'hosting.suspend' => 'Suspend / Unsuspend Hosting Services',
-            'hosting.delete'  => 'Delete Hosting Services',
+            'hosting.delete' => 'Delete Hosting Services',
         ];
 
         foreach ($new as $name => $label) {

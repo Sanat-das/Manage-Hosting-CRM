@@ -12,9 +12,7 @@ use Throwable;
 
 class IntegrationRegistry
 {
-    public function __construct(private readonly ModuleManager $modules)
-    {
-    }
+    public function __construct(private readonly ModuleManager $modules) {}
 
     /**
      * @return list<string>
@@ -113,7 +111,7 @@ class IntegrationRegistry
     }
 
     /**
-     * @param array<string, mixed> $config
+     * @param  array<string, mixed>  $config
      * @return array<string, mixed>
      */
     public function encryptConfigFor(string $slug, array $config): array
@@ -140,7 +138,7 @@ class IntegrationRegistry
     }
 
     /**
-     * @param array<string, mixed> $config
+     * @param  array<string, mixed>  $config
      * @return array<string, mixed>
      */
     public function decryptConfigFor(string $slug, array $config): array
@@ -165,8 +163,8 @@ class IntegrationRegistry
     }
 
     /**
-     * @param array<int, array<string, mixed>> $fields
-     * @param array<string, mixed> $config
+     * @param  array<int, array<string, mixed>>  $fields
+     * @param  array<string, mixed>  $config
      * @return array<string, mixed>
      */
     private function encryptWithFields(array $fields, array $config): array
@@ -195,8 +193,8 @@ class IntegrationRegistry
     }
 
     /**
-     * @param array<int, array<string, mixed>> $fields
-     * @param array<string, mixed> $config
+     * @param  array<int, array<string, mixed>>  $fields
+     * @param  array<string, mixed>  $config
      * @return array<string, mixed>
      */
     private function decryptWithFields(array $fields, array $config): array

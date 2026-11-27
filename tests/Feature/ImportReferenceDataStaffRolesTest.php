@@ -7,9 +7,12 @@ namespace Tests\Feature;
 use App\Console\Commands\ImportReferenceDataCommand;
 use App\Models\Role;
 use App\Models\User;
+use Illuminate\Console\OutputStyle;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use ReflectionClass;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
 use Tests\TestCase;
 
 /**
@@ -39,12 +42,12 @@ final class ImportReferenceDataStaffRolesTest extends TestCase
      */
     private function assignStaffRoles(array $seedUsers, array $idMap): string
     {
-        $command = new ImportReferenceDataCommand();
+        $command = new ImportReferenceDataCommand;
         $command->setLaravel($this->app);
 
-        $output = new \Symfony\Component\Console\Output\BufferedOutput();
-        $command->setOutput(new \Illuminate\Console\OutputStyle(
-            new \Symfony\Component\Console\Input\ArrayInput([]),
+        $output = new BufferedOutput;
+        $command->setOutput(new OutputStyle(
+            new ArrayInput([]),
             $output,
         ));
 
@@ -107,7 +110,7 @@ final class ImportReferenceDataStaffRolesTest extends TestCase
         $this->assertFalse(
             $user->hasPermission('hosting.view'),
             'An imported staff user must not receive hosting.view: it discloses stored server '
-                . 'credentials via the RDP password endpoint and the SSH console.'
+                .'credentials via the RDP password endpoint and the SSH console.'
         );
     }
 

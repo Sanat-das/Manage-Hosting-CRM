@@ -5,27 +5,37 @@ namespace App\Http\Controllers\Admin;
 use App\Contracts\Integrations\PanelException;
 use App\Http\Controllers\Controller;
 use App\Jobs\RunUnrecordedVmDestroy;
+use App\Models\Datacenter;
+use App\Models\Device;
+use App\Models\DeviceType;
 use App\Models\HostingAccount;
+use App\Models\IpAddress;
+use App\Models\IpSubnet;
 use App\Models\PanelAccount;
 use App\Models\ProvisioningEvent;
+use App\Models\Rack;
 use App\Models\ResourcePool;
 use App\Models\Server;
 use App\Models\ServerGroup;
 use App\Models\ServerGroupMember;
 use App\Models\ServiceInstance;
+use App\Models\Vlan;
 use App\Modules\HyperV\Services\HyperVClient;
 use App\Modules\Proxmox\Services\ProxmoxClient;
 use App\Modules\Virtualizor\Services\VirtualizorClient;
 use App\Services\Integrations\IntegrationRegistry;
+use App\Services\IpAssignmentService;
 use App\Services\Modules\ModuleManager;
 use App\Services\Provisioning\ProvisioningEventRecorder;
 use App\Support\Logging\AppLog;
 use App\ViewModels\Admin\ServerDetailViewModel;
 use App\ViewModels\Admin\ServerVmInventoryPresenter;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -97,6 +107,10 @@ class ServerController extends Controller
 
         $hostingAccounts = $server->hostingAccounts()->with(['customer.user:id,email,first_name,last_name', 'product:id,name', 'order:id,order_number,status'])->orderByDesc('id')->paginate($perPage, ['*'], 'hosting_page');
         $server->setRelation('hostingAccounts', $hostingAccounts);
+
+        // Inverse-side relations for the detail cards (device → inventory items,
+        // morph-owned IP leases). Eager-load to avoid per-row N+1 in the view.
+        $server->load(['device.inventoryItems', 'ipAddresses.subnet', 'ipAddresses.subnet.vlan']);
 
         // For virtualization servers (hyperv/proxmox/virtualizor) show VMs via PanelAccount/ServiceInstance
         $panelAccounts = PanelAccount::where('server_id', $server->id)
@@ -356,7 +370,21 @@ class ServerController extends Controller
             $consumptionRows = [];
         }
 
-        return view('admin.servers.show', compact('server', 'groups', 'hostingAccounts', 'panelAccounts', 'liveVms', 'vm', 'vmInventory', 'panelAccountsTotal', 'panelAccountsActive', 'serviceInstancesTotal', 'hostingAccountsTotal', 'provisionedTotal', 'schedulerLoad', 'poolAvailability', 'consumptionRows', 'freshError'));
+        // Single query: map owning hosting accounts by order_id so the VM table
+        // can offer module actions (start/stop/restart/delete) via the account.
+        $hostingAccountsByOrder = HostingAccount::query()
+            ->where('server_id', $server->id)
+            ->whereNotNull('order_id')
+            ->get(['id', 'order_id', 'host_name'])
+            ->mapWithKeys(fn ($hostingAccount) => [
+                (int) $hostingAccount->order_id => [
+                    'id' => (int) $hostingAccount->id,
+                    'host_name' => (string) $hostingAccount->host_name,
+                ],
+            ])
+            ->all();
+
+        return view('admin.servers.show', compact('server', 'groups', 'hostingAccounts', 'panelAccounts', 'liveVms', 'vm', 'vmInventory', 'panelAccountsTotal', 'panelAccountsActive', 'serviceInstancesTotal', 'hostingAccountsTotal', 'provisionedTotal', 'schedulerLoad', 'poolAvailability', 'consumptionRows', 'freshError', 'hostingAccountsByOrder'));
     }
 
     /**
@@ -1067,6 +1095,87 @@ class ServerController extends Controller
             }
         }
 
+        // Every linked lease must be selectable, however many there are; the
+        // 200-row cap applies only to the pool of new addresses to choose from.
+        $linkedIpOptions = $this->serverLinkedIpQuery($server)
+            ->select(['id', 'ip_address', 'type', 'subnet_id'])
+            ->with('subnet')
+            ->orderBy('ip_address')
+            ->get();
+
+        $availableIpOptions = IpAddress::available()
+            ->select(['id', 'ip_address', 'type', 'subnet_id'])
+            ->with('subnet')
+            ->orderBy('ip_address')
+            ->limit(200)
+            ->get();
+
+        $ipOptions = $linkedIpOptions
+            ->concat($availableIpOptions)
+            ->unique('id')
+            ->sortBy('ip_address')
+            ->values();
+
+        $linkedIpIds = $linkedIpOptions
+            ->pluck('id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+
+        $deviceOptions = Device::query()
+            ->orderBy('asset_tag')
+            ->limit(200)
+            ->get(['id', 'asset_tag', 'model']);
+
+        $vlans = Vlan::orderBy('vlan_id')
+            ->get(['id', 'name', 'vlan_id'])
+            ->map(fn ($v): array => [
+                'value' => $v->id,
+                'label' => ($v->name ?: 'VLAN '.$v->vlan_id).' ('.$v->vlan_id.')',
+            ])
+            ->all();
+
+        // Flat value/label pairs for the device picker filters. Loading the
+        // manufacturer with the type keeps label building free of N+1 queries.
+        $datacenters = Datacenter::query()
+            ->orderBy('name')
+            ->get(['id', 'name'])
+            ->map(fn (Datacenter $datacenter): array => [
+                'value' => $datacenter->id,
+                'label' => (string) $datacenter->name,
+            ])
+            ->all();
+
+        $racks = Rack::query()
+            ->orderBy('name')
+            ->get(['id', 'name', 'datacenter_id'])
+            ->map(fn (Rack $rack): array => [
+                'value' => $rack->id,
+                'label' => (string) $rack->name,
+            ])
+            ->all();
+
+        $deviceTypes = DeviceType::query()
+            ->with('manufacturer:id,name')
+            ->orderBy('model')
+            ->get(['id', 'model', 'category', 'manufacturer_id'])
+            ->map(function (DeviceType $deviceType): array {
+                $label = trim(((string) ($deviceType->manufacturer?->name ?? '')).' '.(string) $deviceType->model);
+                $category = (string) ($deviceType->category ?? '');
+                if ($category !== '') {
+                    $label .= ' — '.Str::headline($category);
+                }
+
+                return ['value' => $deviceType->id, 'label' => $label];
+            })
+            ->all();
+
+        $statuses = collect(Device::STATUSES)
+            ->map(fn (string $status): array => [
+                'value' => $status,
+                'label' => Str::headline($status),
+            ])
+            ->all();
+
         return view('admin.servers.edit', [
             'server' => $server,
             'serverType' => $type,
@@ -1078,6 +1187,16 @@ class ServerController extends Controller
             'proxmoxDiscoveredTemplates' => $proxmoxDiscoveredTemplates,
             'proxmoxDiscoveryError' => $proxmoxDiscoveryError,
             'virtualizorDiscoveredOs' => $virtualizorDiscoveredOs,
+            'ipOptions' => $ipOptions,
+            'linkedIpIds' => $linkedIpIds,
+            'assignedIps' => $linkedIpOptions,
+            'deviceOptions' => $deviceOptions,
+            'datacenters' => $datacenters,
+            'racks' => $racks,
+            'deviceTypes' => $deviceTypes,
+            'statuses' => $statuses,
+            'subnets' => IpSubnet::orderBy('subnet_cidr')->get(['id', 'subnet_cidr', 'name']),
+            'vlans' => $vlans,
         ]);
     }
 
@@ -1106,6 +1225,20 @@ class ServerController extends Controller
         // Empty curated list UX: multi-select sends nothing when empty; JS injects sentinel.
         if ($request->has('template_vms_empty_sentinel') && ! array_key_exists('template_vms', $validated)) {
             $validated['template_vms'] = [];
+        }
+
+        $pickerPresent = filter_var($validated['ip_picker_present'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $selectedIpIds = $pickerPresent
+            ? array_values(array_unique(array_map('intval', (array) ($validated['ip_address_ids'] ?? []))))
+            : [];
+
+        // A stale radio must not block an ordinary save: an unselected primary
+        // simply falls back to the first selected address (or none).
+        if ($pickerPresent && array_key_exists('primary_ip_id', $validated)) {
+            $postedPrimary = $validated['primary_ip_id'] === null ? null : (int) $validated['primary_ip_id'];
+            if (! in_array($postedPrimary, $selectedIpIds, true)) {
+                $validated['primary_ip_id'] = $selectedIpIds[0] ?? null;
+            }
         }
 
         $newType = (string) $validated['server_type'];
@@ -1138,6 +1271,12 @@ class ServerController extends Controller
         $attributes = $this->mapValidatedToAttributes($validated, $newType);
         // Never allow changing server_type via update (immutable)
         unset($attributes['server_type'], $attributes['connection_status']);
+        unset($attributes['ip_address_ids'], $attributes['ip_picker_present'], $attributes['primary_ip_id'], $attributes['device_id']);
+
+        if (array_key_exists('device_id', $validated)) {
+            $deviceId = $validated['device_id'];
+            $attributes['device_id'] = ($deviceId === null || $deviceId === '') ? null : (int) $deviceId;
+        }
 
         // Merge Hyper-V transport prefs into existing connection_meta so the
         // port/use_ssl/verify_tls toggles actually save (host telemetry under
@@ -1188,33 +1327,65 @@ class ServerController extends Controller
             }
         }
 
-        DB::transaction(function () use ($server, $attributes, $groupId) {
-            // Only update api_password_encrypted if a non-empty password was supplied; empty means keep existing
-            if (array_key_exists('api_password_encrypted', $attributes) && $attributes['api_password_encrypted'] === null) {
-                unset($attributes['api_password_encrypted']);
-            }
+        $ipSyncError = null;
+        $groupFieldPresent = array_key_exists('server_group_id', $validated);
 
-            $server->update($attributes);
+        try {
+            DB::transaction(function () use ($server, $attributes, $groupId, $groupFieldPresent, $pickerPresent, $selectedIpIds, &$ipSyncError) {
+                // Only update api_password_encrypted if a non-empty password was supplied; empty means keep existing
+                if (array_key_exists('api_password_encrypted', $attributes) && $attributes['api_password_encrypted'] === null) {
+                    unset($attributes['api_password_encrypted']);
+                }
 
-            if (array_key_exists('server_group_id', $attributes) || func_num_args() >= 0) {
-                // Sync single group membership if server_group_id was in validated
-                // We treat validated presence as intent; null/'' means detach all
-                $validatedGroups = $groupId;
-                if ($validatedGroups !== null) {
-                    // Use validated value: '' / null = detach, otherwise attach to that single group
-                    if ($validatedGroups === '' || $validatedGroups === null) {
-                        ServerGroupMember::where('server_id', $server->id)->delete();
-                    } else {
-                        ServerGroupMember::where('server_id', $server->id)->delete();
+                $server->update($attributes);
+
+                if ($pickerPresent) {
+                    $ipAssignmentService = app(IpAssignmentService::class);
+
+                    foreach ($selectedIpIds as $ipId) {
+                        $ip = IpAddress::query()->whereKey($ipId)->lockForUpdate()->first();
+
+                        // Legacy rows owned by this server would otherwise trip the
+                        // service's conflict guard; they are already in the right place.
+                        if ($ip === null || $this->serverLinkedIpQuery($server)->whereKey($ipId)->exists()) {
+                            continue;
+                        }
+
+                        try {
+                            $ipAssignmentService->assignToOwner($ip, $server);
+                        } catch (\RuntimeException $e) {
+                            $ipSyncError = $e->getMessage();
+                            throw $e; // roll back the whole transaction
+                        }
+                    }
+
+                    $this->serverLinkedIpQuery($server)
+                        ->whereNotIn('id', $selectedIpIds)
+                        ->lockForUpdate()
+                        ->get()
+                        ->each(function (IpAddress $ip) use ($ipAssignmentService): void {
+                            $ipAssignmentService->releaseFromOwner($ip, 'Released from server edit form.');
+                        });
+                }
+
+                if ($groupFieldPresent) {
+                    ServerGroupMember::where('server_id', $server->id)->delete();
+                    if ($groupId !== null && $groupId !== '') {
                         ServerGroupMember::create([
-                            'server_group_id' => (int) $validatedGroups,
+                            'server_group_id' => (int) $groupId,
                             'server_id' => $server->id,
                             'priority' => 0,
                         ]);
                     }
                 }
+            });
+        } catch (\RuntimeException $e) {
+            if ($ipSyncError !== null) {
+                return back()->with('error', $ipSyncError);
             }
-        });
+
+            throw $e;
+        }
 
         return redirect()
             ->route('admin.servers.show', $server)
@@ -1271,6 +1442,81 @@ class ServerController extends Controller
         return redirect()
             ->route('admin.servers.index')
             ->with('success', sprintf('Server "%s" deleted.', $name));
+    }
+
+    /**
+     * Download a launcher for the server's remote protocol: RDP for Windows
+     * (Hyper-V), SSH for everything else. Connection details are never logged
+     * and neither file carries credentials — the RDP launcher asks the client
+     * to prompt, and the SSH launcher relies on the operator's own keys/agent.
+     */
+    public function connect(Server $server): Response
+    {
+        $rawIp = trim((string) $server->ip_address);
+        $ip = $this->sanitizeLauncherValue($rawIp);
+
+        if ($ip === '' || str_starts_with($ip, '-')) {
+            $message = $rawIp === ''
+                ? 'Server "%s" has no IP address set — add one before connecting.'
+                : 'Server "%s" has an unsafe IP address for connecting — correct the address before connecting.';
+
+            session()->flash('error', sprintf($message, (string) $server->name));
+
+            return response(null, 302, ['Location' => route('admin.servers.index')]);
+        }
+
+        $slug = Str::slug((string) $server->name);
+        if ($slug === '') {
+            $slug = 'server';
+        }
+
+        return $server->remoteProtocol() === 'rdp'
+            ? $this->rdpLauncher($server, $ip, $slug)
+            : $this->sshLauncher($server, $ip, $slug);
+    }
+
+    private function rdpLauncher(Server $server, string $ip, string $slug): Response
+    {
+        $ip = $this->sanitizeLauncherValue($ip);
+        $lines = [sprintf('full address:s:%s:3389', $ip)];
+
+        $username = $this->sanitizeLauncherValue(trim((string) $server->api_username));
+        if ($username !== '') {
+            $lines[] = sprintf('username:s:%s', $username);
+        }
+
+        $lines[] = 'prompt for credentials:i:1';
+
+        return response(implode("\r\n", $lines), 200, [
+            'Content-Type' => 'application/rdp',
+            'Content-Disposition' => sprintf('attachment; filename="connect-%s.rdp"', $slug),
+        ]);
+    }
+
+    private function sshLauncher(Server $server, string $ip, string $slug): Response
+    {
+        $ip = $this->sanitizeLauncherValue($ip);
+        $name = $this->sanitizeLauncherValue((string) $server->name);
+        $contents = implode("\n", [
+            '#!/bin/sh',
+            sprintf('# Connect to %s (%s)', $name, $ip),
+            sprintf('exec ssh %s', $this->shellQuote($ip)),
+        ]);
+
+        return response($contents, 200, [
+            'Content-Type' => 'application/x-sh',
+            'Content-Disposition' => sprintf('attachment; filename="connect-%s.sh"', $slug),
+        ]);
+    }
+
+    private function sanitizeLauncherValue(string $value): string
+    {
+        return preg_replace('/[\x00-\x1F\x7F]/', '', $value) ?? '';
+    }
+
+    private function shellQuote(string $value): string
+    {
+        return "'".str_replace("'", "'\\''", $value)."'";
     }
 
     /**
@@ -1790,6 +2036,46 @@ class ServerController extends Controller
             $base['host'] = ['nullable', 'string', 'max:255'];
         }
 
+        // The IP picker supersedes the free-text field only when its marker is
+        // posted; older clients keep the original ip_address rules unchanged.
+        $pickerPresent = filter_var(request()->input('ip_picker_present'), FILTER_VALIDATE_BOOLEAN);
+
+        if ($pickerPresent) {
+            $base['ip_address'] = ['nullable', 'string', 'max:255'];
+            if ($typeForIp !== 'hyperv' && $typeForIp !== 'proxmox') {
+                $base['ip_address_ids'] = ['required', 'array', 'min:1'];
+            }
+        }
+
+        $base['ip_picker_present'] = ['sometimes', 'boolean'];
+        $base['ip_address_ids'] ??= ['nullable', 'array'];
+        $base['ip_address_ids.*'] = [
+            'integer',
+            'exists:ip_addresses,id',
+            function (string $attribute, mixed $value, \Closure $fail) use ($existing): void {
+                if ($existing === null || ! is_scalar($value)) {
+                    return;
+                }
+
+                $ip = IpAddress::query()->find((int) $value);
+                if ($ip === null) {
+                    return; // the exists rule owns this failure
+                }
+
+                if ($this->serverLinkedIpQuery($existing)->whereKey($ip->id)->exists()) {
+                    return; // unchanged selection must not block its own save
+                }
+
+                $message = app(IpAssignmentService::class)->linkConflictMessage($ip, $existing);
+                if ($message !== null) {
+                    $fail($message);
+                }
+            },
+        ];
+
+        $base['primary_ip_id'] = ['nullable', 'integer', 'exists:ip_addresses,id'];
+        $base['device_id'] = ['nullable', 'integer', Rule::exists('devices', 'id')->whereNull('deleted_at')];
+
         // Common optional panel fields (always allowed so panel forms pass)
         $base['api_url'] = ['nullable', 'string', 'max:2000'];
         $base['api_url_url'] = []; // placeholder to avoid url rule breaking hyperv host:port
@@ -1901,6 +2187,23 @@ class ServerController extends Controller
     }
 
     /**
+     * Scope an IP query to this server under both the current FQCN morph pair
+     * and the legacy `server` spelling.
+     */
+    private function serverLinkedIpQuery(Server $server): Builder
+    {
+        return IpAddress::query()
+            ->where(function ($query) use ($server): void {
+                $query->where('assigned_to_type', Server::class)
+                    ->where('assigned_to_id', $server->id)
+                    ->orWhere(function ($legacy) use ($server): void {
+                        $legacy->where('assigned_to_type', 'server')
+                            ->where('assigned_to_id', $server->id);
+                    });
+            });
+    }
+
+    /**
      * Map validated request data to Server model attributes (column names).
      *
      * @param  array<string, mixed>  $validated
@@ -1923,8 +2226,21 @@ class ServerController extends Controller
             // Not a column; handled separately
         }
 
-        // ip_address / host
-        if ($serverType === 'hyperv' || $serverType === 'proxmox') {
+        // ip_address / host — the registry is authoritative when the picker posts.
+        if (filter_var($validated['ip_picker_present'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            $selectedIds = array_values(array_unique(array_map('intval', (array) ($validated['ip_address_ids'] ?? []))));
+            $primaryId = isset($validated['primary_ip_id'])
+                ? (int) $validated['primary_ip_id']
+                : null;
+            if (! in_array($primaryId, $selectedIds, true)) {
+                $primaryId = $selectedIds[0] ?? null;
+            }
+
+            $primaryIp = $primaryId !== null
+                ? IpAddress::query()->whereKey($primaryId)->value('ip_address')
+                : null;
+            $out['ip_address'] = is_string($primaryIp) ? $primaryIp : null;
+        } elseif ($serverType === 'hyperv' || $serverType === 'proxmox') {
             $host = trim((string) ($validated['host'] ?? $validated['ip_address'] ?? ''));
             if ($host !== '') {
                 $out['ip_address'] = $host;

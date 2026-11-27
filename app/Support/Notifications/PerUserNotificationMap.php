@@ -55,7 +55,7 @@ final class PerUserNotificationMap
         'chat.mention' => ['label' => 'Chat @mention', 'description' => 'When someone @mentions you in a chat conversation.', 'notifiable' => 'user', 'channels' => ['database']],
         'chat.reply' => ['label' => 'Chat threaded reply', 'description' => 'When someone replies to a chat message you authored.', 'notifiable' => 'user', 'channels' => ['database']],
         'chat.assign' => ['label' => 'Chat assigned', 'description' => 'When a chat conversation is assigned to you.', 'notifiable' => 'user', 'channels' => ['database']],
-        'scheduled.report' => ['label' => 'Scheduled business report', 'description' => 'The weekly business summary email.', 'notifiable' => 'user', 'channels' => ['mail'], 'roles' => ['admin', 'staff', 'support']],
+        'scheduled.report' => ['label' => 'Scheduled business report', 'description' => 'The daily business summary email.', 'notifiable' => 'user', 'channels' => ['mail'], 'roles' => ['admin', 'staff', 'support']],
     ];
 
     /**

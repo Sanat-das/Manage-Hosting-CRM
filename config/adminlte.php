@@ -302,7 +302,6 @@ return [
             'can' => 'admin.panel',
             'submenu' => [
                 ['text' => 'All Hosting Services', 'route' => 'admin.hosting.index', 'icon' => 'bi bi-dot', 'can' => 'hosting.view'],
-                ['text' => 'Service Instances', 'route' => 'admin.service-instances.index', 'icon' => 'bi bi-dot', 'can' => 'service-instances.view'],
                 ['text' => 'Subscriptions', 'route' => 'admin.subscriptions.index', 'icon' => 'bi bi-arrow-repeat', 'can' => 'subscriptions.view'],
                 ['text' => 'Usage Records', 'route' => 'admin.usage-records.index', 'icon' => 'bi bi-activity', 'can' => 'usage-records.view'],
                 ['text' => 'Provisioning Events', 'route' => 'admin.provisioning-events.index', 'icon' => 'bi bi-clock-history', 'can' => 'provisioning-events.view'],
@@ -371,6 +370,7 @@ return [
                 ['text' => 'Hosting Report', 'route' => 'admin.reports.hosting', 'icon' => 'bi bi-dot', 'can' => 'reports.view'],
                 ['text' => 'Domains Report', 'route' => 'admin.reports.domains', 'icon' => 'bi bi-dot', 'can' => 'reports.view'],
                 ['text' => 'Inventory & Capacity', 'route' => 'admin.reports.inventory', 'icon' => 'bi bi-dot', 'can' => 'reports.view'],
+                ['text' => 'Daily Report Preview', 'route' => 'admin.reports.preview', 'icon' => 'bi bi-file-earmark-text', 'can' => 'reports.view'],
             ],
         ],
 

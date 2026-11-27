@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\HostingAccount;
+use App\Models\IpAddress;
+use App\Models\IpSubnet;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Server;
 use App\Models\User;
+use App\Models\Vlan;
 use App\ViewModels\Admin\ServerDetailViewModel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -41,7 +44,7 @@ final class ServerEssentialShowTest extends TestCase
 
     private function makeServer(array $overrides = []): Server
     {
-        ++self::$seq;
+        self::$seq++;
 
         return Server::create(array_merge([
             'name' => 'Essential Show Srv '.self::$seq,
@@ -54,7 +57,7 @@ final class ServerEssentialShowTest extends TestCase
 
     private function makeLocalAccounts(Server $server, int $count): void
     {
-        for ($i = 0; $i < $count; ++$i) {
+        for ($i = 0; $i < $count; $i++) {
             HostingAccount::create([
                 'customer_id' => 3000 + self::$seq * 10 + $i,
                 'product_id' => 4000 + $i,
@@ -445,5 +448,58 @@ final class ServerEssentialShowTest extends TestCase
         $this->assertStringContainsString('12 available', $withPool);
 
         fwrite(STDERR, "\n[EVIDENCE pools-hidden] empty pools render no label, populated pools do\n");
+    }
+
+    private function makeServerIp(Server $server, IpSubnet $subnet, string $address): IpAddress
+    {
+        return IpAddress::create([
+            'subnet_id' => $subnet->id,
+            'ip_address' => $address,
+            'ip_version' => '4',
+            'type' => 'assigned',
+            'assigned_to_type' => Server::class,
+            'assigned_to_id' => $server->id,
+        ]);
+    }
+
+    public function test_show_ip_leases_table_renders_vlan_column(): void
+    {
+        $this->actingAsAdmin();
+        $server = $this->makeServer();
+
+        $vlan = Vlan::create(['name' => 'Prod VLAN', 'vlan_id' => 201]);
+        $vlanSubnet = IpSubnet::create([
+            'name' => 'Prod Subnet',
+            'subnet_cidr' => '192.0.2.0/24',
+            'vlan_id' => $vlan->id,
+        ]);
+        $this->makeServerIp($server, $vlanSubnet, '192.0.2.11');
+
+        $plainSubnet = IpSubnet::create([
+            'name' => 'Plain Subnet',
+            'subnet_cidr' => '198.51.100.0/24',
+        ]);
+        $this->makeServerIp($server, $plainSubnet, '198.51.100.11');
+
+        $response = $this->get(route('admin.servers.show', $server));
+
+        $response->assertStatus(200);
+        $response->assertSee('<th>VLAN</th>', false);
+        // The VLAN cell follows the Subnet cell and precedes Last seen.
+        $response->assertSeeInOrder([
+            '<code>192.0.2.11</code>',
+            '<td class="text-muted">Prod Subnet</td>',
+            '<td class="text-muted">Prod VLAN (201)</td>',
+            '<td class="text-muted">never</td>',
+        ], false);
+        // A lease on a subnet with no VLAN renders the plain em-dash cell.
+        $response->assertSeeInOrder([
+            '<code>198.51.100.11</code>',
+            '<td class="text-muted">Plain Subnet</td>',
+            '<td class="text-muted">—</td>',
+            '<td class="text-muted">never</td>',
+        ], false);
+
+        fwrite(STDERR, "\n[EVIDENCE show-vlan-column] VLAN header + 'Prod VLAN (201)' + em-dash for no-VLAN subnet\n");
     }
 }

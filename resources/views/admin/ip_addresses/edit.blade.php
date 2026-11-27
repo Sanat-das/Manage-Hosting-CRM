@@ -46,8 +46,9 @@
         </div>
         <x-adminlte-input name="ptr_record" label="PTR Record" value="{{ old('ptr_record', $ipAddress->ptr_record) }}" />
         <x-adminlte-textarea name="notes" label="Notes" rows="2">{{ old('notes', $ipAddress->notes) }}</x-adminlte-textarea>
-        @if ($ipAddress->assigned_to_type)
-            <div class="alert alert-warning small mb-0"><i class="bi bi-exclamation-triangle me-1"></i> This IP is currently <strong>{{ $ipAddress->status }}</strong> to {{ class_basename($ipAddress->assigned_to_type) }} #{{ $ipAddress->assigned_to_id }}. To make it available again use <strong>Release</strong> on the detail page — changing type alone will not clear the assignment.</div>
+        @php $owner = $ownerViews->get($ipAddress->id); @endphp
+        @if ($owner)
+            <div class="alert alert-warning small mb-0"><i class="bi bi-exclamation-triangle me-1"></i> This IP is currently <strong>{{ $ipAddress->status }}</strong> to {{ $owner['type_label'] }} {{ $owner['name'] }}. To make it available again use <strong>Release</strong> on the detail page — changing type alone will not clear the assignment.</div>
         @endif
     </x-adminlte.partials.form-card>
 @stop

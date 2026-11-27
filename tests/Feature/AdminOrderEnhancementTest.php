@@ -9,7 +9,6 @@ use App\Models\IpAddress;
 use App\Models\IpSubnet;
 use App\Models\Order;
 use App\Models\OrderItem;
-use App\Models\OrderStatusHistory;
 use App\Models\Permission;
 use App\Models\Product;
 use App\Models\ProductOptionGroup;

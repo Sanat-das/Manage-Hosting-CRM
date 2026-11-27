@@ -193,14 +193,16 @@ class SendEmail implements ShouldQueue
         }
 
         // The payload records what was asked for so a failed row can be resent.
-        // htmlBody is deliberately NOT captured — only the redacted/logBody text
-        // is kept, matching what is stored in `body`.
+        // Both the plain body and the HTML part are stored redacted, matching
+        // what is written to `body`, so a resend reproduces the same scrubbed
+        // message rather than reintroducing a secret.
         $payload = [
             'to' => $this->toEmail,
             'cc' => $this->cc,
             'bcc' => $this->bcc,
             'subject' => $this->subject,
             'body' => $this->loggedBody(),
+            'html_body' => $this->htmlBody !== null ? SecretRedactor::redact($this->htmlBody) : null,
             'from_email' => $this->fromEmail,
             'attachments' => $this->attachments,
             'headers' => $this->headers,

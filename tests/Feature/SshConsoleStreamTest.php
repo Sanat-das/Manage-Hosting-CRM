@@ -112,7 +112,7 @@ class SshConsoleStreamTest extends TestCase
                 ->andReturnUsing(function (SSH2 $ssh, string $token): \Generator {
                     // Simulate a shell banner + prompt. Each frame is base64-encoded
                     // by the real streamLoop contract.
-                    yield ['o' => base64_encode("root@fake-vps:~# ")];
+                    yield ['o' => base64_encode('root@fake-vps:~# ')];
                     yield ['o' => base64_encode("\r\nWelcome to fake VPS\r\n")];
                 });
         });

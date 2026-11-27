@@ -26,7 +26,7 @@ final class UpdateProgressDuringMaintenanceTest extends TestCase
     private function adminUser(): User
     {
         $admin = User::factory()->create(['role' => 'admin']);
-        $role  = Role::firstOrCreate(['name' => 'admin'], ['label' => 'Administrator']);
+        $role = Role::firstOrCreate(['name' => 'admin'], ['label' => 'Administrator']);
         $admin->roles()->syncWithoutDetaching($role);
 
         return $admin;

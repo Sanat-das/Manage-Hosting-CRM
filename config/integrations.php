@@ -1,5 +1,12 @@
 <?php
 
+use App\Modules\Cpanel\Cpanel;
+use App\Modules\DirectAdmin\DirectAdmin;
+use App\Modules\HyperV\HyperV;
+use App\Modules\Plesk\Plesk;
+use App\Modules\Proxmox\Proxmox;
+use App\Modules\Virtualizor\Virtualizor;
+
 /**
  * Built-in server integrations — always available, no activation step.
  *
@@ -11,37 +18,37 @@
 return [
     'builtins' => [
         'cpanel' => [
-            'class' => \App\Modules\Cpanel\Cpanel::class,
+            'class' => Cpanel::class,
             'name' => 'cPanel/WHM Provisioning',
             'group' => 'panel',
             'description' => '',
         ],
         'plesk' => [
-            'class' => \App\Modules\Plesk\Plesk::class,
+            'class' => Plesk::class,
             'name' => 'Plesk Provisioning',
             'group' => 'panel',
             'description' => '',
         ],
         'directadmin' => [
-            'class' => \App\Modules\DirectAdmin\DirectAdmin::class,
+            'class' => DirectAdmin::class,
             'name' => 'DirectAdmin Provisioning',
             'group' => 'panel',
             'description' => '',
         ],
         'virtualizor' => [
-            'class' => \App\Modules\Virtualizor\Virtualizor::class,
+            'class' => Virtualizor::class,
             'name' => 'Virtualizor Provisioning',
             'group' => 'virtualization',
             'description' => '',
         ],
         'hyperv' => [
-            'class' => \App\Modules\HyperV\HyperV::class,
+            'class' => HyperV::class,
             'name' => 'Hyper-V Compute',
             'group' => 'virtualization',
             'description' => '',
         ],
         'proxmox' => [
-            'class' => \App\Modules\Proxmox\Proxmox::class,
+            'class' => Proxmox::class,
             'name' => 'Proxmox VE',
             'group' => 'virtualization',
             'description' => 'Proxmox VE QEMU/KVM virtual machines.',

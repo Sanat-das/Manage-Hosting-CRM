@@ -29,7 +29,9 @@ class StaffUserRequest extends FormRequest
         if ($this->has('phone_code') || $this->has('phone_number')) {
             $code = trim((string) $this->input('phone_code', ''));
             $number = trim((string) $this->input('phone_number', ''));
-            if ($code === '' && $number !== '') $code = '+91';
+            if ($code === '' && $number !== '') {
+                $code = '+91';
+            }
             $this->merge(['phone' => $number !== '' ? trim($code.' '.$number) : $code]);
         }
     }

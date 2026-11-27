@@ -150,12 +150,23 @@ final class VmOperationEntryPointsTest extends TestCase
         Queue::fake();
         $server = $this->hypervServer();
         $customer = $this->makeCustomer();
+        $product = Product::create(['name' => 'VM '.uniqid(), 'price' => 50]);
+        ProductModule::create([
+            'product_id' => $product->id, 'module_slug' => 'hyperv', 'enabled' => true, 'config' => [],
+        ]);
+        $account = HostingAccount::create([
+            'customer_id' => $customer->id,
+            'product_id' => $product->id,
+            'server_id' => $server->id,
+            'domain' => 'vm.test',
+            'status' => 'active',
+        ]);
         $service = ServiceInstance::create([
             'customer_id' => $customer->id,
             'order_id' => null,
             'server_id' => $server->id,
             'domain' => 'vm.test',
-            'service_tag' => 'SVC-ORDERLESS',
+            'service_tag' => 'HOST-'.$account->id,
             'username' => 'testvm1',
             'provisioning_method' => 'hyperv',
             'status' => 'active',
@@ -170,9 +181,9 @@ final class VmOperationEntryPointsTest extends TestCase
             'status' => PanelAccount::STATUS_ACTIVE,
         ]);
 
-        $this->actingAsAdminWith(['service-instances.manage'])
-            ->post(route('admin.service-instances.suspend', $service))
-            ->assertRedirect(route('admin.service-instances.show', $service))
+        $this->actingAsAdminWith(['hosting.edit'])
+            ->post(route('admin.hosting.service-suspend', $account))
+            ->assertRedirect(route('admin.hosting.edit', $account).'?tab=lifecycle')
             ->assertSessionHas('success', 'Service suspended (module synced).');
 
         // Local-first flip stays synchronous; the dispatcher owns the event.
@@ -182,7 +193,7 @@ final class VmOperationEntryPointsTest extends TestCase
         $this->assertSame('running', $event->status);
         $this->assertSame('suspend', $event->event_type);
         $this->assertSame('hyperv', $event->payload['module']);
-        $this->assertNull($event->hosting_account_id);
+        $this->assertSame($account->id, $event->hosting_account_id);
 
         Queue::assertPushedOn('provisioning', RunVmOperation::class, function (RunVmOperation $job) use ($service, $event): bool {
             return $job->eventId === $event->id
@@ -216,9 +227,9 @@ final class VmOperationEntryPointsTest extends TestCase
             'status' => PanelAccount::STATUS_ACTIVE,
         ]);
 
-        $this->actingAsAdminWith(['service-instances.manage'])
-            ->post(route('admin.service-instances.suspend', $service))
-            ->assertRedirect(route('admin.service-instances.show', $service))
+        $this->actingAsAdminWith(['hosting.edit'])
+            ->post(route('admin.hosting.service-suspend', $account))
+            ->assertRedirect(route('admin.hosting.edit', $account).'?tab=lifecycle')
             ->assertSessionHas('success');
 
         $event = ProvisioningEvent::where('service_instance_id', $service->id)->sole();

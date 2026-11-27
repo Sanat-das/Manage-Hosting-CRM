@@ -2,8 +2,8 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
@@ -19,12 +19,12 @@ return new class extends Migration
         // Drop unique index on username if it exists (MySQL allows multiple NULLs, but legacy unique prevented nulls)
         try {
             $indexes = DB::select("SHOW INDEX FROM hosting_accounts WHERE Key_name = 'hosting_accounts_username_unique'");
-            if (!empty($indexes)) {
+            if (! empty($indexes)) {
                 Schema::table('hosting_accounts', function (Blueprint $table) {
                     $table->dropUnique(['username']);
                 });
             }
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             // SQLite / other drivers: ignore
         }
     }

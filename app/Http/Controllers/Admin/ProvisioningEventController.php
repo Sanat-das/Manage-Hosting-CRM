@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\HostingAccount;
 use App\Models\ProvisioningEvent;
+use App\Models\ServiceInstance;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -31,13 +33,54 @@ class ProvisioningEventController extends Controller
             ])
             ->orderByDesc('created_at')->paginate(30)->withQueryString();
 
-        return view('admin.provisioning-events.index', compact('events', 'eventStatus'));
+        // The Service Instances page is gone: resolve the owning hosting account
+        // read-only, so rendering this list never creates a service row.
+        $serviceHostingAccountIds = [];
+        foreach ($events as $event) {
+            if ($event->service_instance_id === null || $event->serviceInstance === null) {
+                continue;
+            }
+
+            $hostingAccount = $this->hostingAccountForService($event->serviceInstance);
+
+            if ($hostingAccount !== null) {
+                $serviceHostingAccountIds[$event->id] = $hostingAccount->id;
+            }
+        }
+
+        return view('admin.provisioning-events.index', compact('events', 'eventStatus', 'serviceHostingAccountIds'));
     }
 
     public function show(ProvisioningEvent $provisioningEvent): View
     {
         $provisioningEvent->load('serviceInstance');
 
-        return view('admin.provisioning-events.show', compact('provisioningEvent'));
+        $linkedHostingAccount = $provisioningEvent->serviceInstance === null
+            ? null
+            : $this->hostingAccountForService($provisioningEvent->serviceInstance);
+
+        return view('admin.provisioning-events.show', compact('provisioningEvent', 'linkedHostingAccount'));
+    }
+
+    /**
+     * Resolve the hosting account a ServiceInstance belongs to without ever
+     * creating one: order id first, then the HOST-<id> service tag. Orphans are
+     * an accepted outcome and stay unlinked.
+     */
+    private function hostingAccountForService(ServiceInstance $serviceInstance): ?HostingAccount
+    {
+        if ($serviceInstance->order_id !== null) {
+            $hostingAccount = HostingAccount::where('order_id', $serviceInstance->order_id)->first();
+
+            if ($hostingAccount !== null) {
+                return $hostingAccount;
+            }
+        }
+
+        if (preg_match('/^HOST-(\d+)$/', (string) $serviceInstance->service_tag, $matches) === 1) {
+            return HostingAccount::find((int) $matches[1]);
+        }
+
+        return null;
     }
 }

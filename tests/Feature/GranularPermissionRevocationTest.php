@@ -42,7 +42,6 @@ final class GranularPermissionRevocationTest extends TestCase
         'devices.view', 'devices.manage',
         'product-bundles.view', 'product-bundles.manage',
         'product-upgrades.view', 'product-upgrades.manage',
-        'service-instances.view', 'service-instances.manage',
         'provisioning-events.view', 'provisioning-events.manage',
     ];
 
@@ -66,6 +65,11 @@ final class GranularPermissionRevocationTest extends TestCase
 
         // Admin must hold all permissions (superuser)
         $this->assertSame(Permission::count(), $admin->permissions()->count(), 'admin must hold every permission');
+
+        // The Service Instances screen was removed; its granular permissions
+        // are no longer part of the catalogue.
+        $this->assertDatabaseMissing('adminlte_permissions', ['name' => 'service-instances.view']);
+        $this->assertDatabaseMissing('adminlte_permissions', ['name' => 'service-instances.manage']);
     }
 
     public function test_notifications_and_manage_users_permissions_exist(): void
@@ -127,9 +131,11 @@ final class GranularPermissionRevocationTest extends TestCase
     {
         $this->seed(InitialDataSeeder::class);
 
-        foreach (['datacenters.view', 'ip-subnets.manage', 'dns-zones.view', 'devices.manage', 'product-bundles.manage', 'service-instances.view', 'notifications.view', 'manage-users'] as $name) {
+        foreach (['datacenters.view', 'ip-subnets.manage', 'dns-zones.view', 'devices.manage', 'product-bundles.manage', 'notifications.view', 'manage-users'] as $name) {
             $this->assertDatabaseHas('adminlte_permissions', ['name' => $name]);
         }
+        $this->assertDatabaseMissing('adminlte_permissions', ['name' => 'service-instances.view']);
+        $this->assertDatabaseMissing('adminlte_permissions', ['name' => 'service-instances.manage']);
 
         $admin = Role::where('name', 'admin')->firstOrFail();
         $this->assertTrue($admin->hasPermission('datacenters.view'));
@@ -201,9 +207,13 @@ final class GranularPermissionRevocationTest extends TestCase
         }
 
         // Explicit granular route anchors
-        foreach (['datacenters.view', 'ip-addresses.manage', 'dns-zones.view', 'dns-records.manage', 'devices.view', 'product-bundles.view', 'service-instances.view'] as $anchor) {
+        foreach (['datacenters.view', 'ip-addresses.manage', 'dns-zones.view', 'dns-records.manage', 'devices.view', 'product-bundles.view', 'hosting.edit'] as $anchor) {
             $this->assertContains($anchor, $names, "routes must gate on {$anchor}");
         }
+
+        // The removed Service Instances gates must no longer appear on any route.
+        $this->assertNotContains('service-instances.view', $names);
+        $this->assertNotContains('service-instances.manage', $names);
     }
 
     public function test_string_role_fallback_grants_granular(): void

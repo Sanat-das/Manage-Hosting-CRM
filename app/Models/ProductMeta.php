@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class ProductMeta extends Model
 {
     protected $table = 'product_meta';
+
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);

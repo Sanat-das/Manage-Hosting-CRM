@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use App\Services\System\UpdateService;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -19,10 +20,14 @@ final class UpdateServiceGithubFallbackTest extends TestCase
 {
     private function makeService(?string $localVersion = null): UpdateService
     {
-        return new class($localVersion) extends UpdateService {
+        return new class($localVersion) extends UpdateService
+        {
             public function __construct(private readonly ?string $stubVersion = null) {}
 
-            protected function isGitRepo(): bool { return false; }
+            protected function isGitRepo(): bool
+            {
+                return false;
+            }
 
             protected function resolveLocalVersion(): string
             {
@@ -44,6 +49,7 @@ final class UpdateServiceGithubFallbackTest extends TestCase
                 ],
             ];
         }
+
         return $items;
     }
 
@@ -182,7 +188,7 @@ final class UpdateServiceGithubFallbackTest extends TestCase
     {
         Cache::flush();
         Http::fake(function () {
-            throw new \Illuminate\Http\Client\ConnectionException('timeout');
+            throw new ConnectionException('timeout');
         });
 
         $result = $this->makeService()->check();
@@ -241,7 +247,7 @@ final class UpdateServiceGithubFallbackTest extends TestCase
         try {
             $this->makeService()->check();
         } catch (\Throwable $e) {
-            $this->fail('check() threw when GitHub rate-limited: ' . $e->getMessage());
+            $this->fail('check() threw when GitHub rate-limited: '.$e->getMessage());
         }
     }
 }

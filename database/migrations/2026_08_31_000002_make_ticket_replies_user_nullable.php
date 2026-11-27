@@ -2,8 +2,8 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
@@ -18,9 +18,9 @@ return new class extends Migration
             $fk = collect(DB::select("SELECT CONSTRAINT_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_NAME='ticket_replies' AND COLUMN_NAME='user_id' AND CONSTRAINT_NAME != 'PRIMARY' AND TABLE_SCHEMA=DATABASE()"))->pluck('CONSTRAINT_NAME')->first();
             if ($fk) {
                 DB::statement("ALTER TABLE `ticket_replies` DROP FOREIGN KEY `{$fk}`");
-                DB::statement("ALTER TABLE `ticket_replies` ADD CONSTRAINT `ticket_replies_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE");
+                DB::statement('ALTER TABLE `ticket_replies` ADD CONSTRAINT `ticket_replies_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE');
             }
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
         }
     }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -43,7 +44,7 @@ return new class extends Migration
 
         $now = now();
 
-        \Illuminate\Support\Facades\DB::table('chat_office_hours')->insert(
+        DB::table('chat_office_hours')->insert(
             array_map(static fn (int $day): array => [
                 'day_of_week' => $day,
                 // Saturday (6) and Sunday (0) start closed.

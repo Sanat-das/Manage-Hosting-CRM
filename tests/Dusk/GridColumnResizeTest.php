@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use Facebook\WebDriver\WebDriverBy;
 use Laravel\Dusk\Browser;
 use Tests\DuskTestCase;
 
@@ -129,7 +130,7 @@ class GridColumnResizeTest extends DuskTestCase
             $neighbourBefore = $percentOf(2);
 
             $handle = $browser->driver->findElement(
-                \Facebook\WebDriver\WebDriverBy::cssSelector(
+                WebDriverBy::cssSelector(
                     'table[data-grid-resizable] thead tr:first-child th:nth-child(2) .grid-col-resizer'
                 )
             );

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\DatacenterController;
 use App\Http\Controllers\Admin\IpAddressController;
+use App\Http\Controllers\Admin\IpAssignmentPopupController;
 use App\Http\Controllers\Admin\IpSubnetController;
 use App\Http\Controllers\Admin\LicenseController;
 use App\Http\Controllers\Admin\RackController;
@@ -85,6 +86,18 @@ Route::middleware(['web', 'auth', 'admin', 'throttle:admin'])->prefix('admin')->
         ->middleware('permission:ip-addresses.manage')->name('ip-addresses.create');
     Route::post('ip-addresses', [IpAddressController::class, 'store'])
         ->middleware('permission:ip-addresses.manage')->name('ip-addresses.store');
+
+    // Reusable assignment popup. The route-level view gate keeps the endpoints
+    // inside the existing permission inventory; the controller additionally
+    // authorizes the target owner (hosting.edit / hosting.manage / devices.manage /
+    // ip-addresses.manage) before any lease is written.
+    Route::get('ip-addresses/available', [IpAssignmentPopupController::class, 'available'])
+        ->middleware('permission:ip-addresses.view')->name('ip-addresses.available');
+    Route::post('ip-addresses/assign-to-owner', [IpAssignmentPopupController::class, 'assign'])
+        ->middleware('permission:ip-addresses.view')->name('ip-addresses.assign-to-owner');
+    Route::post('ip-addresses/pull-next', [IpAssignmentPopupController::class, 'pull'])
+        ->middleware('permission:ip-addresses.view')->name('ip-addresses.pull-next');
+
     Route::get('ip-addresses/{ip_address}', [IpAddressController::class, 'show'])
         ->middleware('permission:ip-addresses.view')->name('ip-addresses.show');
     Route::get('ip-addresses/{ip_address}/edit', [IpAddressController::class, 'edit'])

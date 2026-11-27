@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\DeviceController;
+use App\Http\Controllers\Admin\DevicePickerController;
 use App\Http\Controllers\Admin\DevicePortController;
 use App\Http\Controllers\Admin\DeviceTypeController;
 use App\Http\Controllers\Admin\InventoryItemController;
@@ -34,6 +35,11 @@ Route::middleware(['web', 'auth', 'admin', 'throttle:admin'])->prefix('admin')->
         ->middleware('permission:devices.manage')->name('devices.create');
     Route::post('devices', [DeviceController::class, 'store'])
         ->middleware('permission:devices.manage')->name('devices.store');
+
+    // JSON search backing the reusable single-select device popup.
+    Route::get('devices/picker-search', [DevicePickerController::class, 'search'])
+        ->middleware('permission:devices.view')->name('devices.picker-search');
+
     Route::get('devices/{device}', [DeviceController::class, 'show'])
         ->middleware('permission:devices.view')->name('devices.show');
     Route::get('devices/{device}/edit', [DeviceController::class, 'edit'])

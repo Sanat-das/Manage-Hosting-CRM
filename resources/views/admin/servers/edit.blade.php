@@ -104,94 +104,176 @@
         submit-label="Update Server"
         :cancel-url="route('admin.servers.show', $server)"
     >
-        <div class="row">
-            <div class="col-md-6">
-                <x-adminlte-input name="name" label="Name" placeholder="e.g. Web-01"
-                                  value="{{ old('name', $server->name) }}" required />
-            </div>
-            <div class="col-md-6">
-                <x-adminlte-input name="ip_address" label="IP address" placeholder="e.g. 192.168.1.10"
-                                  value="{{ old('ip_address', $server->ip_address) }}" required />
-            </div>
-        </div>
+        @php
+            $deviceOptions = $deviceOptions ?? collect();
+        @endphp
 
-        <div class="row">
-            <div class="col-md-6">
-                <label for="server-type-display" class="form-label fw-medium">Server type</label>
-                <input type="text" id="server-type-display" class="form-control" value="{{ $moduleName ?? $serverType }}" disabled>
-                <input type="hidden" name="server_type" value="{{ old('server_type', $serverType) }}">
-                <div class="form-text">Fixed after creation.</div>
+        <section>
+            <h6 class="fw-semibold mb-3">Identity</h6>
+            <div class="row g-2">
+                <div class="col-12 col-sm-6">
+                    <x-adminlte-input name="name" label="Name" placeholder="e.g. Web-01"
+                                      value="{{ old('name', $server->name) }}" required />
+                </div>
+                <div class="col-12 col-sm-6" data-server-device-section>
+                    @php
+                        $selectedDeviceId = old('device_id', $server->device_id);
+                        $selectedDeviceLabel = '';
+                        foreach ($deviceOptions as $device) {
+                            if ((string) $device->id === (string) $selectedDeviceId) {
+                                $selectedDeviceLabel = $device->asset_tag . ($device->model ? ' — ' . $device->model : '');
+                                break;
+                            }
+                        }
+                    @endphp
+                    <label class="form-label fw-medium">Device</label>
+                    @can('devices.view')
+                        <x-adminlte.partials.device-selection-modal
+                            id="device-selection-modal"
+                            name="device_id"
+                            :selectedDeviceId="$selectedDeviceId"
+                            :selectedDeviceLabel="$selectedDeviceLabel"
+                            triggerLabel="Select device"
+                            :showTrigger="true"
+                            :allowClear="true"
+                            :datacenters="$datacenters ?? []"
+                            :racks="$racks ?? []"
+                            :deviceTypes="$deviceTypes ?? []"
+                            :statuses="$statuses ?? []"
+                        />
+                    @else
+                        <input type="hidden" name="device_id" value="{{ $selectedDeviceId }}">
+                        <div class="form-control-plaintext">{{ $selectedDeviceLabel !== '' ? $selectedDeviceLabel : '— None —' }}</div>
+                    @endcan
+                    @error('device_id')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
+                </div>
             </div>
-            <div class="col-md-6">
-                <x-adminlte-select name="status" label="Status">
-                    <option value="active" @selected(old('status', $server->status) === 'active')>Active</option>
-                    <option value="inactive" @selected(old('status', $server->status) === 'inactive')>Inactive</option>
-                </x-adminlte-select>
+            <div class="row g-2 mt-3">
+                <div class="col-12 col-sm-6">
+                    <label for="server-type-display" class="form-label fw-medium">Server type</label>
+                    <input type="text" id="server-type-display" class="form-control" value="{{ $moduleName ?? $serverType }}" disabled>
+                    <input type="hidden" name="server_type" value="{{ old('server_type', $serverType) }}">
+                    <div class="form-text">Fixed after creation.</div>
+                </div>
+                <div class="col-12 col-sm-6">
+                    <x-adminlte-select name="status" label="Status">
+                        <option value="active" @selected(old('status', $server->status) === 'active')>Active</option>
+                        <option value="inactive" @selected(old('status', $server->status) === 'inactive')>Inactive</option>
+                    </x-adminlte-select>
+                </div>
             </div>
-        </div>
+            <div class="row g-2 mt-3">
+                <div class="col-12 col-sm-6">
+                    <label for="server-group" class="form-label fw-medium">Server Group <span class="text-muted fw-normal">(optional)</span></label>
+                    <select id="server-group" name="server_group_id" class="form-select @error('server_group_id') is-invalid @enderror">
+                        <option value="">— No group —</option>
+                        @foreach ($groups as $group)
+                            <option value="{{ $group->id }}" @selected((string) old('server_group_id', $selectedGroupId) === (string) $group->id)>{{ $group->name }}</option>
+                        @endforeach
+                    </select>
+                    @if ($groups->isEmpty())
+                        <div class="form-text">No groups for type <code>{{ $serverType }}</code>. Create one in Server Groups with allowed type <code>{{ $serverType }}</code>.</div>
+                    @else
+                        <div class="form-text">Only groups with type <code>{{ $serverType }}</code> are shown.</div>
+                    @endif
+                    @error('server_group_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                </div>
+            </div>
+            <div class="row g-2 mt-3">
+                <div class="col-12">
+                    <label class="form-label fw-medium">IP addresses</label>
+                    <div class="d-flex flex-wrap gap-2 align-items-center">
+                        @forelse ($assignedIps ?? [] as $ip)
+                            <span class="badge text-bg-light border fw-medium">{{ $ip->ip_address }}@if ($ip->subnet) — {{ $ip->subnet->subnet_cidr }}@endif</span>
+                        @empty
+                            <span class="text-muted small">No IP addresses assigned</span>
+                        @endforelse
+                        <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#server-ip-assignment">Assign IP addresses</button>
+                    </div>
+                    <div class="form-text">These IP addresses are available to server connections.</div>
+                </div>
+            </div>
+        </section>
 
-        <div class="row">
-            <div class="col-md-6">
-                <x-adminlte-input name="api_url" label="API URL" placeholder="e.g. https://web01.example.com:2083"
-                                  value="{{ old('api_url', $server->api_url) }}" />
+        <section class="my-3">
+            <h6 class="fw-semibold mb-3">API credentials</h6>
+            <div class="row g-2">
+                <div class="col-12">
+                    <x-adminlte-input name="api_url" label="API URL" placeholder="e.g. https://web01.example.com:2083"
+                                      value="{{ old('api_url', $server->api_url) }}" />
+                </div>
             </div>
-            <div class="col-md-6">
-                <x-adminlte-input name="api_username" label="API username" placeholder="Optional"
-                                  value="{{ old('api_username', $server->api_username) }}" />
+            <div class="row g-2 mt-3">
+                <div class="col-12 col-sm-6">
+                    <x-adminlte-input name="api_username" label="API username" placeholder="Optional"
+                                      value="{{ old('api_username', $server->api_username) }}" />
+                </div>
+                <div class="col-12 col-sm-6">
+                    <x-adminlte-input name="api_key" label="API key" placeholder="Leave blank to keep unchanged"
+                                      value="{{ old('api_key', $server->api_key) }}" />
+                </div>
             </div>
-        </div>
-
-        <div class="row">
-            <div class="col-md-6">
-                <x-adminlte-input name="api_key" label="API key" placeholder="Leave blank to keep unchanged"
-                                  value="{{ old('api_key', $server->api_key) }}" />
+            <div class="row g-2 mt-3">
+                <div class="col-12 col-sm-6">
+                    <x-adminlte-input name="max_accounts" type="number" min="0" step="1" label="Max accounts (0 = unlimited)"
+                                      value="{{ old('max_accounts', $server->max_accounts) }}" />
+                </div>
             </div>
-            <div class="col-md-6">
-                <x-adminlte-input name="max_accounts" type="number" min="0" step="1" label="Max accounts (0 = unlimited)"
-                                  value="{{ old('max_accounts', $server->max_accounts) }}" />
-            </div>
-        </div>
+        </section>
 
         @if ($server->server_type === 'hyperv')
-            <hr class="my-3">
-            <h6 class="fw-semibold mb-3">Transport connection</h6>
-            <div class="row">
-                <div class="col-md-6">
-                    <x-adminlte-input name="host" label="Host" placeholder="hv01.example.local"
-                                      value="{{ $transportPrefill['host'] ?? '' }}" />
-                </div>
-                <div class="col-md-6">
-                    <x-adminlte-input name="port" type="number" label="Port" placeholder="5985"
-                                      value="{{ $transportPrefill['port'] ?? '' }}" />
-                </div>
-            </div>
-
-            <div class="row">
-                <div class="col-md-6">
-                    <x-adminlte-select name="use_ssl" label="Use SSL">
-                        <option value="1" @selected(filter_var($transportPrefill['use_ssl'] ?? false, FILTER_VALIDATE_BOOLEAN))>Yes</option>
-                        <option value="0" @selected(! filter_var($transportPrefill['use_ssl'] ?? false, FILTER_VALIDATE_BOOLEAN))>No</option>
-                    </x-adminlte-select>
-                </div>
-                <div class="col-md-6">
-                    <x-adminlte-select name="verify_tls" label="Verify TLS">
-                        <option value="1" @selected(($transportPrefill['verify_tls'] ?? null) === null ? true : filter_var($transportPrefill['verify_tls'], FILTER_VALIDATE_BOOLEAN))>Yes</option>
-                        <option value="0" @selected(($transportPrefill['verify_tls'] ?? null) !== null && ! filter_var($transportPrefill['verify_tls'], FILTER_VALIDATE_BOOLEAN))>No</option>
-                    </x-adminlte-select>
-                </div>
-            </div>
-
-            <div class="row">
-                <div class="col-md-6">
-                    <label for="field_password" class="form-label fw-medium">Password</label>
-                    <div class="input-group" data-password-field>
-                        <input type="password" id="field_password" name="password" value="" class="form-control"
-                               placeholder="Leave blank to keep existing" autocomplete="new-password" data-password-input>
-                        <x-password-actions />
+            @php
+                $assignedIps = collect($assignedIps ?? []);
+                $currentHost = (string) old('host', $transportPrefill['host'] ?? '');
+                $hostIsAssigned = $assignedIps->contains(fn ($ip): bool => (string) $ip->ip_address === $currentHost);
+            @endphp
+            <section class="my-3">
+                <h6 class="fw-semibold mb-3">Transport connection</h6>
+                <div class="row g-2">
+                    <div class="col-12 col-sm-6">
+                        <x-adminlte-select name="host" label="Host">
+                            <option value="" @selected($currentHost === '')>— Use server address —</option>
+                            @foreach ($assignedIps as $ip)
+                                <option value="{{ $ip->ip_address }}" @selected((string) $ip->ip_address === $currentHost)>{{ $ip->ip_address }} — {{ $ip->subnet?->subnet_cidr }}@if ($ip->subnet?->name) ({{ $ip->subnet->name }})@endif</option>
+                            @endforeach
+                            @if ($currentHost !== '' && ! $hostIsAssigned)
+                                <option value="{{ $currentHost }}" selected>{{ $currentHost }} (current)</option>
+                            @endif
+                        </x-adminlte-select>
                     </div>
-                    <div class="form-text">Leave blank to keep existing.</div>
+                    <div class="col-12 col-sm-6">
+                        <x-adminlte-input name="port" type="number" label="Port" placeholder="5985"
+                                          value="{{ $transportPrefill['port'] ?? '' }}" />
+                    </div>
                 </div>
-            </div>
+
+                <div class="row g-2 mt-3">
+                    <div class="col-12 col-sm-6">
+                        <x-adminlte-select name="use_ssl" label="Use SSL">
+                            <option value="1" @selected(filter_var($transportPrefill['use_ssl'] ?? false, FILTER_VALIDATE_BOOLEAN))>Yes</option>
+                            <option value="0" @selected(! filter_var($transportPrefill['use_ssl'] ?? false, FILTER_VALIDATE_BOOLEAN))>No</option>
+                        </x-adminlte-select>
+                    </div>
+                    <div class="col-12 col-sm-6">
+                        <x-adminlte-select name="verify_tls" label="Verify TLS">
+                            <option value="1" @selected(($transportPrefill['verify_tls'] ?? null) === null ? true : filter_var($transportPrefill['verify_tls'], FILTER_VALIDATE_BOOLEAN))>Yes</option>
+                            <option value="0" @selected(($transportPrefill['verify_tls'] ?? null) !== null && ! filter_var($transportPrefill['verify_tls'], FILTER_VALIDATE_BOOLEAN))>No</option>
+                        </x-adminlte-select>
+                    </div>
+                </div>
+
+                <div class="row g-2 mt-3">
+                    <div class="col-12 col-sm-6">
+                        <label for="field_password" class="form-label fw-medium">Password</label>
+                        <div class="input-group" data-password-field>
+                            <input type="password" id="field_password" name="password" value="" class="form-control"
+                                   placeholder="Leave blank to keep existing" autocomplete="new-password" data-password-input>
+                            <x-password-actions />
+                        </div>
+                        <div class="form-text">Leave blank to keep existing.</div>
+                    </div>
+                </div>
+            </section>
 
             @php
                 $templateMeta = is_array($server->connection_meta) ? $server->connection_meta : [];
@@ -236,69 +318,70 @@
                     // Keep all rebuilt keys; JS will filter to curated.
                 }
             @endphp
-            <hr class="my-3">
-            <h6 class="fw-semibold mb-3">Provisioning templates</h6>
-            <div class="row">
-                <div class="col-md-8">
-                    <label for="field_template_vms" class="form-label fw-medium">Curated templates</label>
-                    <div class="d-flex gap-2 align-items-start">
-                        <select id="field_template_vms" name="template_vms[]" multiple size="6" class="form-select flex-grow-1">
+            <section class="my-3">
+                <h6 class="fw-semibold mb-3">Provisioning templates</h6>
+                <div class="row g-2">
+                    <div class="col-12">
+                        <label for="field_template_vms" class="form-label fw-medium">Curated templates</label>
+                        <div class="d-flex gap-2 align-items-start">
+                            <select id="field_template_vms" name="template_vms[]" multiple size="6" class="form-select flex-grow-1">
+                                @foreach ($templateVmsOld as $vmName)
+                                    <option value="{{ $vmName }}" selected>{{ $vmName }} (not found on host)</option>
+                                @endforeach
+                            </select>
+                            <button type="button" id="templateVmRefresh" class="btn btn-outline-secondary btn-sm flex-shrink-0" title="Refresh VM list" aria-label="Refresh VM list">
+                                <i class="bi bi-arrow-clockwise"></i> Refresh
+                            </button>
+                        </div>
+                        <div class="form-text">Curated templates are what admin/clients can pick when provisioning manually; the default is used when a product auto-provisions.</div>
+                        <div class="form-text">Hold Ctrl/Cmd to select multiple. Template must be shut down (Off). New VMs clone its disk; plan still controls vCPU/RAM.</div>
+                        <div id="templateVmsStatus" class="form-text text-muted d-none" role="status" aria-live="polite"></div>
+                        @error('template_vms')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
+                        @error('template_vms.*')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
+                    </div>
+                </div>
+                <div class="row g-2 mt-3">
+                    <div class="col-12 col-sm-6">
+                        <label for="field_template_vm" class="form-label fw-medium">Default template</label>
+                        <select id="field_template_vm" name="template_vm" class="form-select">
+                            <option value="" @selected($templateVmOld === '')>— No default —</option>
                             @foreach ($templateVmsOld as $vmName)
-                                <option value="{{ $vmName }}" selected>{{ $vmName }} (not found on host)</option>
+                                <option value="{{ $vmName }}" @selected($templateVmOld === $vmName)>{{ $vmName }}</option>
                             @endforeach
                         </select>
-                        <button type="button" id="templateVmRefresh" class="btn btn-outline-secondary btn-sm flex-shrink-0" title="Refresh VM list" aria-label="Refresh VM list">
-                            <i class="bi bi-arrow-clockwise"></i> Refresh
-                        </button>
+                        <div class="form-text">Used when a product auto-provisions without a template choice.</div>
+                        @error('template_vm')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
                     </div>
-                    <div class="form-text">Curated templates are what admin/clients can pick when provisioning manually; the default is used when a product auto-provisions.</div>
-                    <div class="form-text">Hold Ctrl/Cmd to select multiple. Template must be shut down (Off). New VMs clone its disk; plan still controls vCPU/RAM.</div>
-                    <div id="templateVmsStatus" class="form-text text-muted d-none" role="status" aria-live="polite"></div>
-                    @error('template_vms')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                    @error('template_vms.*')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
                 </div>
-            </div>
-            <div class="row mt-3">
-                <div class="col-md-8">
-                    <label for="field_template_vm" class="form-label fw-medium">Default template</label>
-                    <select id="field_template_vm" name="template_vm" class="form-select">
-                        <option value="" @selected($templateVmOld === '')>— No default —</option>
-                        @foreach ($templateVmsOld as $vmName)
-                            <option value="{{ $vmName }}" @selected($templateVmOld === $vmName)>{{ $vmName }}</option>
-                        @endforeach
-                    </select>
-                    <div class="form-text">Used when a product auto-provisions without a template choice.</div>
-                    @error('template_vm')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                </div>
-            </div>
-            <div class="row mt-3">
-                <div class="col-md-8">
-                    <label class="form-label fw-medium">Template labels</label>
-                    <div id="templateLabelsContainer" class="d-flex flex-column gap-2" style="gap:8px !important;">
-                        @forelse ($templateVmsOld as $idx => $vmName)
-                            @php
-                                $safeVm = trim((string) $vmName);
-                                $slug = 'template_label_' . $idx . '_' . preg_replace('/[^a-zA-Z0-9_-]/', '_', substr($safeVm, 0, 24));
-                                $labelVal = $templateLabelsOld[$safeVm] ?? '';
-                            @endphp
-                            <div class="d-flex flex-column" style="gap:4px;" data-label-row="1" data-vm="{{ $safeVm }}">
-                                <label for="{{ $slug }}" class="form-label fw-medium small mb-0" style="margin-bottom:2px;">Label for {{ $safeVm }}</label>
-                                <div class="d-flex gap-2 align-items-center">
-                                    <input type="hidden" name="template_label_for[]" value="{{ $safeVm }}">
-                                    <input type="text" id="{{ $slug }}" name="template_label[]" value="{{ $labelVal }}" class="form-control form-control-sm" maxlength="80" placeholder="{{ $safeVm }}" aria-label="Label for {{ $safeVm }}">
+                <div class="row g-2 mt-3">
+                    <div class="col-12">
+                        <label class="form-label fw-medium">Template labels</label>
+                        <div id="templateLabelsContainer" class="d-flex flex-column gap-2" style="gap:8px !important;">
+                            @forelse ($templateVmsOld as $idx => $vmName)
+                                @php
+                                    $safeVm = trim((string) $vmName);
+                                    $slug = 'template_label_' . $idx . '_' . preg_replace('/[^a-zA-Z0-9_-]/', '_', substr($safeVm, 0, 24));
+                                    $labelVal = $templateLabelsOld[$safeVm] ?? '';
+                                @endphp
+                                <div class="d-flex flex-column" style="gap:4px;" data-label-row="1" data-vm="{{ $safeVm }}">
+                                    <label for="{{ $slug }}" class="form-label fw-medium small mb-0" style="margin-bottom:2px;">Label for {{ $safeVm }}</label>
+                                    <div class="d-flex gap-2 align-items-center">
+                                        <input type="hidden" name="template_label_for[]" value="{{ $safeVm }}">
+                                        <input type="text" id="{{ $slug }}" name="template_label[]" value="{{ $labelVal }}" class="form-control form-control-sm" maxlength="80" placeholder="{{ $safeVm }}" aria-label="Label for {{ $safeVm }}">
+                                    </div>
                                 </div>
-                            </div>
-                        @empty
-                            <div class="form-text text-muted">Select a template above to add a friendly label.</div>
-                        @endforelse
+                            @empty
+                                <div class="form-text text-muted">Select a template above to add a friendly label.</div>
+                            @endforelse
+                        </div>
+                        <div class="form-text">Friendly labels are shown to admins and clients when choosing a template; leave blank to show the raw VM name.</div>
+                        @error('template_label_for')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
+                        @error('template_label_for.*')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
+                        @error('template_label')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
+                        @error('template_label.*')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
                     </div>
-                    <div class="form-text">Friendly labels are shown to admins and clients when choosing a template; leave blank to show the raw VM name.</div>
-                    @error('template_label_for')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                    @error('template_label_for.*')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                    @error('template_label')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                    @error('template_label.*')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
                 </div>
-            </div>
+            </section>
         @endif
 
         @if (($serverType ?? $server->server_type) === 'proxmox')
@@ -341,8 +424,7 @@
                 $oldDefault = old('proxmox_template_default', $server->proxmoxDefaultTemplate() ?? '');
             @endphp
 
-            <hr class="my-3">
-            <h6 class="fw-semibold mb-3">Clone templates</h6>
+            <h6 class="fw-semibold my-3">Clone templates</h6>
 
             @if (($proxmoxDiscoveryError ?? '') !== '')
                 <x-adminlte-alert theme="danger" class="small mb-3">
@@ -452,8 +534,7 @@
                 $oldDefault = old('virtualizor_template_default', $server->virtualizorDefaultOs() ?? '');
             @endphp
 
-            <hr class="my-3">
-            <h6 class="fw-semibold mb-3">OS templates</h6>
+            <h6 class="fw-semibold my-3">OS templates</h6>
 
             @if (empty($virtualizorDiscoveredOs ?? []))
                 <x-adminlte-alert theme="warning" class="small mb-3">
@@ -519,7 +600,11 @@
                 @error('virtualizor_template_default')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
             @endif
         @endif
+
     </x-adminlte.partials.form-card>
+
+    {{-- Keep the popup outside the edit form: nested <form> tags are dropped by the browser. --}}
+    <x-adminlte.partials.ip-assignment-modal id="server-ip-assignment" ownerType="server" :ownerId="$server->id" mode="link" :allowPull="true" :primary="true" triggerLabel="Assign IP addresses" :showTrigger="false" :subnets="$subnets ?? []" :vlans="$vlans ?? []" />
 
     @if ($server->server_type === 'hyperv')
     @push('js')

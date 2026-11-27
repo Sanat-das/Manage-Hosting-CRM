@@ -12,7 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Client portal — support ticket listing, detail, reply.
@@ -119,7 +119,7 @@ class TicketController extends Controller
      * customer actually owns — `$customer->tickets()->findOrFail()` is the
      * same ownership check `show()` uses, not just the attachment's own id.
      */
-    public function showAttachment(Request $request, int $id, TicketAttachment $attachment): \Symfony\Component\HttpFoundation\Response
+    public function showAttachment(Request $request, int $id, TicketAttachment $attachment): Response
     {
         $customer = $request->user()->customer;
         abort_unless($customer, 404);
@@ -169,6 +169,7 @@ class TicketController extends Controller
         if (str_starts_with($mime, 'image/')) {
             return true;
         }
+
         return in_array($mime, ['application/pdf', 'text/plain', 'text/csv'], true);
     }
 

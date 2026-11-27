@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Models\MessageEntityLink;
 use Database\Seeders\Demo\DummyDataConfig;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -48,7 +49,7 @@ final class ChatDemoSeedTest extends TestCase
 
         // Entity links point at existing rows and whitelisted types
         foreach (DB::table('message_entity_links')->get() as $link) {
-            $this->assertContains($link->linkable_type, array_values(\App\Models\MessageEntityLink::LINKABLE_TYPES));
+            $this->assertContains($link->linkable_type, array_values(MessageEntityLink::LINKABLE_TYPES));
         }
     }
 

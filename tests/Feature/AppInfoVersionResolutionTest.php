@@ -52,7 +52,7 @@ final class AppInfoVersionResolutionTest extends TestCase
 
     private function tempRoot(): string
     {
-        $dir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'mh_appinfo_' . bin2hex(random_bytes(5));
+        $dir = sys_get_temp_dir().DIRECTORY_SEPARATOR.'mh_appinfo_'.bin2hex(random_bytes(5));
         mkdir($dir, 0755, true);
         $this->tempDirs[] = $dir;
 
@@ -65,7 +65,7 @@ final class AppInfoVersionResolutionTest extends TestCase
             return;
         }
 
-        foreach ((array) glob($dir . DIRECTORY_SEPARATOR . '*') as $item) {
+        foreach ((array) glob($dir.DIRECTORY_SEPARATOR.'*') as $item) {
             is_dir($item) ? $this->deleteTree($item) : @unlink($item);
         }
 
@@ -119,7 +119,7 @@ final class AppInfoVersionResolutionTest extends TestCase
     public function test_a_zip_install_reports_the_version_marker(): void
     {
         $root = $this->tempRoot();
-        file_put_contents($root . DIRECTORY_SEPARATOR . 'VERSION', 'abc1234');
+        file_put_contents($root.DIRECTORY_SEPARATOR.'VERSION', 'abc1234');
 
         $this->app->setBasePath($root);
 
@@ -138,7 +138,7 @@ final class AppInfoVersionResolutionTest extends TestCase
     public function test_a_marker_containing_dev_is_not_treated_as_a_version(): void
     {
         $root = $this->tempRoot();
-        file_put_contents($root . DIRECTORY_SEPARATOR . 'VERSION', "dev\n");
+        file_put_contents($root.DIRECTORY_SEPARATOR.'VERSION', "dev\n");
 
         $this->app->setBasePath($root);
 
@@ -151,8 +151,8 @@ final class AppInfoVersionResolutionTest extends TestCase
 
         // A .git file (the worktree/submodule form) with nonsense in it: the
         // directory looks like a checkout, but every git command will fail.
-        file_put_contents($root . DIRECTORY_SEPARATOR . '.git', 'not a real gitfile');
-        file_put_contents($root . DIRECTORY_SEPARATOR . 'VERSION', 'abc1234');
+        file_put_contents($root.DIRECTORY_SEPARATOR.'.git', 'not a real gitfile');
+        file_put_contents($root.DIRECTORY_SEPARATOR.'VERSION', 'abc1234');
 
         $this->app->setBasePath($root);
 
@@ -173,7 +173,7 @@ final class AppInfoVersionResolutionTest extends TestCase
     public function test_an_override_of_dev_is_ignored(): void
     {
         $root = $this->tempRoot();
-        file_put_contents($root . DIRECTORY_SEPARATOR . 'VERSION', 'abc1234');
+        file_put_contents($root.DIRECTORY_SEPARATOR.'VERSION', 'abc1234');
 
         $this->app->setBasePath($root);
         config(['app.version' => 'dev']);

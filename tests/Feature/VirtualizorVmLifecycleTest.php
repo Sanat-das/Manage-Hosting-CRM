@@ -280,7 +280,7 @@ final class VirtualizorVmLifecycleTest extends TestCase
         $account = $this->hostingAccount($this->customer(), $product, $server);
 
         $this->actingAs($this->adminWith(['hosting.view', 'hosting.edit']))
-            ->get(route('admin.hosting.show', $account))
+            ->get(route('admin.hosting.edit', ['hostingAccount' => $account, 'tab' => 'lifecycle']))
             ->assertOk()
             ->assertSee('OS template')
             ->assertSee('CentOS 6.5')

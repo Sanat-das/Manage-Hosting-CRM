@@ -3,6 +3,8 @@
 namespace Tests\Feature\Security;
 
 use App\Services\Installer\InstallerService;
+use Dotenv\Dotenv;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -105,14 +107,14 @@ class InstallerHardensEnvironmentTest extends TestCase
      * Asserted against the real parser, not a regex, so the check is what the
      * booted application actually sees.
      */
-    #[\PHPUnit\Framework\Attributes\DataProvider('awkwardEnvValues')]
+    #[DataProvider('awkwardEnvValues')]
     public function test_awkward_values_round_trip_through_the_env_file(string $value): void
     {
         $service = $this->serviceWritingTo($this->tempEnv);
 
         $service->setEnvValue('DB_PASSWORD', $value);
 
-        $parsed = \Dotenv\Dotenv::createArrayBacked(
+        $parsed = Dotenv::createArrayBacked(
             dirname($this->tempEnv),
             basename($this->tempEnv)
         )->load();

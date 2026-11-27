@@ -66,15 +66,15 @@ final class Plesk extends AbstractPanelModule implements TestableServerModule
             return ServerConnectionResult::ok(
                 message: 'Connected to Plesk',
                 latencyMs: $latency,
-                meta: static::capMeta(array_merge(
+                meta: self::capMeta(array_merge(
                     ['version' => $version],
-                    static::successProvenance('GET /server', $version),
+                    self::successProvenance('GET /server', $version),
                 )),
             );
         } catch (PanelException $e) {
             $latency = (int) (microtime(true) * 1000) - $start;
 
-            return ServerConnectionResult::fail($e->getMessage(), $latency, static::errorMeta($e->getMessage()));
+            return ServerConnectionResult::fail($e->getMessage(), $latency, self::errorMeta($e->getMessage()));
         }
     }
 
@@ -98,7 +98,7 @@ final class Plesk extends AbstractPanelModule implements TestableServerModule
                 ipAddress: (string) $server->ip_address,
                 totalAccounts: 0,
                 latencyMs: $latency,
-                meta: static::successProvenance(
+                meta: self::successProvenance(
                     'GET /server',
                     $version !== '' ? $version : null,
                     $origin !== '' ? $origin : null,
@@ -113,7 +113,7 @@ final class Plesk extends AbstractPanelModule implements TestableServerModule
                 ipAddress: (string) $server->ip_address,
                 totalAccounts: 0,
                 latencyMs: $latency,
-                meta: static::errorMeta($e->getMessage()),
+                meta: self::errorMeta($e->getMessage()),
             );
         }
     }

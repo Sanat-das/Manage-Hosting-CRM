@@ -72,6 +72,16 @@ class Device extends Model
         return $this->hasMany(IpAddress::class, 'device_id');
     }
 
+    public function servers(): HasMany
+    {
+        return $this->hasMany(Server::class, 'device_id');
+    }
+
+    public function inventoryItems(): HasMany
+    {
+        return $this->hasMany(InventoryItem::class, 'device_id');
+    }
+
     public function ports(): HasMany
     {
         return $this->hasMany(DevicePort::class, 'device_id');

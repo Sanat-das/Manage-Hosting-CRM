@@ -122,7 +122,7 @@ class SearchThrottleTest extends TestCase
     {
         $validator = Validator::make(
             ['q' => str_repeat('a', 101)],
-            (new SearchTypeaheadRequest())->rules()
+            (new SearchTypeaheadRequest)->rules()
         );
 
         $this->assertTrue($validator->fails(), 'A 101-character q must fail validation.');
@@ -133,7 +133,7 @@ class SearchThrottleTest extends TestCase
     {
         $validator = Validator::make(
             ['q' => str_repeat('a', 100)],
-            (new SearchTypeaheadRequest())->rules()
+            (new SearchTypeaheadRequest)->rules()
         );
 
         $this->assertFalse($validator->fails(), 'A 100-character q must pass validation.');
@@ -144,7 +144,7 @@ class SearchThrottleTest extends TestCase
         // Short queries are a controller concern (200-empty), never a 422.
         $validator = Validator::make(
             ['q' => 'a'],
-            (new SearchTypeaheadRequest())->rules()
+            (new SearchTypeaheadRequest)->rules()
         );
 
         $this->assertFalse($validator->fails(), 'A 1-character q must pass validation.');
@@ -153,7 +153,7 @@ class SearchThrottleTest extends TestCase
     public function test_empty_and_missing_q_pass_validation(): void
     {
         foreach ([['q' => ''], ['q' => null], []] as $payload) {
-            $validator = Validator::make($payload, (new SearchTypeaheadRequest())->rules());
+            $validator = Validator::make($payload, (new SearchTypeaheadRequest)->rules());
 
             $this->assertFalse(
                 $validator->fails(),
@@ -166,7 +166,7 @@ class SearchThrottleTest extends TestCase
     {
         $validator = Validator::make(
             ['q' => ['a']],
-            (new SearchTypeaheadRequest())->rules()
+            (new SearchTypeaheadRequest)->rules()
         );
 
         $this->assertTrue($validator->fails(), 'An array q is malformed and must fail validation.');

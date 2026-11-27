@@ -91,6 +91,74 @@ class EmailLogHardeningTest extends TestCase
             && $job->templateName === 'ticket_reply');
     }
 
+    public function test_resend_preserves_the_html_body_from_the_payload(): void
+    {
+        Mail::fake();
+
+        $html = '<div><h1>Monthly report</h1><p>All systems nominal.</p></div>';
+
+        (new SendEmail(
+            'client@example.test',
+            'Subject',
+            'Body',
+            null,
+            [],
+            [],
+            [],
+            $html,
+        ))->handle();
+
+        $log = EmailLog::sole();
+        $this->assertSame($html, $log->payload['html_body']);
+
+        Queue::fake();
+
+        $response = $this->actingAs($this->adminWithEmailPermissions())
+            ->post(route('admin.email-logs.resend', $log));
+
+        $response->assertRedirect();
+        $response->assertSessionHas('success', 'Resend queued.');
+
+        Queue::assertPushed(SendEmail::class, fn (SendEmail $job) => $job->body === 'Body'
+            && $job->htmlBody === $html);
+    }
+
+    public function test_resend_of_a_legacy_payload_without_html_body_is_text_only(): void
+    {
+        $log = new EmailLog;
+        $log->forceFill([
+            'to_email' => 'client@example.test',
+            'subject' => 'Legacy',
+            'body' => 'Legacy body',
+            'status' => 'failed',
+            'payload' => [
+                'to' => 'client@example.test',
+                'subject' => 'Legacy',
+                'body' => 'Legacy body',
+                'from_email' => null,
+                'headers' => [],
+                'cc' => [],
+                'bcc' => [],
+                'attachments' => [],
+                'template_name' => null,
+                'customer_id' => null,
+            ],
+        ])->save();
+
+        $this->assertArrayNotHasKey('html_body', $log->fresh()->payload);
+
+        Queue::fake();
+
+        $response = $this->actingAs($this->adminWithEmailPermissions())
+            ->post(route('admin.email-logs.resend', $log));
+
+        $response->assertRedirect();
+        $response->assertSessionHas('success', 'Resend queued.');
+
+        Queue::assertPushed(SendEmail::class, fn (SendEmail $job) => $job->body === 'Legacy body'
+            && $job->htmlBody === null);
+    }
+
     public function test_resend_without_a_payload_reports_an_error(): void
     {
         $log = new EmailLog;

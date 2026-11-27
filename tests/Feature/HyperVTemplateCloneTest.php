@@ -68,6 +68,7 @@ class HyperVTemplateCloneTest extends TestCase
             // Host-verify probe after create (Get-VM -Id): the VM now exists.
             if (str_contains($body, 'Get-VM -Id')) {
                 $verifyName = str_contains($body, 'testvm2') ? 'testvm2' : self::VM;
+
                 return Http::response(['exists' => true, 'name' => $verifyName, 'state' => 'Off', 'vmId' => self::GUID]);
             }
             if (str_contains($body, 'Get-VM')) {
@@ -139,6 +140,7 @@ class HyperVTemplateCloneTest extends TestCase
             // Host-verify probe after create (Get-VM -Id): the VM now exists.
             if (str_contains($body, 'Get-VM -Id')) {
                 $verifyName = str_contains($body, 'testvm2') ? 'testvm2' : self::VM;
+
                 return Http::response(['exists' => true, 'name' => $verifyName, 'state' => 'Off', 'vmId' => self::GUID]);
             }
             if (str_contains($body, 'Get-VM')) {
@@ -171,6 +173,7 @@ class HyperVTemplateCloneTest extends TestCase
             // Host-verify probe after create (Get-VM -Id): the VM now exists.
             if (str_contains($body, 'Get-VM -Id')) {
                 $verifyName = str_contains($body, 'testvm2') ? 'testvm2' : self::VM;
+
                 return Http::response(['exists' => true, 'name' => $verifyName, 'state' => 'Off', 'vmId' => self::GUID]);
             }
             if (str_contains($body, 'Get-VM')) {
@@ -222,6 +225,7 @@ class HyperVTemplateCloneTest extends TestCase
             // Host-verify probe after create (Get-VM -Id): the VM now exists.
             if (str_contains($body, 'Get-VM -Id')) {
                 $verifyName = str_contains($body, 'testvm2') ? 'testvm2' : self::VM;
+
                 return Http::response(['exists' => true, 'name' => $verifyName, 'state' => 'Off', 'vmId' => self::GUID]);
             }
             if (str_contains($body, 'Get-VM')) {
@@ -266,6 +270,7 @@ class HyperVTemplateCloneTest extends TestCase
             // Host-verify probe after create (Get-VM -Id): the VM now exists.
             if (str_contains($body, 'Get-VM -Id')) {
                 $verifyName = str_contains($body, 'testvm2') ? 'testvm2' : self::VM;
+
                 return Http::response(['exists' => true, 'name' => $verifyName, 'state' => 'Off', 'vmId' => self::GUID]);
             }
             if (str_contains($body, 'Get-VM')) {
@@ -302,6 +307,7 @@ class HyperVTemplateCloneTest extends TestCase
             // Host-verify probe after create (Get-VM -Id): the VM now exists.
             if (str_contains($body, 'Get-VM -Id')) {
                 $verifyName = str_contains($body, 'testvm2') ? 'testvm2' : self::VM;
+
                 return Http::response(['exists' => true, 'name' => $verifyName, 'state' => 'Off', 'vmId' => self::GUID]);
             }
             if (str_contains($body, 'Get-VM')) {
@@ -409,6 +415,7 @@ class HyperVTemplateCloneTest extends TestCase
             // Host-verify probe after create (Get-VM -Id): the VM now exists.
             if (str_contains($body, 'Get-VM -Id')) {
                 $verifyName = str_contains($body, 'testvm2') ? 'testvm2' : self::VM;
+
                 return Http::response(['exists' => true, 'name' => $verifyName, 'state' => 'Off', 'vmId' => self::GUID]);
             }
             if (str_contains($body, 'Get-VM')) {
@@ -498,6 +505,7 @@ class HyperVTemplateCloneTest extends TestCase
             // Host-verify probe after create (Get-VM -Id): the VM now exists.
             if (str_contains($body, 'Get-VM -Id')) {
                 $verifyName = str_contains($body, 'testvm2') ? 'testvm2' : self::VM;
+
                 return Http::response(['exists' => true, 'name' => $verifyName, 'state' => 'Off', 'vmId' => self::GUID]);
             }
             if (str_contains($body, 'Get-VM')) {
@@ -577,6 +585,7 @@ class HyperVTemplateCloneTest extends TestCase
             // Host-verify probe after create (Get-VM -Id): the VM now exists.
             if (str_contains($body, 'Get-VM -Id')) {
                 $verifyName = str_contains($body, 'testvm2') ? 'testvm2' : self::VM;
+
                 return Http::response(['exists' => true, 'name' => $verifyName, 'state' => 'Off', 'vmId' => self::GUID]);
             }
             if (str_contains($body, 'Get-VM')) {
@@ -622,6 +631,7 @@ class HyperVTemplateCloneTest extends TestCase
             // Host-verify probe after create (Get-VM -Id): the VM now exists.
             if (str_contains($body, 'Get-VM -Id')) {
                 $verifyName = str_contains($body, 'testvm2') ? 'testvm2' : self::VM;
+
                 return Http::response(['exists' => true, 'name' => $verifyName, 'state' => 'Off', 'vmId' => self::GUID]);
             }
             if (str_contains($body, 'Get-VM')) {

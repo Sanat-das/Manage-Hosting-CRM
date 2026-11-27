@@ -2,9 +2,12 @@
 
 namespace Tests\Feature\Security;
 
+use App\Http\Middleware\EnsureAppInstalled;
+use App\Http\Middleware\RedirectIfInstalled;
 use App\Models\User;
 use App\Services\Installer\InstallerService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -123,7 +126,7 @@ class InstallerNotReRunnableTest extends TestCase
         yield 'private 172.16/12' => ['172.16.0.9'];
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('rejectedHosts')]
+    #[DataProvider('rejectedHosts')]
     public function test_dangerous_db_hosts_are_rejected(string $host): void
     {
         $this->assertFalse(
@@ -132,7 +135,7 @@ class InstallerNotReRunnableTest extends TestCase
         );
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('acceptedHosts')]
+    #[DataProvider('acceptedHosts')]
     public function test_legitimate_db_hosts_are_accepted(string $host): void
     {
         $this->assertTrue(
@@ -158,8 +161,8 @@ class InstallerNotReRunnableTest extends TestCase
     public function test_both_install_middleware_share_one_predicate(): void
     {
         $middleware = [
-            \App\Http\Middleware\EnsureAppInstalled::class,
-            \App\Http\Middleware\RedirectIfInstalled::class,
+            EnsureAppInstalled::class,
+            RedirectIfInstalled::class,
         ];
 
         foreach ($middleware as $class) {

@@ -9,7 +9,6 @@ use App\Models\Role;
 use App\Models\Ticket;
 use App\Models\TicketDepartment;
 use App\Models\TicketReply;
-use App\Models\TicketTransfer;
 use App\Models\User;
 use App\Services\TicketMailParser;
 use App\Services\TicketService;
@@ -17,7 +16,6 @@ use App\Support\InboundEmail;
 use Database\Seeders\AdminLteRbacSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
-use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 /**
@@ -288,7 +286,7 @@ class EndToEndDepartmentTransferQaTest extends TestCase
         $clientShow->assertOk();
         // The page uses TicketService::departmentLabel($ticket->department)
         // for the header and the info card — both should now read "Billing".
-        $this->assertSame('Billing', \App\Services\TicketService::departmentLabel($this->adminTransferredTicket->fresh()->department), '[CP9] department label resolves to Billing');
+        $this->assertSame('Billing', TicketService::departmentLabel($this->adminTransferredTicket->fresh()->department), '[CP9] department label resolves to Billing');
         $clientShow->assertSee('Billing', false);
 
         // ====================================================================

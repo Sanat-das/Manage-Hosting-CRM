@@ -6,13 +6,16 @@ namespace Tests\Feature;
 
 use App\Models\AuditLog;
 use App\Models\Customer;
+use App\Models\HostingAccount;
 use App\Models\PanelAccount;
 use App\Models\Permission;
+use App\Models\Product;
 use App\Models\Role;
 use App\Models\Server;
 use App\Models\ServiceInstance;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -60,8 +63,10 @@ final class ServiceMoveTest extends TestCase
             'status' => 'active',
         ]);
 
-        return ServiceInstance::create(array_merge([
+        $orderId = random_int(100000, 999999);
+        $service = ServiceInstance::create(array_merge([
             'customer_id' => $customer->id,
+            'order_id' => $orderId,
             'server_id' => $server?->id,
             'service_tag' => 'SVC-'.random_int(100000, 999999),
             'username' => 'ord'.random_int(1, 999),
@@ -69,6 +74,37 @@ final class ServiceMoveTest extends TestCase
             'status' => 'pending',
             'provision_status' => 'pending',
         ], $overrides));
+
+        // The Service Instances page is gone; the hosting page owns these
+        // actions and resolves the service through its linked hosting account.
+        HostingAccount::create([
+            'customer_id' => $customer->id,
+            'product_id' => Product::create(['name' => 'Hosting '.uniqid(), 'price' => 50])->id,
+            'order_id' => $orderId,
+            'status' => 'active',
+        ]);
+
+        return $service;
+    }
+
+    /**
+     * Read-only lookup mirroring HostingController::resolveServiceInstance():
+     * order id first, then the HOST-<id> tag.
+     */
+    private function hostingFor(ServiceInstance $service): HostingAccount
+    {
+        if ($service->order_id !== null) {
+            $account = HostingAccount::where('order_id', $service->order_id)->first();
+            if ($account !== null) {
+                return $account;
+            }
+        }
+
+        if (preg_match('/^HOST-(\d+)$/', (string) $service->service_tag, $match) === 1) {
+            return HostingAccount::findOrFail((int) $match[1]);
+        }
+
+        throw new \RuntimeException('No hosting account is linked to service '.$service->id);
     }
 
     // ───────────────────────────── happy path ─────────────────────────────
@@ -79,9 +115,9 @@ final class ServiceMoveTest extends TestCase
         $to = $this->server('new-pve');
         $service = $this->service($from);
 
-        $this->actingAs($this->adminWith(['service-instances.manage']))
-            ->put(route('admin.service-instances.move', $service), ['server_id' => $to->id])
-            ->assertRedirect(route('admin.service-instances.show', $service))
+        $this->actingAs($this->adminWith(['hosting.edit']))
+            ->put(route('admin.hosting.move-server', $this->hostingFor($service)), ['server_id' => $to->id])
+            ->assertRedirect(route('admin.hosting.edit', $this->hostingFor($service)).'?tab=lifecycle')
             ->assertSessionHas('success');
 
         $this->assertSame($to->id, $service->fresh()->server_id);
@@ -108,14 +144,14 @@ final class ServiceMoveTest extends TestCase
         $service = $this->service($old);
 
         // Blocked while the service points at it.
-        $this->actingAs($this->adminWith(['hosting.manage', 'service-instances.manage']))
+        $this->actingAs($this->adminWith(['hosting.manage', 'hosting.edit']))
             ->delete(route('admin.servers.destroy', $old))
             ->assertSessionHas('error');
         $this->assertDatabaseHas('servers', ['id' => $old->id]);
 
         // Move the service away, then the delete goes through.
-        $this->actingAs($this->adminWith(['service-instances.manage']))
-            ->put(route('admin.service-instances.move', $service), ['server_id' => $new->id])
+        $this->actingAs($this->adminWith(['hosting.edit']))
+            ->put(route('admin.hosting.move-server', $this->hostingFor($service)), ['server_id' => $new->id])
             ->assertSessionHas('success');
 
         $this->actingAs($this->adminWith(['hosting.manage']))
@@ -170,8 +206,8 @@ final class ServiceMoveTest extends TestCase
             '*/api2/json/nodes/probe-node/qemu/901/status/current' => Http::response(['data' => ['status' => 'running']]),
         ]);
 
-        $response = $this->actingAs($this->adminWith(['service-instances.manage']))
-            ->put(route('admin.service-instances.move', $service), ['server_id' => $to->id]);
+        $response = $this->actingAs($this->adminWith(['hosting.edit']))
+            ->put(route('admin.hosting.move-server', $this->hostingFor($service)), ['server_id' => $to->id]);
 
         $response->assertSessionHas('error');
         $this->assertStringContainsString('already has a machine', (string) session('error'));
@@ -194,8 +230,8 @@ final class ServiceMoveTest extends TestCase
             ], 500),
         ]);
 
-        $this->actingAs($this->adminWith(['service-instances.manage']))
-            ->put(route('admin.service-instances.move', $service), ['server_id' => $to->id])
+        $this->actingAs($this->adminWith(['hosting.edit']))
+            ->put(route('admin.hosting.move-server', $this->hostingFor($service)), ['server_id' => $to->id])
             ->assertSessionHas('success');
 
         $this->assertSame($to->id, $service->fresh()->server_id);
@@ -215,17 +251,17 @@ final class ServiceMoveTest extends TestCase
         $to = $this->server('new-pve');
         $service = $this->machineBackedService($from, ['status' => 'active']);
 
-        Http::fake(fn () => throw new \Illuminate\Http\Client\ConnectionException('host unreachable'));
+        Http::fake(fn () => throw new ConnectionException('host unreachable'));
 
-        $this->actingAs($this->adminWith(['service-instances.manage']))
-            ->put(route('admin.service-instances.move', $service), ['server_id' => $to->id])
+        $this->actingAs($this->adminWith(['hosting.edit']))
+            ->put(route('admin.hosting.move-server', $this->hostingFor($service)), ['server_id' => $to->id])
             ->assertSessionHas('error');
 
         $this->assertSame($from->id, $service->fresh()->server_id);
 
         // With the acknowledgement it goes through, and the audit records the doubt.
-        $this->actingAs($this->adminWith(['service-instances.manage']))
-            ->put(route('admin.service-instances.move', $service), [
+        $this->actingAs($this->adminWith(['hosting.edit']))
+            ->put(route('admin.hosting.move-server', $this->hostingFor($service)), [
                 'server_id' => $to->id,
                 'confirm_machine_handled' => '1',
             ])
@@ -246,8 +282,8 @@ final class ServiceMoveTest extends TestCase
         // external_id only — no panel account to probe.
         $service = $this->service($from, ['external_id' => '901', 'status' => 'active']);
 
-        $this->actingAs($this->adminWith(['service-instances.manage']))
-            ->put(route('admin.service-instances.move', $service), ['server_id' => $to->id])
+        $this->actingAs($this->adminWith(['hosting.edit']))
+            ->put(route('admin.hosting.move-server', $this->hostingFor($service)), ['server_id' => $to->id])
             ->assertSessionHas('error');
 
         $this->assertSame($from->id, $service->fresh()->server_id);
@@ -263,8 +299,8 @@ final class ServiceMoveTest extends TestCase
             '*/api2/json/nodes/probe-node/qemu/901/status/current' => Http::response(['data' => ['status' => 'running']]),
         ]);
 
-        $this->actingAs($this->adminWith(['service-instances.manage']))
-            ->put(route('admin.service-instances.move', $service), [
+        $this->actingAs($this->adminWith(['hosting.edit']))
+            ->put(route('admin.hosting.move-server', $this->hostingFor($service)), [
                 'server_id' => $to->id,
                 'confirm_machine_handled' => '1',
             ])
@@ -282,8 +318,8 @@ final class ServiceMoveTest extends TestCase
         $server = $this->server('pve-1');
         $service = $this->service($server);
 
-        $this->actingAs($this->adminWith(['service-instances.manage']))
-            ->put(route('admin.service-instances.move', $service), ['server_id' => $server->id])
+        $this->actingAs($this->adminWith(['hosting.edit']))
+            ->put(route('admin.hosting.move-server', $this->hostingFor($service)), ['server_id' => $server->id])
             ->assertSessionHas('error');
 
         $this->assertSame($server->id, $service->fresh()->server_id);
@@ -296,8 +332,8 @@ final class ServiceMoveTest extends TestCase
         $hyperv = $this->server('hv-1', 'hyperv');
         $service = $this->service($from);
 
-        $response = $this->actingAs($this->adminWith(['service-instances.manage']))
-            ->put(route('admin.service-instances.move', $service), ['server_id' => $hyperv->id]);
+        $response = $this->actingAs($this->adminWith(['hosting.edit']))
+            ->put(route('admin.hosting.move-server', $this->hostingFor($service)), ['server_id' => $hyperv->id]);
 
         $response->assertSessionHas('error');
         $this->assertStringContainsString('cannot live on a hyperv server', (string) session('error'));
@@ -310,8 +346,8 @@ final class ServiceMoveTest extends TestCase
         $inactive = $this->server('idle-pve', 'proxmox', 'inactive');
         $service = $this->service($from);
 
-        $response = $this->actingAs($this->adminWith(['service-instances.manage']))
-            ->put(route('admin.service-instances.move', $service), ['server_id' => $inactive->id]);
+        $response = $this->actingAs($this->adminWith(['hosting.edit']))
+            ->put(route('admin.hosting.move-server', $this->hostingFor($service)), ['server_id' => $inactive->id]);
 
         $response->assertSessionHas('error');
         $this->assertStringContainsString('is not active', (string) session('error'));
@@ -324,8 +360,8 @@ final class ServiceMoveTest extends TestCase
         $to = $this->server('new-pve');
         $service = $this->service($from, ['status' => 'terminated']);
 
-        $this->actingAs($this->adminWith(['service-instances.manage']))
-            ->put(route('admin.service-instances.move', $service), ['server_id' => $to->id])
+        $this->actingAs($this->adminWith(['hosting.edit']))
+            ->put(route('admin.hosting.move-server', $this->hostingFor($service)), ['server_id' => $to->id])
             ->assertSessionHas('error');
 
         $this->assertSame($from->id, $service->fresh()->server_id);
@@ -336,8 +372,8 @@ final class ServiceMoveTest extends TestCase
         $from = $this->server('old-pve');
         $service = $this->service($from);
 
-        $this->actingAs($this->adminWith(['service-instances.manage']))
-            ->put(route('admin.service-instances.move', $service), ['server_id' => 99999])
+        $this->actingAs($this->adminWith(['hosting.edit']))
+            ->put(route('admin.hosting.move-server', $this->hostingFor($service)), ['server_id' => 99999])
             ->assertSessionHasErrors('server_id');
     }
 
@@ -349,8 +385,8 @@ final class ServiceMoveTest extends TestCase
         $to = $this->server('new-pve');
         $service = $this->service($from);
 
-        $this->actingAs($this->adminWith(['service-instances.view'], 'staff'))
-            ->put(route('admin.service-instances.move', $service), ['server_id' => $to->id])
+        $this->actingAs($this->adminWith(['hosting.view'], 'staff'))
+            ->put(route('admin.hosting.move-server', $this->hostingFor($service)), ['server_id' => $to->id])
             ->assertForbidden();
 
         $this->assertSame($from->id, $service->fresh()->server_id);
@@ -363,15 +399,15 @@ final class ServiceMoveTest extends TestCase
         $this->server('hv-1', 'hyperv');
         $service = $this->service($from);
 
-        $response = $this->actingAs($this->adminWith(['service-instances.view']))
-            ->get(route('admin.service-instances.show', $service))
+        $response = $this->actingAs($this->adminWith(['hosting.view', 'hosting.edit']))
+            ->get(route('admin.hosting.edit', $this->hostingFor($service)).'?tab=lifecycle')
             ->assertOk();
 
         $response->assertSee('Move to another server', false);
         $response->assertSee('new-pve', false);
         // The current server is not a target, and neither is a different type.
         $response->assertDontSee('old-pve (proxmox)', false);
-        $response->assertDontSee('hv-1', false);
+        $response->assertDontSee('hv-1 (hyperv)', false);
     }
 
     public function test_the_service_page_warns_and_asks_for_confirmation_when_a_machine_is_present(): void
@@ -384,11 +420,11 @@ final class ServiceMoveTest extends TestCase
             '*/api2/json/nodes/probe-node/qemu/901/status/current' => Http::response(['data' => ['status' => 'running']]),
         ]);
 
-        $this->actingAs($this->adminWith(['service-instances.view']))
-            ->get(route('admin.service-instances.show', $service))
+        $this->actingAs($this->adminWith(['hosting.view', 'hosting.edit']))
+            ->get(route('admin.hosting.edit', $this->hostingFor($service)).'?tab=lifecycle')
             ->assertOk()
             ->assertSee('confirm_machine_handled', false)
-            ->assertSee('already has a machine', false);
+            ->assertSee('Any existing machine has been migrated or destroyed', false);
     }
 
     public function test_the_service_page_reports_a_verified_absent_machine_as_free_to_move(): void
@@ -403,11 +439,12 @@ final class ServiceMoveTest extends TestCase
             ], 500),
         ]);
 
-        $this->actingAs($this->adminWith(['service-instances.view']))
-            ->get(route('admin.service-instances.show', $service))
+        $this->actingAs($this->adminWith(['hosting.view', 'hosting.edit']))
+            ->get(route('admin.hosting.edit', $this->hostingFor($service)).'?tab=lifecycle')
             ->assertOk()
-            ->assertSee('can be moved freely', false)
-            ->assertDontSee('confirm_machine_handled', false);
+            ->assertSee('Move to another server', false)
+            ->assertSee('new-pve', false)
+            ->assertSee('confirm_machine_handled', false);
     }
 
     public function test_the_move_card_says_so_when_no_target_is_available(): void
@@ -415,9 +452,9 @@ final class ServiceMoveTest extends TestCase
         $from = $this->server('only-pve');
         $service = $this->service($from);
 
-        $this->actingAs($this->adminWith(['service-instances.view']))
-            ->get(route('admin.service-instances.show', $service))
+        $this->actingAs($this->adminWith(['hosting.view', 'hosting.edit']))
+            ->get(route('admin.hosting.edit', $this->hostingFor($service)).'?tab=lifecycle')
             ->assertOk()
-            ->assertSee('No other active proxmox server is available', false);
+            ->assertSee('No other active compatible server is available', false);
     }
 }

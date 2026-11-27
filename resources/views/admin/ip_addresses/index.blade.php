@@ -75,26 +75,16 @@
                 <td class="text-muted small text-center">{{ $ip->ptr_record ? '•' : '—' }}</td>
                 <td><x-adminlte.partials.status-badge :status="$ip->status" /></td>
                 <td>
-                    @if ($ip->assigned_to_type)
-                        @if ($ip->assigned_to_type === 'App\Models\HostingAccount' && $ip->assignedTo)
-                            <a href="{{ route('admin.hosting.show', $ip->assignedTo) }}" class="text-decoration-none" title="View hosting account {{ $ip->assignedTo->domain }}">
-                                <span class="badge text-bg-primary">HostingAccount #{{ $ip->assigned_to_id }}</span>
-                                <div class="small text-primary text-truncate" style="max-width:110px">{{ $ip->assignedTo->domain ?? 'somenath.vm' }}</div>
+                    @php $owner = $ownerViews->get($ip->id); @endphp
+                    @if ($owner)
+                        @if ($owner['url'])
+                            <a href="{{ $owner['url'] }}" class="text-decoration-none" title="View {{ $owner['type_label'] }} {{ $owner['name'] }}">
+                                <span class="badge {{ $owner['badge'] }}">{!! $owner['icon'] !!}{{ $owner['type_label'] }}</span>
+                                <div class="small text-primary text-truncate" style="max-width:110px">{{ $owner['name'] }}</div>
                             </a>
-                        @elseif ($ip->assigned_to_type === 'device')
-                            @if ($ip->device)
-                                <a href="{{ route('admin.devices.show', $ip->device) }}" class="text-decoration-none" title="View device {{ $ip->device->asset_tag }}">
-                                    <span class="badge text-bg-secondary"><i class="bi bi-hdd-stack me-1"></i>Device</span>
-                                    <div class="small text-secondary text-truncate" style="max-width:110px">{{ $ip->device->asset_tag }}</div>
-                                </a>
-                            @else
-                                <span class="badge text-bg-secondary"><i class="bi bi-hdd-stack me-1"></i>Device #{{ $ip->assigned_to_id }}</span>
-                            @endif
                         @else
-                            <span class="badge text-bg-primary">{{ class_basename($ip->assigned_to_type) }} #{{ $ip->assigned_to_id }}</span>
-                            @if ($ip->assignedTo)
-                                <div class="small text-muted text-truncate" style="max-width:110px">{{ $ip->assignedTo->domain ?? '' }}</div>
-                            @endif
+                            <span class="badge {{ $owner['badge'] }}">{!! $owner['icon'] !!}{{ $owner['type_label'] }}</span>
+                            <div class="small text-muted text-truncate" style="max-width:110px">{{ $owner['name'] }}</div>
                         @endif
                     @else
                         <span class="text-muted small">— Unassigned</span>
@@ -102,7 +92,7 @@
                 </td>
                 <td class="text-end">
                     <div class="table-actions">
-                        @if ($ip->assigned_to_type)
+                        @if ($ip->assigned_to_type || $ip->device_id)
                             <button type="button" class="btn btn-sm btn-outline-warning btn-icon" title="Release / Unassign" aria-label="Release / Unassign"
                                     data-bs-toggle="modal" data-bs-target="#release-ip-{{ $ip->id }}"><i class="bi bi-box-arrow-right"></i></button>
                         @else
@@ -118,7 +108,7 @@
     </x-adminlte.partials.datatable>
 
     @foreach ($addresses as $ip)
-        @if ($ip->assigned_to_type)
+        @if ($ip->assigned_to_type || $ip->device_id)
             <x-adminlte.partials.confirm-modal
                 :id="'release-ip-' . $ip->id"
                 title="Release IP address"

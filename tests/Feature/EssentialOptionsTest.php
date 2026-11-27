@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\Customer;
+use App\Models\Module;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\PanelAccount;
@@ -18,8 +19,10 @@ use App\Models\ServerGroup;
 use App\Models\ServerGroupMember;
 use App\Models\ServiceInstance;
 use App\Models\User;
+use App\Modules\Virtualizor\Virtualizor;
 use App\Services\Modules\ModuleManager;
 use App\Services\OrderService;
+use App\Services\ProductOptionLinkService;
 use App\Services\Provisioning\ModuleRequiredOptions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -39,21 +42,21 @@ class EssentialOptionsTest extends TestCase
 
     // ───────────────────────── (a) ModuleRequiredOptions unit ─────────────────────────
 
-    public function test_requiredFor_hyperv_returns_cpu_ram_disk(): void
+    public function test_required_for_hyperv_returns_cpu_ram_disk(): void
     {
         $this->assertSame(['cpu', 'ram', 'disk'], ModuleRequiredOptions::requiredFor('hyperv'));
         $this->assertSame(['cpu', 'ram', 'disk'], ModuleRequiredOptions::requiredFor('virtualizor'));
         $this->assertSame(['cpu', 'ram', 'disk'], ModuleRequiredOptions::requiredFor('proxmox'));
     }
 
-    public function test_requiredFor_cpanel_returns_plan(): void
+    public function test_required_for_cpanel_returns_plan(): void
     {
         $this->assertSame(['plan'], ModuleRequiredOptions::requiredFor('cpanel'));
         $this->assertSame(['plan'], ModuleRequiredOptions::requiredFor('plesk'));
         $this->assertSame(['plan'], ModuleRequiredOptions::requiredFor('directadmin'));
     }
 
-    public function test_requiredFor_manual_returns_empty(): void
+    public function test_required_for_manual_returns_empty(): void
     {
         $this->assertSame([], ModuleRequiredOptions::requiredFor('manual'));
         $this->assertSame([], ModuleRequiredOptions::requiredFor('custom'));
@@ -62,14 +65,14 @@ class EssentialOptionsTest extends TestCase
         $this->assertSame([], ModuleRequiredOptions::requiredFor('snmp-monitor'));
     }
 
-    public function test_requiredFor_unknown_returns_empty(): void
+    public function test_required_for_unknown_returns_empty(): void
     {
         $this->assertSame([], ModuleRequiredOptions::requiredFor('unknown-module'));
         $this->assertSame([], ModuleRequiredOptions::requiredFor(''));
         $this->assertSame([], ModuleRequiredOptions::requiredFor('   '));
     }
 
-    public function test_requiredFor_case_insensitive(): void
+    public function test_required_for_case_insensitive(): void
     {
         $this->assertSame(['cpu', 'ram', 'disk'], ModuleRequiredOptions::requiredFor('HyPerV'));
         $this->assertSame(['cpu', 'ram', 'disk'], ModuleRequiredOptions::requiredFor('HYPERV'));
@@ -78,7 +81,7 @@ class EssentialOptionsTest extends TestCase
         $this->assertSame([], ModuleRequiredOptions::requiredFor('MANUAL'));
     }
 
-    public function test_missingKeysFor_hyperv_cases(): void
+    public function test_missing_keys_for_hyperv_cases(): void
     {
         $this->assertSame(['cpu', 'ram', 'disk'], ModuleRequiredOptions::missingKeysFor('hyperv', []));
         $this->assertSame(['ram', 'disk'], ModuleRequiredOptions::missingKeysFor('hyperv', ['cpu']));
@@ -87,14 +90,14 @@ class EssentialOptionsTest extends TestCase
         $this->assertSame([], ModuleRequiredOptions::missingKeysFor('hyperv', ['cpu', 'ram', 'disk', 'plan']));
     }
 
-    public function test_missingKeysFor_cpanel_cases(): void
+    public function test_missing_keys_for_cpanel_cases(): void
     {
         $this->assertSame(['plan'], ModuleRequiredOptions::missingKeysFor('cpanel', []));
         $this->assertSame([], ModuleRequiredOptions::missingKeysFor('cpanel', ['plan']));
         $this->assertSame([], ModuleRequiredOptions::missingKeysFor('manual', []));
     }
 
-    public function test_missingKeysFor_case_insensitive(): void
+    public function test_missing_keys_for_case_insensitive(): void
     {
         $this->assertSame([], ModuleRequiredOptions::missingKeysFor('hyperv', ['CPU', 'Ram', 'DISK']));
         $this->assertSame([], ModuleRequiredOptions::missingKeysFor('HYPERV', ['cpu', 'ram', 'disk']));
@@ -103,7 +106,7 @@ class EssentialOptionsTest extends TestCase
         $this->assertSame(['ram', 'disk'], ModuleRequiredOptions::missingKeysFor('hyperv', ['CPU']));
     }
 
-    public function test_missingKeys_product_with_options(): void
+    public function test_missing_keys_product_with_options(): void
     {
         $product = Product::create(['name' => 'HyperV Test', 'price' => 100, 'provisioning_module' => 'hyperv']);
 
@@ -136,7 +139,7 @@ class EssentialOptionsTest extends TestCase
         $this->assertSame([], ModuleRequiredOptions::missingKeys(null));
     }
 
-    public function test_missingConfigKeys_blank_and_case_insensitive(): void
+    public function test_missing_config_keys_blank_and_case_insensitive(): void
     {
         // absent keys are missing
         $this->assertSame(['cpu', 'ram', 'disk'], ModuleRequiredOptions::missingConfigKeys([], 'hyperv'));
@@ -157,7 +160,7 @@ class EssentialOptionsTest extends TestCase
         $this->assertSame([], ModuleRequiredOptions::missingConfigKeys(['cpu' => 2, 'ram' => 2048, 'disk' => 50], 'HYPERV'));
     }
 
-    public function test_requiredForProduct_union(): void
+    public function test_required_for_product_union(): void
     {
         $product = Product::create(['name' => 'Union', 'price' => 100, 'provisioning_module' => 'cpanel']);
         // enabled module link adds hyperv keys — builtin via slug, no Module row needed
@@ -346,7 +349,7 @@ class EssentialOptionsTest extends TestCase
             'status' => 'provisioning',
         ]);
 
-        $result = app(\App\Modules\Virtualizor\Virtualizor::class)->provision($service, [
+        $result = app(Virtualizor::class)->provision($service, [
             'plan' => '3',
             'osid' => '270',
             'vcpus' => 6,
@@ -490,12 +493,13 @@ class EssentialOptionsTest extends TestCase
         }
         $adminRole->permissions()->sync($ids);
         $user->assignRole('admin');
+
         return $user;
     }
 
     private function attachGroupToProduct(Product $product, ProductOptionGroup $group): void
     {
-        app(\App\Services\ProductOptionLinkService::class)->attachGroup($product, $group);
+        app(ProductOptionLinkService::class)->attachGroup($product, $group);
     }
 
     private function activateModule(string $slug): void
@@ -516,13 +520,14 @@ class EssentialOptionsTest extends TestCase
         }
     }
 
-    private function ensureOkModule(): \App\Models\Module
+    private function ensureOkModule(): Module
     {
         config(['modules.path' => base_path('tests/Fixtures/modules')]);
         $manager = app(ModuleManager::class);
         $manager->reconcile();
         $module = $manager->find('ok-module');
         $manager->activate($module);
+
         return $module;
     }
 
@@ -659,7 +664,10 @@ class EssentialOptionsTest extends TestCase
         foreach (['cpu' => 2, 'ram' => 2048, 'disk' => 50] as $k => $v) {
             $has = false;
             foreach ($configToStore as $ck => $cv) {
-                if (strtolower((string) $ck) === $k) { $has = true; break; }
+                if (strtolower((string) $ck) === $k) {
+                    $has = true;
+                    break;
+                }
             }
             // Also check legacy keys imply the canonical is covered via fallback?
             // Don't auto-inject if legacy present — let fallback be tested.
@@ -667,7 +675,10 @@ class EssentialOptionsTest extends TestCase
             $legacy = $legacyMap[$k];
             $hasLegacy = false;
             foreach ($configToStore as $ck => $cv) {
-                if (strtolower((string) $ck) === $legacy) { $hasLegacy = true; break; }
+                if (strtolower((string) $ck) === $legacy) {
+                    $hasLegacy = true;
+                    break;
+                }
             }
             if (! $has && ! $hasLegacy) {
                 $configToStore[$k] = $v;

@@ -290,16 +290,17 @@ final class ServerDeleteTest extends TestCase
 
     // ──────────────────────────────── UI ────────────────────────────────
 
-    public function test_the_index_shows_a_delete_action_with_a_confirmation(): void
+    public function test_the_index_shows_connect_instead_of_delete(): void
     {
         $server = $this->server('doomed-pve');
 
         $this->actingAs($this->adminWith(['hosting.view', 'hosting.manage']))
             ->get(route('admin.servers.index'))
             ->assertOk()
-            ->assertSee('delete-server-'.$server->id, false)
-            ->assertSee(route('admin.servers.destroy', $server), false)
-            ->assertSee('Delete server', false);
+            ->assertSee(route('admin.servers.connect', $server), false)
+            ->assertDontSee('data-bs-target="#delete-server-', false)
+            ->assertDontSee('action="'.route('admin.servers.destroy', $server).'"', false)
+            ->assertDontSee('Delete server', false);
     }
 
     public function test_the_show_page_has_a_danger_zone(): void

@@ -158,7 +158,7 @@ final class ProxmoxVmLifecycleTest extends TestCase
         $account = $this->hostingAccount($this->customer(), $product, $server);
 
         $this->actingAs($this->adminWith(['hosting.view', 'hosting.edit']))
-            ->get(route('admin.hosting.show', $account))
+            ->get(route('admin.hosting.edit', ['hostingAccount' => $account, 'tab' => 'lifecycle']))
             ->assertOk()
             ->assertSee('Template VMID')
             ->assertSee('ubuntu-2204')

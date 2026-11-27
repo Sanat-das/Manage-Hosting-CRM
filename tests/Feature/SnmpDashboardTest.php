@@ -16,9 +16,9 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Modules\SnmpMonitor\Exceptions\UnlinkedAccountException;
-use Tests\Concerns\CreatesPanelUsers;
 use Modules\SnmpMonitor\Models\SnmpTarget;
 use Modules\SnmpMonitor\Services\SnmpMetricRepository;
+use Tests\Concerns\CreatesPanelUsers;
 use Tests\Support\InteractsWithSnmpMonitorModule;
 use Tests\TestCase;
 
@@ -357,7 +357,9 @@ final class SnmpDashboardTest extends TestCase
         $this->insertHostSample($idB, '2026-08-25 12:00:00', ['cpu_pct' => 30.0]);
 
         $count = 0;
-        DB::listen(function () use (&$count): void { $count++; });
+        DB::listen(function () use (&$count): void {
+            $count++;
+        });
 
         $metrics = (new SnmpMetricRepository($this->manager))->latestSampleMetrics([$idA, $idB]);
 

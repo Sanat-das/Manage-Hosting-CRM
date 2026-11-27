@@ -1,5 +1,6 @@
 <?php
 
+use App\Settings\EmailSettings;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -50,8 +51,8 @@ return new class extends Migration
         // If someone re-adds one as a real property later, this becomes a no-op
         // rather than breaking that group's save.
         $declared = array_map(
-            static fn (\ReflectionProperty $p): string => $p->getName(),
-            (new \ReflectionClass(\App\Settings\EmailSettings::class))->getProperties(\ReflectionProperty::IS_PUBLIC),
+            static fn (ReflectionProperty $p): string => $p->getName(),
+            (new ReflectionClass(EmailSettings::class))->getProperties(ReflectionProperty::IS_PUBLIC),
         );
 
         $deletable = array_values(array_diff(self::ORPHANS, $declared));

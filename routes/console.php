@@ -97,8 +97,8 @@ Schedule::command('invoices:period-check')
     ->withoutOverlapping()
     ->runInBackground();
 
-Schedule::command('reports:send-scheduled --days=7')
-    ->weeklyOn(1, '06:00')
+Schedule::command('reports:send-scheduled --days=1')
+    ->dailyAt('06:00')
     ->withoutOverlapping()
     ->runInBackground();
 

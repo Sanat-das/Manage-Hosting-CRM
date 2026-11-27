@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Concerns;
 
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 
@@ -58,7 +59,7 @@ trait CreatesPanelUsers
         );
 
         $role->permissions()->syncWithoutDetaching(
-            \App\Models\Permission::whereIn('name', $permissions)->pluck('id')
+            Permission::whereIn('name', $permissions)->pluck('id')
         );
 
         $user->roles()->syncWithoutDetaching($role->id);
@@ -82,8 +83,8 @@ trait CreatesPanelUsers
                 $user->hasPermission($permission),
                 sprintf(
                     'panelUserWithoutPermission() was asked for a user lacking [%s], but the '
-                        . '"%s" role now grants it — pick a different baseline role or this test '
-                        . 'is asserting a 403 that cannot happen.',
+                        .'"%s" role now grants it — pick a different baseline role or this test '
+                        .'is asserting a 403 that cannot happen.',
                     $permission,
                     self::BARE_PANEL_ROLE,
                 ),

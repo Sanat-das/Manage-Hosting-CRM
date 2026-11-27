@@ -29,7 +29,7 @@ class FinalizeSystemUpdateCommand extends Command
             }
 
             try {
-                Cache::put('system.update_progress.' . $actorId, array_merge(
+                Cache::put('system.update_progress.'.$actorId, array_merge(
                     ['step' => $step, 'message' => $message, 'progress' => $progress, 'done' => $done],
                     $extra
                 ), 600);
@@ -41,7 +41,7 @@ class FinalizeSystemUpdateCommand extends Command
         try {
             $result = $updater->finalize($emit);
         } catch (Throwable $e) {
-            $this->error('Post-update steps failed: ' . $e->getMessage());
+            $this->error('Post-update steps failed: '.$e->getMessage());
 
             return 1;
         }

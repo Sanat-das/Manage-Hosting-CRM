@@ -10,7 +10,11 @@
                 <tr><th class="text-muted w-25">ID</th><td>#{{ $provisioningEvent->id }}</td></tr>
                 <tr><th class="text-muted">Service</th><td>
                     @if ($provisioningEvent->service_instance_id)
-                        <a href="{{ route('admin.service-instances.show', $provisioningEvent->service_instance_id) }}">#{{ $provisioningEvent->service_instance_id }}</a>
+                        @if ($linkedHostingAccount !== null)
+                            <a href="{{ route('admin.hosting.show', $linkedHostingAccount) }}">{{ $provisioningEvent->serviceInstance?->service_tag ?: '#'.$provisioningEvent->service_instance_id }}</a>
+                        @else
+                            <span>{{ $provisioningEvent->serviceInstance?->service_tag ?: '#'.$provisioningEvent->service_instance_id }}</span>
+                        @endif
                     @else
                         <span class="text-muted">—</span>
                     @endif

@@ -148,17 +148,55 @@
         @endforeach
     @endcan
 
+    {{-- Servers provisioned on this device (inverse of Server::device()). --}}
+    <div class="row">
+        <div class="col-12">
+            <x-adminlte-card icon="bi bi-server" title="Servers">
+                <x-slot name="tools">
+                    <span class="badge text-bg-light border me-2">{{ $device->servers->count() }} {{ \Illuminate\Support\Str::plural('server', $device->servers->count()) }}</span>
+                </x-slot>
+                @if ($device->servers->isEmpty())
+                    <x-adminlte.partials.empty-state icon="bi bi-server" title="No servers linked to this device." />
+                @else
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Server</th>
+                                    <th>IP Address</th>
+                                    <th>Type</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach ($device->servers as $server)
+                                    <tr>
+                                        <td><a href="{{ route('admin.servers.show', $server) }}"><strong>{{ $server->name }}</strong></a></td>
+                                        <td class="text-muted">{{ $server->ip_address ?? '—' }}</td>
+                                        <td class="text-muted">{{ $server->display_type ?: '—' }}</td>
+                                        <td><x-adminlte.partials.status-badge :status="$server->status" /></td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </x-adminlte-card>
+        </div>
+    </div>
+
     <div class="row">
         <div class="col-12">
             <x-adminlte-card icon="bi bi-hdd-network" title="IP Addresses">
+                <x-slot name="tools">
+                    @if (in_array($device->deviceType?->category, \App\Models\Device::IP_TRACKING_TYPES, true))
+                        @can('devices.manage')
+                            <x-adminlte.partials.ip-assignment-modal id="device-ip-assignment" ownerType="device" :ownerId="$device->id" mode="link" :allowPull="true" triggerLabel="Assign IP addresses" :subnets="$subnets ?? []" :vlans="$vlans ?? []" />
+                        @endcan
+                    @endif
+                </x-slot>
                 @if ($device->ipAddresses->isEmpty())
-                    <x-adminlte.partials.empty-state icon="bi bi-hdd-network" title="No IP addresses linked.">
-                        @if (in_array($device->deviceType?->category, \App\Models\Device::IP_TRACKING_TYPES, true))
-                            @can('devices.manage')
-                                <a href="{{ route('admin.devices.edit', $device) }}">Attach IP addresses</a>
-                            @endcan
-                        @endif
-                    </x-adminlte.partials.empty-state>
+                    <x-adminlte.partials.empty-state icon="bi bi-hdd-network" title="No IP addresses linked." />
                 @else
                     <div class="table-responsive">
                         <table class="table table-sm align-middle mb-0">

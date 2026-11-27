@@ -18,8 +18,7 @@ final class ProvisioningResult
         public readonly bool $success,
         public readonly ?string $message = null,
         public readonly array $data = [],
-    ) {
-    }
+    ) {}
 
     /**
      * @param  array<string, mixed>  $data  provider-side data to persist (e.g. remote ids)

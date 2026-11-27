@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Integrations\IntegrationRegistry;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -104,6 +105,6 @@ class ProductModule extends Model
 
     public function name(): string
     {
-        return app(\App\Services\Integrations\IntegrationRegistry::class)->nameFor((string) $this->module_slug);
+        return app(IntegrationRegistry::class)->nameFor((string) $this->module_slug);
     }
 }

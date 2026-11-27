@@ -101,8 +101,6 @@ class AdminLteRbacSeeder extends Seeder
             'product-bundles.manage' => 'Manage Product Bundles',
             'product-upgrades.view' => 'View Product Upgrades',
             'product-upgrades.manage' => 'Manage Product Upgrades',
-            'service-instances.view' => 'View Service Instances',
-            'service-instances.manage' => 'Manage Service Instances',
             'provisioning-events.view' => 'View Provisioning Events',
             'provisioning-events.manage' => 'Manage Provisioning Events',
 

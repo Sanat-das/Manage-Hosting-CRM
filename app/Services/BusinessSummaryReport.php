@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\CronTask;
+use App\Models\CronTaskRun;
 use App\Models\Customer;
 use App\Models\CustomerWallet;
 use App\Models\Invoice;
@@ -11,10 +13,15 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Ticket;
 use App\Services\Concerns\BuildsEmailVariables;
+use App\Services\Cron\ScheduleInspector;
 use App\ViewModels\Admin\OutstandingReceivablesViewModel;
+use App\ViewModels\Admin\OverdueRenewalsViewModel;
 use App\ViewModels\Admin\SupportQueueRiskViewModel;
+use App\ViewModels\Admin\UpcomingRenewalsViewModel;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema;
+use Throwable;
 
 /**
  * The weekly "Business Summary": its metrics, their week-over-week
@@ -216,6 +223,11 @@ final class BusinessSummaryReport
 
     public readonly int $overdueCount;
 
+    /** Reused by viewData() so the HTML path adds no second query pass. */
+    private readonly OutstandingReceivablesViewModel $receivables;
+
+    private readonly SupportQueueRiskViewModel $support;
+
     public function __construct(int $days = 7)
     {
         // The window is clamped in ONE place, here, so the command, the
@@ -278,15 +290,15 @@ final class BusinessSummaryReport
         $this->openTickets = (int) (clone $openTickets)->count();
         $this->urgentTickets = (int) (clone $openTickets)->where('priority', 'urgent')->count();
 
-        $receivables = new OutstandingReceivablesViewModel;
-        $this->outstandingTotal = $receivables->outstandingTotal;
-        $this->overdueTotal = $receivables->overdueTotal;
-        $this->overdueCount = $receivables->overdueCount;
+        $this->receivables = new OutstandingReceivablesViewModel;
+        $this->outstandingTotal = $this->receivables->outstandingTotal;
+        $this->overdueTotal = $this->receivables->overdueTotal;
+        $this->overdueCount = $this->receivables->overdueCount;
 
-        $support = new SupportQueueRiskViewModel;
-        $this->unassignedTickets = $support->unassignedCount;
-        $this->oldestUnassignedDays = $support->oldestUnassignedDays;
-        $this->awaitingReplyTickets = $support->awaitingReplyCount;
+        $this->support = new SupportQueueRiskViewModel;
+        $this->unassignedTickets = $this->support->unassignedCount;
+        $this->oldestUnassignedDays = $this->support->oldestUnassignedDays;
+        $this->awaitingReplyTickets = $this->support->awaitingReplyCount;
     }
 
     /**
@@ -294,7 +306,178 @@ final class BusinessSummaryReport
      */
     public function subject(): string
     {
-        return "Business Summary — last {$this->days} days";
+        return 'Daily Operations Report — '.$this->periodLabel($this->periodStart, $this->periodEnd->copy()->subDay());
+    }
+
+    /**
+     * The data contract for the HTML email view. The 15 top-level keys are
+     * fixed; toHtml() is the only renderer that consumes them.
+     *
+     * @return array{
+     *     days: int,
+     *     periodStart: string,
+     *     periodEnd: string,
+     *     generatedAt: string,
+     *     appName: string,
+     *     primaryColor: string,
+     *     currencySymbol: string,
+     *     reportUrl: string,
+     *     revenue: array{collected: string, delta: string, settledInvoices: int, refunds: string, averageOrderValue: string},
+     *     growth: array{newCustomers: int, newCustomersDelta: string, newOrders: int, newOrdersDelta: string, newTickets: int, newTicketsDelta: string},
+     *     dailyRevenue: array<int, array{date: string, amount: string}>,
+     *     billing: array{outstanding: string, overdue: string, current: string, overdueCount: int, oldestOverdueDays: int},
+     *     support: array{open: int, urgent: int, unassigned: int, unassignedUrgent: int, awaitingReply: int, awaitingReplyUrgent: int, oldestUnassignedDays: int},
+     *     renewals: array{hostingUpcomingCount: int, domainUpcomingCount: int, projectedValue: string, hostingOverdueCount: int, domainOverdueCount: int, upcomingWindowDays: int},
+     *     cronHealth: array{enabledCount: int, failedCount24h: int, lastRuns: array<int, array{key: string, description: string, status: string, startedAt: string}>, hasFailures: bool},
+     * }
+     */
+    public function viewData(): array
+    {
+        $branding = $this->brandingVariables();
+
+        $primaryColor = (string) ($branding['primary_color'] ?? '');
+        if ($primaryColor === '') {
+            $primaryColor = '#0EA5E9';
+        }
+
+        $upcoming = new UpcomingRenewalsViewModel;
+        $overdue = new OverdueRenewalsViewModel;
+
+        $dailyRevenue = [];
+        foreach ($this->dailyRevenue as $day) {
+            $dailyRevenue[] = [
+                'date' => $day['date']->format('d M Y'),
+                'amount' => $this->money($day['amount']),
+            ];
+        }
+
+        return [
+            'days' => $this->days,
+            'periodStart' => $this->periodStart->format('d M Y'),
+            'periodEnd' => $this->periodEnd->copy()->subDay()->format('d M Y'),
+            'generatedAt' => $this->generatedAt->format('d M Y H:i'),
+            'appName' => (string) ($branding['app_name'] ?? config('app.name', 'Application')),
+            'primaryColor' => $primaryColor,
+            'currencySymbol' => $this->currencySymbol,
+            'reportUrl' => $this->reportUrl,
+            'revenue' => [
+                'collected' => $this->money($this->revenueCollected),
+                'delta' => $this->revenueDelta,
+                'settledInvoices' => $this->invoicesSettled,
+                'refunds' => $this->money($this->refundsIssued),
+                'averageOrderValue' => $this->money($this->averageOrderValue),
+            ],
+            'growth' => [
+                'newCustomers' => $this->newCustomers,
+                'newCustomersDelta' => $this->newCustomersDelta,
+                'newOrders' => $this->newOrders,
+                'newOrdersDelta' => $this->newOrdersDelta,
+                'newTickets' => $this->newTickets,
+                'newTicketsDelta' => $this->newTicketsDelta,
+            ],
+            'dailyRevenue' => $dailyRevenue,
+            'billing' => [
+                'outstanding' => $this->money($this->receivables->outstandingTotal),
+                'overdue' => $this->money($this->receivables->overdueTotal),
+                'current' => $this->money($this->receivables->currentTotal),
+                'overdueCount' => $this->receivables->overdueCount,
+                'oldestOverdueDays' => $this->receivables->oldestOverdueDays,
+            ],
+            'support' => [
+                'open' => $this->openTickets,
+                'urgent' => $this->urgentTickets,
+                'unassigned' => $this->support->unassignedCount,
+                'unassignedUrgent' => $this->support->unassignedUrgent,
+                'awaitingReply' => $this->support->awaitingReplyCount,
+                'awaitingReplyUrgent' => $this->support->awaitingReplyUrgent,
+                'oldestUnassignedDays' => $this->support->oldestUnassignedDays,
+            ],
+            'renewals' => [
+                'hostingUpcomingCount' => $upcoming->hostingCount,
+                'domainUpcomingCount' => $upcoming->domainCount,
+                'projectedValue' => $this->money($upcoming->projectedDomainValue),
+                'hostingOverdueCount' => $overdue->hostingCount,
+                'domainOverdueCount' => $overdue->domainCount,
+                'upcomingWindowDays' => 30,
+            ],
+            'cronHealth' => $this->cronHealth(),
+        ];
+    }
+
+    /**
+     * Render the standalone HTML email document. The financial-visibility flag
+     * is passed outside viewData() so that contract stays at 15 keys.
+     */
+    public function toHtml(bool $showFinancials = true): string
+    {
+        return view('emails.reports.daily', $this->viewData() + ['showFinancials' => $showFinancials])->render();
+    }
+
+    /**
+     * Scheduler health: the enabled-task count, failed runs in the last 24
+     * hours and a short recent-run list, all degrading to empty on a fresh or
+     * partially migrated install.
+     *
+     * @return array{enabledCount: int, failedCount24h: int, lastRuns: array<int, array{key: string, description: string, status: string, startedAt: string}>, hasFailures: bool}
+     */
+    private function cronHealth(): array
+    {
+        $enabledCount = 0;
+        try {
+            $enabledCount = collect(app(ScheduleInspector::class)->tasks())
+                ->filter(fn (array $task): bool => (bool) ($task['enabled'] ?? false))
+                ->count();
+        } catch (Throwable $e) {
+            report($e);
+            try {
+                if (Schema::hasTable((new CronTask)->getTable())) {
+                    $enabledCount = (int) CronTask::query()->where('enabled', true)->count();
+                }
+            } catch (Throwable $inner) {
+                report($inner);
+            }
+        }
+
+        $failedCount24h = 0;
+        $lastRuns = [];
+
+        try {
+            if (Schema::hasTable((new CronTaskRun)->getTable())) {
+                $failedCount24h = (int) CronTaskRun::query()
+                    ->where('status', CronTaskRun::STATUS_FAILED)
+                    ->where('started_at', '>=', now()->subDay())
+                    ->count();
+
+                $runs = CronTaskRun::query()
+                    ->with('task')
+                    ->orderByDesc('started_at')
+                    ->orderByDesc('id')
+                    ->limit(5)
+                    ->get();
+
+                foreach ($runs as $run) {
+                    $description = $run->task?->description;
+                    $lastRuns[] = [
+                        'key' => (string) $run->task_key,
+                        'description' => is_string($description) && trim($description) !== ''
+                            ? trim($description)
+                            : (string) $run->task_key,
+                        'status' => (string) $run->status,
+                        'startedAt' => $run->started_at?->format('d M Y H:i') ?? '—',
+                    ];
+                }
+            }
+        } catch (Throwable $e) {
+            report($e);
+            // A missing cron_task_runs table leaves the health block empty.
+        }
+
+        return [
+            'enabledCount' => $enabledCount,
+            'failedCount24h' => $failedCount24h,
+            'lastRuns' => $lastRuns,
+            'hasFailures' => $failedCount24h > 0,
+        ];
     }
 
     /**
@@ -483,14 +666,15 @@ final class BusinessSummaryReport
     /**
      * The plain-text body of the email.
      *
-     * Named `renderBody()`, not `toPlainText()`: the class pulls in
-     * BuildsEmailVariables, which defines `toPlainText(string $html)`. PHP
-     * resolves the class method over the trait method, so the two currently
-     * coexist, but the signatures are incompatible — a future
-     * `$this->toPlainText($html)` call inside this class would be a fatal
-     * TypeError.
+     * Named `renderBody()` so it does not shadow the `toPlainText(string $html)`
+     * helper this class inherits from BuildsEmailVariables; the two serve
+     * different purposes and both remain callable.
+     *
+     * With `$showFinancials` false the revenue, collections and projected-value
+     * figures and the revenue-page link are omitted; every other line keeps
+     * its position in the full variant.
      */
-    public function renderBody(): string
+    public function renderBody(bool $showFinancials = true): string
     {
         $lines = [];
 
@@ -498,35 +682,89 @@ final class BusinessSummaryReport
         $lines[] = 'Period: '.$this->periodLabel($this->periodStart, $this->periodEnd->copy()->subDay())
             .'   (vs '.$this->periodLabel($this->previousPeriodStart, $this->previousPeriodEnd->copy()->subDay()).')';
         $lines[] = '';
-        $lines[] = 'REVENUE';
-        $lines[] = $this->row('Revenue collected', $this->money($this->revenueCollected), $this->revenueDelta);
-        $lines[] = $this->row('Invoices settled', (string) $this->invoicesSettled, $this->invoicesSettledDelta);
-        $lines[] = $this->row('Refunds issued', $this->money($this->refundsIssued));
-        $lines[] = $this->row('Average order value', $this->money($this->averageOrderValue), $this->averageOrderValueDelta);
-        $lines[] = '';
+
+        if ($showFinancials) {
+            $lines[] = 'REVENUE';
+            $lines[] = $this->row('Revenue collected', $this->money($this->revenueCollected), $this->revenueDelta);
+            $lines[] = $this->row('Invoices settled', (string) $this->invoicesSettled, $this->invoicesSettledDelta);
+            $lines[] = $this->row('Refunds issued', $this->money($this->refundsIssued));
+            $lines[] = $this->row('Average order value', $this->money($this->averageOrderValue), $this->averageOrderValueDelta);
+            $lines[] = '';
+        }
+
         $lines[] = 'GROWTH';
         $lines[] = $this->row('New customers', (string) $this->newCustomers, $this->newCustomersDelta);
         $lines[] = $this->row('New orders', (string) $this->newOrders, $this->newOrdersDelta);
         $lines[] = $this->row('New tickets', (string) $this->newTickets, $this->newTicketsDelta);
         $lines[] = '';
-        $lines[] = 'DAILY REVENUE';
 
-        foreach ($this->dailyRevenue as $day) {
-            $lines[] = $this->row($day['date']->format('d M Y'), $this->money($day['amount']));
+        if ($showFinancials) {
+            $lines[] = 'DAILY REVENUE';
+
+            foreach ($this->dailyRevenue as $day) {
+                $lines[] = $this->row($day['date']->format('d M Y'), $this->money($day['amount']));
+            }
+
+            $lines[] = '  '.str_repeat('-', self::LABEL_WIDTH + self::VALUE_WIDTH);
+            $lines[] = $this->row('Total', $this->money($this->revenueCollected));
+            $lines[] = '';
         }
 
-        $lines[] = '  '.str_repeat('-', self::LABEL_WIDTH + self::VALUE_WIDTH);
-        $lines[] = $this->row('Total', $this->money($this->revenueCollected));
-        $lines[] = '';
         $lines[] = 'SUPPORT & COLLECTIONS   (as of '.$this->generatedAt->format('d M Y').')';
         $lines[] = $this->row('Open tickets', (string) $this->openTickets, '(urgent '.$this->urgentTickets.')');
         $lines[] = $this->row('Unassigned', (string) $this->unassignedTickets, '(oldest '.$this->oldestUnassignedDays.'d)');
         $lines[] = $this->row('Awaiting reply', (string) $this->awaitingReplyTickets);
-        $lines[] = $this->row('Outstanding', $this->money($this->outstandingTotal));
-        $lines[] = $this->row('Overdue', $this->money($this->overdueTotal), '('.$this->overdueCount.' invoices)');
+
+        if ($showFinancials) {
+            $lines[] = $this->row('Outstanding', $this->money($this->outstandingTotal));
+            $lines[] = $this->row('Overdue', $this->money($this->overdueTotal), '('.$this->overdueCount.' invoices)');
+        }
+
+        $lines[] = '';
+
+        $upcoming = new UpcomingRenewalsViewModel;
+        $overdue = new OverdueRenewalsViewModel;
+
+        $lines[] = 'RENEWALS   (next 30 days)';
+        $lines[] = $this->row('Hosting upcoming', (string) $upcoming->hostingCount, $upcoming->hostingCount > 0 ? '' : '(none)');
+        $lines[] = $this->row('Domains upcoming', (string) $upcoming->domainCount, $upcoming->domainCount > 0 ? '' : '(none)');
+
+        if ($showFinancials) {
+            $lines[] = $this->row('Projected value', $this->money($upcoming->projectedDomainValue));
+        }
+
+        $lines[] = $this->row('Hosting overdue', (string) $overdue->hostingCount, $overdue->hostingCount > 0 ? '' : '(none)');
+        $lines[] = $this->row('Domains overdue', (string) $overdue->domainCount, $overdue->domainCount > 0 ? '' : '(none)');
+        $lines[] = '';
+
+        $cron = $this->cronHealth();
+
+        $lines[] = 'TASKS (CRON HEALTH)';
+        $lines[] = $this->row('Enabled tasks', (string) $cron['enabledCount']);
+        $lines[] = $this->row('Failed runs (24h)', (string) $cron['failedCount24h'], $cron['hasFailures'] ? '(see warning)' : '(none)');
+
+        if ($cron['hasFailures']) {
+            $lines[] = '  WARNING: '.$cron['failedCount24h'].' task run(s) failed in the last 24 hours.';
+        } else {
+            $lines[] = '  No failed task runs in the last 24 hours.';
+        }
+
+        if ($cron['lastRuns'] === []) {
+            $lines[] = '  No recent task runs recorded.';
+        } else {
+            foreach ($cron['lastRuns'] as $run) {
+                $lines[] = '  '.mb_str_pad($run['status'], self::LABEL_WIDTH)
+                    .mb_str_pad($run['startedAt'], self::VALUE_WIDTH, ' ', STR_PAD_LEFT)
+                    .'  '.$run['key'];
+            }
+        }
+
         $lines[] = '';
         $lines[] = 'Generated '.$this->generatedAt->format('d M Y H:i');
-        $lines[] = 'Full report: '.$this->reportUrl;
+
+        if ($showFinancials) {
+            $lines[] = 'Full report: '.$this->reportUrl;
+        }
 
         return implode("\n", $lines);
     }

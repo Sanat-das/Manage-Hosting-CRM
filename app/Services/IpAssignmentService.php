@@ -7,6 +7,7 @@ use App\Models\Device;
 use App\Models\HostingAccount;
 use App\Models\IpAddress;
 use App\Models\IpAllocationHistory;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -180,32 +181,32 @@ class IpAssignmentService
     }
 
     /**
-     * Link an IP address to a device through the polymorphic
+     * Link an IP address to any model owner through the polymorphic
      * assignment columns, so IPAM reads the address as assigned and the
      * hosting leasing pool (scopeAvailable) skips it.
      *
      * The row is re-selected under a FOR UPDATE lock inside a transaction.
-     * A conflicting owner throws; re-linking the same asset is a no-op so a
+     * A conflicting owner throws; re-linking the same owner is a no-op so a
      * re-saved picker chip does not write a duplicate history row. The
      * `type` column is promoted to assigned only from available, preserving
-     * reserved / gateway / etc.
+     * reserved / gateway / etc. Device owners also carry the legacy
+     * `device_id` dual-write; every other owner leaves it null.
      */
-    public function assignToAsset(IpAddress $ip, Device $asset): void
+    public function assignToOwner(IpAddress $ip, Model $owner): void
     {
-        DB::transaction(function () use ($ip, $asset): void {
+        DB::transaction(function () use ($ip, $owner): void {
             $fresh = IpAddress::query()->whereKey($ip->getKey())->lockForUpdate()->firstOrFail();
 
-            if ($fresh->assigned_to_type !== null
-                && ! ($fresh->assigned_to_type === 'device' && (int) $fresh->assigned_to_id === (int) $asset->id)) {
-                throw new \RuntimeException(
-                    $this->linkConflictMessage($fresh, (int) $asset->id)
-                        ?? "IP {$fresh->ip_address} is already assigned.",
-                );
+            $conflict = $this->linkConflictMessage($fresh, $owner);
+
+            if ($conflict !== null) {
+                throw new \RuntimeException($conflict);
             }
 
-            if ($fresh->assigned_to_type === 'device'
-                && (int) $fresh->assigned_to_id === (int) $asset->id
-                && (int) $fresh->device_id === (int) $asset->id) {
+            $morphClass = $owner->getMorphClass();
+            $ownerId = (int) $owner->getKey();
+
+            if ($this->isSameOwner($fresh, $morphClass, $ownerId)) {
                 return;
             }
 
@@ -213,9 +214,12 @@ class IpAssignmentService
             $previousType = $fresh->assigned_to_type;
             $previousId = $fresh->assigned_to_id;
 
-            $fresh->assigned_to_type = 'device';
-            $fresh->assigned_to_id = $asset->id;
-            $fresh->device_id = $asset->id;
+            $fresh->assigned_to_type = $morphClass;
+            $fresh->assigned_to_id = $ownerId;
+
+            if ($owner instanceof Device) {
+                $fresh->device_id = $ownerId;
+            }
 
             if ($fresh->type === 'available') {
                 $fresh->type = 'assigned';
@@ -228,43 +232,60 @@ class IpAssignmentService
                 'assigned',
                 $previousType,
                 $previousId,
-                'device',
-                $asset->id,
+                $morphClass,
+                $ownerId,
                 $snapshot,
-                "Assigned IP {$fresh->ip_address} to asset {$asset->asset_tag}",
+                $owner instanceof Device
+                    ? "Assigned IP {$fresh->ip_address} to asset {$owner->asset_tag}"
+                    : "Assigned IP {$fresh->ip_address} to {$this->assignmentLabel($morphClass)} #{$ownerId}",
             );
         });
     }
 
     /**
-     * Unlink a device from an IP address, clearing the polymorphic
-     * assignment when it points at a device and returning the address to the
-     * pool. A no-op when nothing is linked, so it is safe to call for every
-     * row that is no longer chosen.
+     * Backward-compatible device entry point. Existing views, controllers and
+     * tests call this name; it delegates to the generic owner method.
      */
-    public function releaseFromAsset(IpAddress $ip, ?string $reason = null): void
+    public function assignToAsset(IpAddress $ip, Device $asset): void
+    {
+        $this->assignToOwner($ip, $asset);
+    }
+
+    /**
+     * Release the owner currently recorded on the IP, clearing the morph
+     * pair and returning an `assigned` address to the pool. The legacy
+     * `device_id` pointer is cleared for device leases; when a non-device
+     * owner carries a stale `device_id` from the old dual-write, only that
+     * stale pointer is cleared and the real owner lease is preserved.
+     * A no-op when nothing is linked, so it is safe to call for every row
+     * that is no longer chosen.
+     */
+    public function releaseFromOwner(IpAddress $ip, ?string $reason = null): void
     {
         DB::transaction(function () use ($ip, $reason): void {
             $fresh = IpAddress::query()->whereKey($ip->getKey())->lockForUpdate()->firstOrFail();
 
-            $wasDevice = $fresh->assigned_to_type === 'device';
+            $type = $fresh->assigned_to_type;
+            $deviceLink = $fresh->device_id !== null;
 
-            if (! $wasDevice && $fresh->device_id === null) {
+            if ($type === null && ! $deviceLink) {
                 return;
             }
 
-            $tag = $fresh->device_id !== null
+            $snapshot = json_encode($fresh->getAttributes());
+            $previousType = $type;
+            $previousId = $fresh->assigned_to_id;
+
+            $tag = $deviceLink
                 ? Device::query()->whereKey($fresh->device_id)->value('asset_tag')
                 : null;
-
-            $snapshot = json_encode($fresh->getAttributes());
-            $previousType = $fresh->assigned_to_type;
-            $previousId = $fresh->assigned_to_id;
             $assetLabel = $tag ?? $fresh->device_id ?? $previousId ?? $fresh->id;
+
+            $keepsNonDeviceOwner = $deviceLink && $type !== null && $type !== '' && ! $this->isDeviceMorph($type);
 
             $fresh->device_id = null;
 
-            if ($wasDevice) {
+            if (! $keepsNonDeviceOwner) {
                 $fresh->assigned_to_type = null;
                 $fresh->assigned_to_id = null;
             }
@@ -289,31 +310,89 @@ class IpAssignmentService
     }
 
     /**
-     * Human-readable reason the given IP cannot be linked to the asset, or
-     * null when it can. Shared by the device and IP form validation
-     * closures so both reject the same conflicts with the same wording.
+     * Backward-compatible device entry point. Delegates to the generic
+     * release method, which preserves the legacy dual-written-row behaviour.
      */
-    public function linkConflictMessage(IpAddress $ip, int $assetId): ?string
+    public function releaseFromAsset(IpAddress $ip, ?string $reason = null): void
     {
+        $this->releaseFromOwner($ip, $reason);
+    }
+
+    /**
+     * Human-readable reason the given IP cannot be linked to the owner, or
+     * null when it can. Shared by the device, IP and owner picker validation
+     * closures so every form rejects the same conflicts with the same wording.
+     * A numeric string is treated as a legacy device id so existing callers
+     * that pass an id keep working.
+     */
+    public function linkConflictMessage(IpAddress $ip, Model|string $owner): ?string
+    {
+        [$ownerMorph, $ownerId] = $this->ownerIdentity($owner);
+
         $type = $ip->assigned_to_type;
 
-        if ($type === 'device') {
-            return (int) $ip->assigned_to_id === $assetId
-                ? null
-                : 'This IP is already linked to another asset.';
+        if ($type !== null
+            && $type !== ''
+            && $this->morphMatches($type, $ownerMorph)
+            && ($ownerId === null || (int) $ip->assigned_to_id === $ownerId)
+            && ($ip->device_id === null || $ownerId === null || (int) $ip->device_id === $ownerId)) {
+            return null;
         }
 
         if ($ip->device_id !== null) {
-            return (int) $ip->device_id === $assetId
+            return $ownerMorph === Device::class && $ownerId !== null && (int) $ip->device_id === $ownerId
                 ? null
                 : 'This IP is already linked to another asset.';
         }
 
         if ($type !== null && $type !== '') {
+            if ($this->isDeviceMorph($type)) {
+                return 'This IP is already linked to another asset.';
+            }
+
             return 'This IP is already assigned to '.$this->assignmentLabel($type).'.';
         }
 
         return null;
+    }
+
+    /**
+     * Resolve the morph class and optional id of a prospective owner.
+     *
+     * @return array{0: string, 1: ?int}
+     */
+    private function ownerIdentity(Model|string $owner): array
+    {
+        if ($owner instanceof Model) {
+            return [$owner->getMorphClass(), (int) $owner->getKey()];
+        }
+
+        if (is_numeric($owner)) {
+            return [Device::class, (int) $owner];
+        }
+
+        return [$owner, null];
+    }
+
+    private function isDeviceMorph(string $type): bool
+    {
+        return $type === Device::class || $type === 'device';
+    }
+
+    private function morphMatches(string $type, string $morphClass): bool
+    {
+        return $type === $morphClass || ($morphClass === Device::class && $this->isDeviceMorph($type));
+    }
+
+    private function isSameOwner(IpAddress $ip, string $morphClass, int $ownerId): bool
+    {
+        if ($ip->assigned_to_type === null
+            || ! $this->morphMatches($ip->assigned_to_type, $morphClass)
+            || (int) $ip->assigned_to_id !== $ownerId) {
+            return false;
+        }
+
+        return $morphClass !== Device::class || (int) $ip->device_id === $ownerId;
     }
 
     /**

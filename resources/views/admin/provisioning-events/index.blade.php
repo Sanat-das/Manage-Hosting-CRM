@@ -39,7 +39,11 @@
                 <td>{{ $event->created_at?->format('Y-m-d H:i') }}</td>
                 <td>
                     @if ($event->service_instance_id)
-                        <a href="{{ route('admin.service-instances.show', $event->service_instance_id) }}">#{{ $event->service_instance_id }}</a>
+                        @if (isset($serviceHostingAccountIds[$event->id]))
+                            <a href="{{ route('admin.hosting.show', $serviceHostingAccountIds[$event->id]) }}">{{ $event->serviceInstance?->service_tag ?: '#'.$event->service_instance_id }}</a>
+                        @else
+                            <span>{{ $event->serviceInstance?->service_tag ?: '#'.$event->service_instance_id }}</span>
+                        @endif
                     @elseif ($event->hosting_account_id)
                         <a href="{{ route('admin.hosting.show', $event->hosting_account_id) }}">HOST-{{ $event->hosting_account_id }}</a>
                     @else

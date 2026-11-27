@@ -80,7 +80,7 @@ class EmailLogController extends Controller
             $data['headers'] ?? [],
             $data['cc'] ?? [],
             $data['bcc'] ?? [],
-            null,
+            $data['html_body'] ?? null,
             $data['attachments'] ?? [],
             null,
             $data['template_name'] ?? null,

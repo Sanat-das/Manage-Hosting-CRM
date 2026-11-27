@@ -100,10 +100,267 @@
     $hasLive = $ramTotal !== null || $storageFree !== null || (is_numeric($storageTotal) && $storageTotal > 0)
         || $logicalCpu !== null || $cpuLoadPercent !== null
         || $snmpCpu !== null || $snmpMem !== null || $snmpDisks !== null;
+    $overviewCompact = (bool) ($overviewCompact ?? false);
+    $panelColClass = $overviewCompact ? 'col-12 col-md-6' : 'col-6 col-lg-3';
+    $panelUptimeDisplay = $overviewCompact ? null : ($uptimeDisplay ?? null);
+    $panelBootTime = $overviewCompact ? null : ($bootTime ?? null);
+    // Per-volume rows only when they carry a fact the aggregate does
+    // not: more than one real volume. Zero-size drives are device
+    // artefacts (empty CD/removable), never capacity.
+    $realVolumes = array_values(array_filter(is_array($volumes) ? $volumes : [], fn ($v) => is_array($v) && is_numeric($v['total'] ?? $v['Total'] ?? null) && (int) ($v['total'] ?? $v['Total']) > 0));
+    // Compact-only projections. The four-card branch never reads these.
+    $compactVolume = null;
+    foreach ($realVolumes as $rv) {
+        if (strcasecmp(trim((string) ($rv['name'] ?? $rv['Name'] ?? '')), 'C') === 0) {
+            $compactVolume = $rv;
+            break;
+        }
+    }
+    if ($compactVolume === null && $realVolumes !== []) {
+        $compactVolume = $realVolumes[0];
+    }
+    $compactSwitches = is_array($vm?->switchList ?? null) ? $vm->switchList : [];
+    $compactMeta = is_array($vm?->meta ?? null) ? $vm->meta : [];
+    $compactHvMeta = is_array($vm?->hv ?? null) ? $vm->hv : [];
+    $compactTemplates = [];
+    $compactPxTemplates = is_array($compactMeta['proxmox_templates'] ?? null) ? $compactMeta['proxmox_templates'] : (is_array($compactHvMeta['proxmox_templates'] ?? null) ? $compactHvMeta['proxmox_templates'] : []);
+    $compactPxDefault = $compactMeta['proxmox_template_default'] ?? $compactHvMeta['proxmox_template_default'] ?? null;
+    foreach ($compactPxTemplates as $pt) {
+        $ptArr = is_array($pt) ? $pt : [];
+        $ptId = trim((string) ($ptArr['vmid'] ?? ''));
+        if ($ptId === '') {
+            continue;
+        }
+        $ptLabel = trim((string) ($ptArr['label'] ?? ''));
+        $compactTemplates[] = [
+            'label' => $ptLabel !== '' ? $ptLabel : $ptId,
+            'default' => $compactPxDefault !== null && (string) $compactPxDefault === $ptId,
+        ];
+    }
+    if (method_exists($server, 'hypervTemplateVms')) {
+        $compactHvDefault = $server->hypervDefaultTemplate();
+        $compactHvOptions = method_exists($server, 'hypervTemplateOptions') ? $server->hypervTemplateOptions() : [];
+        foreach ($server->hypervTemplateVms() as $ht) {
+            $htName = trim((string) $ht);
+            if ($htName === '') {
+                continue;
+            }
+            $htLabel = $htName;
+            if (is_array($compactHvOptions)) {
+                foreach ($compactHvOptions as $opt) {
+                    if ((string) ($opt['name'] ?? '') === $htName) {
+                        $htLabel = (string) ($opt['label'] ?? $htName);
+                        break;
+                    }
+                }
+            }
+            $compactTemplates[] = [
+                'label' => $htLabel,
+                'default' => $compactHvDefault !== null && (string) $compactHvDefault === $htName,
+            ];
+        }
+    }
 @endphp
 <div class="row g-3" id="essentialPanels">
+@if ($overviewCompact)
+    @php
+        $compactDevice = $server->device ?? null;
+        $compactIps = $server->ipAddresses ?? collect();
+    @endphp
+    {{-- One panel: two columns for connection/census, device + IP leases below.
+         The show-page card supplies the visible title; keep the name for a11y. --}}
+    <div class="col-12">
+        <div class="border rounded-3 h-100" style="border-color:var(--color-border); border-radius:var(--radius-lg); background:var(--color-surface);">
+            <h2 class="visually-hidden" style="font-size:var(--text-sm);">Essential Information</h2>
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2" style="padding:var(--space-2) var(--space-3); border-bottom:1px solid var(--color-border);">
+                <span class="text-muted" style="font-size:var(--text-xs); text-transform:uppercase;">
+                    @if ($server->last_checked_at)Last checked {{ $server->last_checked_at }}@else Never checked @endif
+                </span>
+                @if ($isStale)
+                    <button type="button" class="btn btn-sm btn-outline-warning py-0" data-retest-proxy="retestBtn" style="font-size:var(--text-xs);">Re-test</button>
+                @endif
+            </div>
+            <div class="row g-3" style="padding:var(--space-3);">
+                {{-- LEFT — Host & connection. --}}
+                <div class="col-12 col-md-6" data-card="host">
+                    <div class="fw-semibold mb-2" style="font-size:var(--text-sm);">Host &amp; connection</div>
+                    <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);">
+                        <span class="text-muted">Hostname</span>
+                        <span class="fw-semibold text-truncate">{{ $hostname ?: $server->ip_address }}</span>
+                    </div>
+                    @if (! empty($vm?->hostOS))
+                        <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);">
+                            <span class="text-muted">Operating system</span>
+                            <span class="fw-semibold text-end">{{ $vm->hostOS }}</span>
+                        </div>
+                    @endif
+                    @if (! empty($vm?->osBuild))
+                        <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);">
+                            <span class="text-muted">Build</span>
+                            <span class="fw-semibold text-end">{{ $vm->osBuild }}</span>
+                        </div>
+                    @endif
+                    @if (! empty($vm?->hypervVersion))
+                        <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);">
+                            <span class="text-muted">Hyper-V version</span>
+                            <span class="fw-semibold text-end">{{ $vm->hypervVersion }}</span>
+                        </div>
+                    @endif
+                    @if ($isHyperv || $isProxmox)
+                        <div class="d-flex flex-wrap align-items-center gap-1 mt-2 pt-2" style="border-top:1px solid var(--color-border); font-size:var(--text-xs);" data-transport="strip">
+                            <span class="text-muted" style="text-transform:uppercase;">Transport</span>
+                            <code>{{ $vm?->transportHost }}:{{ $vm?->transportPort }}</code>
+                            @if ($vm?->metaUseSsl !== null)
+                                @if ($vm?->metaUseSsl)
+                                    <span class="badge text-bg-success" style="font-size:var(--text-xs);">SSL</span>
+                                    @if ($vm?->metaVerifyTls === false)
+                                        <span class="badge text-bg-warning" style="font-size:var(--text-xs);">Verify TLS off</span>
+                                    @endif
+                                @else
+                                    <span class="badge text-bg-secondary" style="font-size:var(--text-xs);">No SSL</span>
+                                @endif
+                            @endif
+                            @if ($isProxmox)
+                                <span class="badge text-bg-info" style="font-size:var(--text-xs);">{{ $proxmoxAuth }}</span>
+                                @if (($vm?->metaVerifyTls ?? null) === false && $vm?->metaUseSsl === null)
+                                    <span class="badge text-bg-warning" style="font-size:var(--text-xs);">Verify TLS off</span>
+                                @endif
+                            @endif
+                        </div>
+                    @endif
+                    @if ($vm?->latency !== null)
+                        <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);">
+                            <span class="text-muted">Last poll latency</span>
+                            <span class="fw-semibold">{{ $vm->latency }} ms</span>
+                        </div>
+                    @endif
+                    @if ($compactVolume !== null)
+                        @php
+                            $cvTotal = (int) ($compactVolume['total'] ?? $compactVolume['Total'] ?? 0);
+                            $cvUsed = (int) ($compactVolume['used'] ?? $compactVolume['Used'] ?? 0);
+                            $cvName = trim((string) ($compactVolume['name'] ?? $compactVolume['Name'] ?? 'C'));
+                            $cvPct = $cvTotal > 0 ? min(100, round($cvUsed / $cvTotal * 100)) : null;
+                        @endphp
+                        <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);">
+                            <span class="text-muted">Volume {{ $cvName }}:</span>
+                            <span class="fw-semibold text-end">{{ \App\ViewModels\Admin\ServerDetailViewModel::fmtBytes($cvUsed) }} of {{ \App\ViewModels\Admin\ServerDetailViewModel::fmtBytes($cvTotal) }}@if ($cvPct !== null)<span class="fw-normal text-muted"> · {{ $cvPct }}%</span>@endif</span>
+                        </div>
+                    @endif
+                    {{-- Top cards own uptime; keep only the test hook and frozen empty-state sentence. --}}
+                    <div class="d-none" data-card="uptime">
+                        @if ($isProxmox)
+                            No remote data
+                        @else
+                            No data yet — Re-test
+                        @endif
+                    </div>
+                </div>
+                {{-- RIGHT — Fleet census, provisioning, hidden compatibility hooks. --}}
+                <div class="col-12 col-md-6" data-card="available">
+                    <div class="fw-semibold mb-2" style="font-size:var(--text-sm);">Fleet census</div>
+                    @if (($isHyperv || $isProxmox) && ! $hasVmCounts)
+                        <div class="text-muted mb-2" style="font-size:var(--text-xs);" data-available="limited-badge">Limited data — re-test to load VM counts.</div>
+                    @endif
+                    <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);"><span class="text-muted">Remote</span><span class="fw-semibold" data-census="remote">{{ $remoteDisplay }}</span></div>
+                    <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);"><span class="text-muted">Local ledger</span><span class="fw-semibold" data-census="local">{{ $localTotal ?? '—' }}</span></div>
+                    <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);"><span class="text-muted">Provisioned VMs</span><span class="fw-semibold" data-census="provisioned">{{ $provisionedTotal ?? '—' }}</span></div>
+                    <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);"><span class="text-muted">Scheduler load</span><span class="fw-semibold" data-census="load">{{ $schedulerLoad ?? '—' }}</span></div>
+                    <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);"><span class="text-muted">Cap</span><span class="fw-semibold" data-census="cap">{{ $capDisplay }}</span></div>
+                    @if ($hasDrift)
+                        <div class="mt-2" data-census="drift-badge">
+                            <span class="badge text-bg-warning" style="font-size:var(--text-xs); font-weight:500;">Remote differs from ledger — last poll {{ $vm?->censusCheckedAtHuman ?? $censusCheckedAt ?? 'never' }}</span>
+                        </div>
+                    @else
+                        <div class="mt-2"><span class="badge text-bg-success" style="font-size:var(--text-xs); font-weight:500;">In sync</span></div>
+                    @endif
+                    @if ($compactSwitches !== [] || $compactTemplates !== [])
+                        <div class="mt-2 pt-2" style="border-top:1px solid var(--color-border);">
+                            <div class="text-muted mb-1" style="font-size:var(--text-xs); text-transform:uppercase;">Provisioning</div>
+                            @if ($compactSwitches !== [])
+                                <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);">
+                                    <span class="text-muted">Switch</span>
+                                    <span class="text-end">
+                                        @foreach (array_slice($compactSwitches, 0, 4) as $sw)
+                                            <span class="badge text-bg-secondary fw-normal" style="font-size:var(--text-xs);">{{ $sw['name'] }}</span>
+                                        @endforeach
+                                        @if (count($compactSwitches) > 4)<span class="text-muted">+{{ count($compactSwitches) - 4 }}</span>@endif
+                                    </span>
+                                </div>
+                            @endif
+                            @if ($compactTemplates !== [])
+                                <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);">
+                                    <span class="text-muted">Template</span>
+                                    <span class="text-end">
+                                        @foreach ($compactTemplates as $tpl)
+                                            <span class="badge text-bg-info fw-normal" style="font-size:var(--text-xs);">{{ $tpl['label'] }}@if ($tpl['default']) (default)@endif</span>
+                                        @endforeach
+                                    </span>
+                                </div>
+                            @endif
+                        </div>
+                    @endif
+                    {{-- Top tiles own these live values; suppress duplicates but keep the hooks. --}}
+                    <div class="d-none" data-available="live-ram"></div>
+                    <div class="d-none" data-available="live-storage"></div>
+                    <div class="d-none" data-available="live-compute"></div>
+                    <div class="d-none" data-card="consumption"></div>
+                </div>
+                {{-- Full-width: inverse relations (device → inventory items, morph-owned IP leases). --}}
+                <div class="col-12 pt-3" style="border-top:1px solid var(--color-border);">
+                    <div class="fw-semibold mb-2" style="font-size:var(--text-sm);">Device &amp; IP leases</div>
+                    <div class="row g-3">
+                        <div class="col-12 col-md-6">
+                            @if ($compactDevice)
+                                <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);">
+                                    <span class="text-muted">Asset tag</span>
+                                    <span class="fw-semibold"><a href="{{ route('admin.devices.show', $compactDevice) }}">{{ $compactDevice->asset_tag }}</a></span>
+                                </div>
+                                <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);">
+                                    <span class="text-muted">Model</span>
+                                    <span class="fw-semibold text-end">{{ $compactDevice->model ?? '—' }}</span>
+                                </div>
+                                @if ($compactDevice->relationLoaded('inventoryItems'))
+                                    <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);">
+                                        <span class="text-muted">Inventory items</span>
+                                        <span class="fw-semibold">{{ $compactDevice->inventoryItems->count() }}</span>
+                                    </div>
+                                @endif
+                            @elseif ($server->device_id !== null)
+                                <div class="text-muted" style="font-size:var(--text-xs);">Linked device #{{ $server->device_id }} was deleted.</div>
+                            @else
+                                <div class="text-muted" style="font-size:var(--text-xs);">No device linked to this server.</div>
+                            @endif
+                        </div>
+                        <div class="col-12 col-md-6">
+                            @if ($compactIps->isEmpty())
+                                <div class="text-muted" style="font-size:var(--text-xs);">No IP leases assigned to this server.</div>
+                            @else
+                                <div class="table-responsive">
+                                    <table class="table table-sm table-borderless align-middle mb-0" style="font-size:var(--text-xs);">
+                                        <thead><tr><th>IP address</th><th>Type</th><th>Subnet</th><th>VLAN</th><th>Last seen</th></tr></thead>
+                                        <tbody>
+                                            @foreach ($compactIps as $ip)
+                                                <tr>
+                                                    <td><a href="{{ route('admin.ip-addresses.show', $ip) }}"><code>{{ $ip->ip_address }}</code></a></td>
+                                                    <td><x-adminlte.partials.status-badge :status="$ip->type" variant="subtle" /></td>
+                                                    <td class="text-muted">{{ $ip->subnet?->name ?? '—' }}</td>
+                                                    <td class="text-muted">{{ $ip->subnet?->vlan ? ($ip->subnet->vlan->name ?: 'VLAN '.$ip->subnet->vlan->vlan_id).' ('.$ip->subnet->vlan->vlan_id.')' : '—' }}</td>
+                                                    <td class="text-muted">{{ $ip->last_seen_at?->format('Y-m-d H:i') ?? 'never' }}</td>
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                    </table>
+                                </div>
+                            @endif
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+@else
     {{-- Card 1 — Host: hostname + ip + version + latency + single Transport strip. --}}
-    <div class="col-6 col-lg-3">
+    <div class="{{ $panelColClass }}">
         <div class="border rounded-3 p-3 h-100" data-card="host" style="border-radius:var(--radius-lg); background: var(--bs-body-bg);">
             <div class="text-muted small mb-1" style="font-size:var(--text-xs); letter-spacing:0.02em; text-transform:uppercase;">Host</div>
             <div class="fw-semibold text-truncate" style="font-size:var(--text-sm);">{{ $hostname ?: $server->ip_address }}</div>
@@ -141,19 +398,19 @@
         </div>
     </div>
     {{-- Card 2 — Uptime: uptimeDisplay + bootTime, else labeled SNMP, else frozen empty. --}}
-    <div class="col-6 col-lg-3">
+    <div class="{{ $panelColClass }}">
         <div class="border rounded-3 p-3 h-100" data-card="uptime" style="border-radius:var(--radius-lg); background: var(--bs-body-bg);">
             <div class="text-muted small mb-1" style="font-size:var(--text-xs); letter-spacing:0.02em; text-transform:uppercase;">Uptime</div>
-            @if ($uptimeDisplay)
-                <div class="fw-semibold" style="font-size:var(--text-sm);">{{ $uptimeDisplay }}</div>
-                @if ($bootTime)
-                    <div class="text-muted small" style="font-size:var(--text-xs);">{{ $isProxmox ? 'Oldest boot' : 'Booted' }} {{ $bootTime }}</div>
+            @if ($panelUptimeDisplay)
+                <div class="fw-semibold" style="font-size:var(--text-sm);">{{ $panelUptimeDisplay }}</div>
+                @if ($panelBootTime)
+                    <div class="text-muted small" style="font-size:var(--text-xs);">{{ $isProxmox ? 'Oldest boot' : 'Booted' }} {{ $panelBootTime }}</div>
                 @endif
                 @if ($isProxmox)
                     <div class="text-muted small" style="font-size:var(--text-xs);">Cluster up (longest node)</div>
                 @endif
-            @elseif ($bootTime)
-                <div class="fw-semibold" style="font-size:var(--text-sm);">Booted {{ $bootTime }}</div>
+            @elseif ($panelBootTime)
+                <div class="fw-semibold" style="font-size:var(--text-sm);">Booted {{ $panelBootTime }}</div>
             @elseif ($snmpUptime)
                 <div class="fw-semibold" style="font-size:var(--text-sm);">{{ $snmpUptime }}</div>
                 <div class="text-muted small" style="font-size:var(--text-xs);">SNMP · {{ $snmpSource }} · {{ $snmpCollectedAt }}</div>
@@ -167,7 +424,7 @@
         </div>
     </div>
     {{-- Card 3 — Available: live telemetry + entitlement pools + census, separately labeled. --}}
-    <div class="col-6 col-lg-3">
+    <div class="{{ $panelColClass }}">
         <div class="border rounded-3 p-3 h-100" data-card="available" style="border-radius:var(--radius-lg); background: var(--bs-body-bg);">
             <div class="text-muted small mb-1" style="font-size:var(--text-xs); letter-spacing:0.02em; text-transform:uppercase;">Available</div>
             @if ($isStale)
@@ -190,6 +447,7 @@
                 </div>
             @endif
             <div class="text-muted small mt-1" style="font-size:var(--text-xs); text-transform:uppercase;">Live</div>
+            @unless ($overviewCompact)
             @if ($ramTotal !== null)
                 <div class="d-flex justify-content-between gap-2 small mt-1" data-available="live-ram">
                     <span class="text-muted">RAM</span>
@@ -201,14 +459,12 @@
                     </div>
                 @endif
             @endif
+            @endunless
             @php
                 $storageHasTotal = is_numeric($storageTotal) && $storageTotal > 0;
-                // Per-volume rows only when they carry a fact the aggregate does
-                // not: more than one real volume. Zero-size drives are device
-                // artefacts (empty CD/removable), never capacity.
-                $realVolumes = array_values(array_filter(is_array($volumes) ? $volumes : [], fn ($v) => is_array($v) && is_numeric($v['total'] ?? $v['Total'] ?? null) && (int) ($v['total'] ?? $v['Total']) > 0));
             @endphp
-            @if ($storageHasTotal || $storageFree !== null)
+            @if ($overviewCompact || $storageHasTotal || $storageFree !== null)
+            @unless ($overviewCompact)
                 <div class="d-flex justify-content-between gap-2 small mt-1" data-available="live-storage">
                     <span class="text-muted">Storage</span>
                     @if ($storageHasTotal)
@@ -222,6 +478,7 @@
                         <div class="progress-bar {{ $storagePct >= 90 ? 'bg-danger' : ($storagePct >= 75 ? 'bg-warning' : 'bg-success') }}" style="width:{{ $storagePct }}%;"></div>
                     </div>
                 @endif
+            @endunless
                 @if (count($realVolumes) > 1)
                     <div class="mt-1 d-flex flex-column gap-1">
                         @foreach ($realVolumes as $vol)
@@ -240,6 +497,7 @@
                     </div>
                 @endif
             @endif
+            @unless ($overviewCompact)
             @if ($isProxmox && ($proxmoxNodeCount !== null || $logicalCpu !== null || $cpuLoadPercent !== null))
                 <div class="small mt-1" data-available="live-compute">Compute:
                     @if ($proxmoxNodeCount !== null)<strong>{{ $proxmoxNodeCount }} {{ $proxmoxNodeCount === 1 ? 'node' : 'nodes' }}</strong>@endif
@@ -253,6 +511,7 @@
                     @if ($cpuLoadPercent !== null)<span>avg load <strong>{{ $cpuLoadPercent }}%</strong></span>@endif
                 </div>
             @endif
+            @endunless
             @if ($snmpCpu !== null || $snmpMem !== null || $snmpDisks !== null)
                 <div class="text-muted small mt-1" style="font-size:var(--text-xs);">SNMP · {{ $snmpSource }} · {{ $snmpCollectedAt }}</div>
                 @if ($snmpCpu !== null)
@@ -308,7 +567,7 @@
     {{-- Card 4 — Consumption: metered usage_records rows + legacy quota rows, separately labeled.
          Zero-value rows are dropped (a 0 B quota is a missing setting, not usage) and a
          labeled block disappears with them; both empty means one honest sentence. --}}
-    <div class="col-6 col-lg-3">
+    <div class="{{ $panelColClass }}">
         <div class="border rounded-3 p-3 h-100" data-card="consumption" style="border-radius:var(--radius-lg); background: var(--bs-body-bg);">
             <div class="text-muted small mb-1" style="font-size:var(--text-xs); letter-spacing:0.02em; text-transform:uppercase;">Consumption</div>
             @if ($meteredRows === [] && $legacyRows === [])
@@ -335,6 +594,7 @@
             @endif
         </div>
     </div>
+@endif
 </div>
 {{-- Re-test skeleton: unhidden by re-test JS before fetch so the card never looks frozen. --}}
 <div class="retest-skeleton d-none mt-3" aria-hidden="true">

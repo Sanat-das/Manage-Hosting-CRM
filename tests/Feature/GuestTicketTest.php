@@ -2,11 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\SendEmail;
 use App\Models\Customer;
 use App\Models\CustomerContact;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Ticket;
+use App\Models\TicketDepartment;
 use App\Models\TicketReply;
 use App\Models\User;
 use App\Services\TicketMailParser;
@@ -384,9 +386,9 @@ class GuestTicketTest extends TestCase
         $this->assertSame(TicketMailParser::STATUS_TICKET_OPENED, $result['status']);
         // SendTicketCreatedNotification falls back to emailing the guest address
         // directly when there is no customer to notify in-app.
-        \Illuminate\Support\Facades\Queue::assertPushed(
-            \App\Jobs\SendEmail::class,
-            fn (\App\Jobs\SendEmail $job) => $job->toEmail === 'noemailguest@test.com'
+        Queue::assertPushed(
+            SendEmail::class,
+            fn (SendEmail $job) => $job->toEmail === 'noemailguest@test.com'
         );
     }
 
@@ -459,7 +461,7 @@ class GuestTicketTest extends TestCase
         $role->permissions()->sync([$permView->id]);
         $user->assignRole('staff');
         // ensure staff is in department for visibility
-        \App\Models\TicketDepartment::where('slug', $guest->department)->firstOrFail()->staff()->attach($user->id);
+        TicketDepartment::where('slug', $guest->department)->firstOrFail()->staff()->attach($user->id);
 
         $response = $this->actingAs($user)->post(route('admin.tickets.linkGuest', $guest), [
             'customer_id' => $customer->id,
@@ -490,7 +492,7 @@ class GuestTicketTest extends TestCase
 
     public function test_guest_ticket_respects_department_allow_new_tickets_gate(): void
     {
-        \App\Models\TicketDepartment::where('slug', 'sales')->update(['allow_new_tickets' => false]);
+        TicketDepartment::where('slug', 'sales')->update(['allow_new_tickets' => false]);
         $parser = app(TicketMailParser::class);
         $result = $parser->handle(InboundEmail::fromArray([
             'messageId' => 'guest-blocked-'.random_int(1000, 9999).'@test.com',
@@ -553,6 +555,7 @@ class GuestTicketTest extends TestCase
             'message' => 'Hello',
             'is_staff' => false,
         ]);
+
         return [$ticket, $customer];
     }
 
@@ -560,6 +563,7 @@ class GuestTicketTest extends TestCase
     {
         $email = $email ?? 'cust'.random_int(1000, 9999).'@test.com';
         $user = User::factory()->create(['email' => $email, 'role' => 'client']);
+
         return Customer::create(['user_id' => $user->id, 'status' => 'active']);
     }
 
@@ -572,6 +576,7 @@ class GuestTicketTest extends TestCase
             $role->permissions()->syncWithoutDetaching($permission->id);
         }
         $user->assignRole('admin');
+
         return $user;
     }
 }

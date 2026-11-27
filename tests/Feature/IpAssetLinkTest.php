@@ -227,7 +227,7 @@ class IpAssetLinkTest extends TestCase
         $response->assertRedirect(route('admin.ip-addresses.index'));
 
         $ip = IpAddress::where('ip_address', '10.90.8.10')->firstOrFail();
-        $this->assertSame('device', $ip->assigned_to_type);
+        $this->assertSame(Device::class, $ip->assigned_to_type);
         $this->assertSame($asset->id, $ip->assigned_to_id);
         $this->assertSame($asset->id, $ip->device_id);
         $this->assertSame('assigned', $ip->type);
@@ -246,7 +246,7 @@ class IpAssetLinkTest extends TestCase
         $response->assertRedirect(route('admin.ip-addresses.show', $ip));
 
         $fresh = $ip->fresh();
-        $this->assertSame('device', $fresh->assigned_to_type);
+        $this->assertSame(Device::class, $fresh->assigned_to_type);
         $this->assertSame($asset->id, $fresh->assigned_to_id);
         $this->assertSame($asset->id, $fresh->device_id);
         $this->assertSame('assigned', $fresh->type);

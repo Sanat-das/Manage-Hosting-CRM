@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\ConsentLogController;
 use App\Http\Controllers\Admin\DomainLogController;
 use App\Http\Controllers\Admin\ModuleLogController;
+use App\Http\Controllers\Admin\ReportPreviewController;
 use App\Http\Controllers\Admin\ReportsController;
 use App\Http\Controllers\Admin\SettingsController;
 use Illuminate\Support\Facades\Route;
@@ -67,6 +68,10 @@ Route::middleware(['web', 'auth', 'admin', 'throttle:admin'])->prefix('admin')->
         Route::get('inventory', [ReportsController::class, 'inventory'])
             ->middleware('permission:reports.view')
             ->name('inventory');
+
+        Route::get('preview', [ReportPreviewController::class, 'index'])
+            ->middleware('permission:reports.view')
+            ->name('preview');
 
         Route::get('export', [ReportsController::class, 'export'])
             ->middleware('permission:reports.export')

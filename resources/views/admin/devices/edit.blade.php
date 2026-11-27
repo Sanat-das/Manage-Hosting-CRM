@@ -81,12 +81,15 @@
             </div>
             <div class="col-md-4"><x-adminlte-input name="warranty_expiry" label="Warranty Expiry" type="date" value="{{ old('warranty_expiry', $device->warranty_expiry?->format('Y-m-d')) }}" /></div>
         </div>
-        @include('admin.devices._ip_picker')
+        <hr class="my-3">
         <div class="row">
             <div class="col-md-6"><x-adminlte-input name="vendor" label="Vendor" value="{{ old('vendor', $device->vendor) }}" /></div>
             <div class="col-md-6"><x-adminlte-input name="purchase_cost" label="Purchase Cost" type="number" step="0.01" min="0" value="{{ old('purchase_cost', $device->purchase_cost) }}" /></div>
         </div>
         <x-adminlte-textarea name="notes" label="Notes" rows="2">{{ old('notes', $device->notes) }}</x-adminlte-textarea>
     </x-adminlte.partials.form-card>
+
+    {{-- Outside the edit form: nested <form> tags are dropped by the browser. --}}
+    <x-adminlte.partials.ip-assignment-modal id="device-ip-assignment" ownerType="device" :ownerId="$device->id" mode="link" :allowPull="true" :subnets="$subnets ?? []" :vlans="$vlans ?? []" />
 @stop
 

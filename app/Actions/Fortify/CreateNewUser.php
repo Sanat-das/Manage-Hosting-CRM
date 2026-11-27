@@ -26,7 +26,9 @@ class CreateNewUser implements CreatesNewUsers
         if (isset($input['phone_code']) || isset($input['phone_number'])) {
             $code = trim((string) ($input['phone_code'] ?? ''));
             $number = trim((string) ($input['phone_number'] ?? ''));
-            if ($code === '' && $number !== '') $code = '+91';
+            if ($code === '' && $number !== '') {
+                $code = '+91';
+            }
             $input['phone'] = $number !== '' ? trim($code.' '.$number) : ($code !== '' ? $code : ($input['phone'] ?? null));
         }
         Validator::make($input, [

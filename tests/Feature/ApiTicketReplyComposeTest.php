@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Ticket;
+use App\Models\TicketReply;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -117,7 +118,7 @@ class ApiTicketReplyComposeTest extends TestCase
             'last_reply_at' => now(),
         ]);
 
-        \App\Models\TicketReply::create([
+        TicketReply::create([
             'ticket_id' => $ticket->id,
             'user_id' => $customer->user_id,
             'message' => 'It has been down since noon.',

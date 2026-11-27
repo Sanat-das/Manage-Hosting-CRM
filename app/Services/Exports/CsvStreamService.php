@@ -45,10 +45,10 @@ class CsvStreamService
     /**
      * Stream a CSV file.
      *
-     * @param string   $filename File name for Content-Disposition (e.g. invoices-2026-09-01_120000.csv)
-     * @param string[] $headers  Header row cells
-     * @param callable $writer   Receives the php://output handle; should use fputcsv() for proper escaping
-     * @param bool     $withBom  Prepend UTF-8 BOM for Excel compatibility
+     * @param  string  $filename  File name for Content-Disposition (e.g. invoices-2026-09-01_120000.csv)
+     * @param  string[]  $headers  Header row cells
+     * @param  callable  $writer  Receives the php://output handle; should use fputcsv() for proper escaping
+     * @param  bool  $withBom  Prepend UTF-8 BOM for Excel compatibility
      */
     public function stream(string $filename, array $headers, callable $writer, bool $withBom = true): StreamedResponse
     {

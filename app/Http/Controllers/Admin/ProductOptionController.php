@@ -7,7 +7,9 @@ use App\Http\Requests\ProductOptionRequest;
 use App\Models\Product;
 use App\Models\ProductOptionGroup;
 use App\Models\ProductOptionGroupProduct;
+use App\Services\Integrations\IntegrationRegistry;
 use App\Services\ProductOptionLinkService;
+use App\Services\Provisioning\ModuleRequiredOptions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -265,11 +267,11 @@ class ProductOptionController extends Controller
 
     public function destroy(Request $request, ProductOptionGroup $productOption): RedirectResponse
     {
-        $requiredBy = \App\Services\Provisioning\ModuleRequiredOptions::modulesRequiringKey((string) $productOption->key);
+        $requiredBy = ModuleRequiredOptions::modulesRequiringKey((string) $productOption->key);
 
         if ($requiredBy !== []) {
             $names = array_map(
-                fn (string $slug): string => app(\App\Services\Integrations\IntegrationRegistry::class)->nameFor($slug),
+                fn (string $slug): string => app(IntegrationRegistry::class)->nameFor($slug),
                 $requiredBy
             );
 

@@ -3,8 +3,12 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\SendEmail;
+use App\Models\Customer;
 use App\Models\EmailTemplate;
 use App\Models\Invoice;
+use App\Models\Order;
+use App\Models\User;
 use App\Services\InvoiceEmailService;
 use App\Support\EmailTemplateDefaults;
 use Illuminate\Http\JsonResponse;
@@ -139,7 +143,7 @@ class EmailTemplateController extends Controller
         $bodyTpl = filled($request->input('body')) ? $request->input('body') : $emailTemplate->body;
 
         $invoice = Invoice::with(['customer.user', 'order'])->orderByDesc('id')->first();
-        if (!$invoice) {
+        if (! $invoice) {
             $invoice = new Invoice([
                 'invoice_no' => 'INV-2026-00001',
                 'total' => 6240.00,
@@ -153,14 +157,14 @@ class EmailTemplateController extends Controller
             ]);
             $invoice->id = 999;
             $invoice->created_at = now();
-            $mockUser = new \App\Models\User(['name' => 'Shyamolesh Ghosh', 'email' => 'info@bhalobhasa.com']);
+            $mockUser = new User(['name' => 'Shyamolesh Ghosh', 'email' => 'info@bhalobhasa.com']);
             $mockUser->setAttribute('first_name', 'Shyamolesh');
             $mockUser->setAttribute('last_name', 'Ghosh');
-            $mockCustomer = new \App\Models\Customer(['company' => 'Bhalobhasa']);
+            $mockCustomer = new Customer(['company' => 'Bhalobhasa']);
             $mockCustomer->setRelation('user', $mockUser);
             $mockCustomer->id = 999;
             $invoice->setRelation('customer', $mockCustomer);
-            $invoice->setRelation('order', new \App\Models\Order(['order_number' => 'ORD-2026-00001']));
+            $invoice->setRelation('order', new Order(['order_number' => 'ORD-2026-00001']));
         }
 
         $vars = app(InvoiceEmailService::class)->buildVariables($invoice);
@@ -186,6 +190,7 @@ class EmailTemplateController extends Controller
             // strip admin footer if any
             $out = preg_replace('/\n---\s*Available variables:.*$/is', '', $out) ?? $out;
             $out = preg_replace('/<!--\s*Available variables:.*?-->/is', '', $out) ?? $out;
+
             return $out;
         };
 
@@ -208,10 +213,10 @@ class EmailTemplateController extends Controller
      */
     public function sendTest(Request $request, EmailTemplate $emailTemplate): JsonResponse
     {
-        $request->validate(['email' => ['required','email']]);
+        $request->validate(['email' => ['required', 'email']]);
 
         $invoice = Invoice::with(['customer.user', 'order'])->orderByDesc('id')->first();
-        if (!$invoice) {
+        if (! $invoice) {
             return response()->json(['message' => 'No invoice found for preview.'], 422);
         }
 
@@ -220,7 +225,7 @@ class EmailTemplateController extends Controller
         $data = json_decode($preview->getContent(), true);
 
         $recipient = $request->input('email');
-        $job = new \App\Jobs\SendEmail(
+        $job = new SendEmail(
             $recipient,
             '[TEST] '.$data['subject'],
             $data['is_html'] ? strip_tags($data['html']) : $data['html'],

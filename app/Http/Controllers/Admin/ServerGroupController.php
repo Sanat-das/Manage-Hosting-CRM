@@ -187,6 +187,7 @@ class ServerGroupController extends Controller
                     if ($request->expectsJson()) {
                         return response()->json(['message' => $msg], 422);
                     }
+
                     return back()->withErrors(['server_ids' => $msg]);
                 }
             }
@@ -194,6 +195,7 @@ class ServerGroupController extends Controller
             if ($request->expectsJson()) {
                 return response()->json(['message' => 'Members synced.', 'count' => count($ids)]);
             }
+
             return back()->with('success', 'Members synced.');
         }
 
@@ -208,6 +210,7 @@ class ServerGroupController extends Controller
                 if ($request->expectsJson()) {
                     return response()->json(['message' => $msg, 'mismatched_ids' => $mismatched->pluck('id')->all()], 422);
                 }
+
                 return back()->withErrors(['attach_ids' => $msg]);
             }
         }

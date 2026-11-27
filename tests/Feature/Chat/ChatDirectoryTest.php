@@ -9,6 +9,7 @@ use App\Models\ChatParticipant;
 use App\Models\TicketDepartment;
 use App\Models\User;
 use App\Services\ChatService;
+use App\Services\TicketService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CreatesChatUsers;
 use Tests\TestCase;
@@ -285,7 +286,7 @@ class ChatDirectoryTest extends TestCase
     public function test_the_directory_respects_department_scoping(): void
     {
         TicketDepartment::firstOrCreate(['slug' => 'billing'], ['name' => 'Billing', 'enabled' => true]);
-        \App\Services\TicketService::forgetDepartmentCache();
+        TicketService::forgetDepartmentCache();
 
         $owner = $this->chatUser('chat.view', 'chat.create_channel');
         $outsider = $this->chatUser('chat.view');

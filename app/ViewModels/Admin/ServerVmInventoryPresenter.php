@@ -138,6 +138,7 @@ final class ServerVmInventoryPresenter
             'externalId' => $externalId,
             'externalIdShort' => self::shortId($externalId),
             'customerName' => self::customerName($customer),
+            'orderId' => self::orderField($order, ['id']),
             'orderNumber' => self::orderField($order, ['order_number']),
             'orderStatus' => self::orderField($order, ['status']),
             'orderUrl' => self::orderUrl($order),

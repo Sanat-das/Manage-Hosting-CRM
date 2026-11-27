@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Client;
 
 use App\Contracts\Integrations\Capabilities\HostingAccountInfoProvider;
 use App\Http\Controllers\Controller;
+use App\Models\Customer;
 use App\Models\HostingAccount;
 use App\Models\Invoice;
 use App\Models\Order;
@@ -880,7 +881,7 @@ class HostingController extends Controller
     // The newest invoice on the order is NOT the service invoice: an add-on
     // purchase raises its own invoice on the same order, so the service's
     // document is the newest invoice that actually bills the service line.
-    private function serviceInvoiceFor(\App\Models\Customer $customer, HostingAccount $account): ?Invoice
+    private function serviceInvoiceFor(Customer $customer, HostingAccount $account): ?Invoice
     {
         $serviceName = trim((string) ($this->serviceItemFor($account)?->product_name ?? ''));
 

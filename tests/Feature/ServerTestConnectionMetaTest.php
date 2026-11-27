@@ -121,9 +121,9 @@ final class ServerTestConnectionMetaTest extends TestCase
     private function identifyEnvelope(): string
     {
         return '<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope">'
-            . '<s:Body><IdentifyResponse xmlns="http://schemas.dmtf.org/wbem/wsman/identity/1/wsmanidentity.xsd">'
-            . '<ProductVersion>OS: 10.0.20348 SP: 0.0 Stack: 3.0</ProductVersion>'
-            . '</IdentifyResponse></s:Body></s:Envelope>';
+            .'<s:Body><IdentifyResponse xmlns="http://schemas.dmtf.org/wbem/wsman/identity/1/wsmanidentity.xsd">'
+            .'<ProductVersion>OS: 10.0.20348 SP: 0.0 Stack: 3.0</ProductVersion>'
+            .'</IdentifyResponse></s:Body></s:Envelope>';
     }
 
     private function actingAsAdminWith(array $permissionNames): self

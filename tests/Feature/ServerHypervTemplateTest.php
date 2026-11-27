@@ -4,9 +4,18 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Contracts\Integrations\ServerConnectionResult;
+use App\Contracts\Integrations\ServerInfoDTO;
+use App\Contracts\Integrations\TestableServerModule;
+use App\Http\Controllers\Admin\ServerController;
+use App\Models\Customer;
+use App\Models\HostingAccount;
 use App\Models\Permission;
+use App\Models\Product;
+use App\Models\ProductModule;
 use App\Models\Role;
 use App\Models\Server;
+use App\Models\User;
 use App\Services\Integrations\IntegrationRegistry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -19,7 +28,7 @@ final class ServerHypervTemplateTest extends TestCase
 
     private function actingAsAdminWith(array $perms): self
     {
-        $user = \App\Models\User::factory()->create();
+        $user = User::factory()->create();
         $role = Role::firstOrCreate(['name' => 'admin'], ['label' => 'Administrator']);
         $ids = [];
         foreach ($perms as $name) {
@@ -89,7 +98,7 @@ final class ServerHypervTemplateTest extends TestCase
         // Simulate legacy/partial form that does not send template_vm at all.
         // We bypass validation to call hypervConnectionMeta directly, proving
         // absent key leaves existing untouched while transport still updates.
-        $controller = app(\App\Http\Controllers\Admin\ServerController::class);
+        $controller = app(ServerController::class);
         $method = new \ReflectionMethod($controller, 'hypervConnectionMeta');
         $method->setAccessible(true);
 
@@ -166,12 +175,29 @@ final class ServerHypervTemplateTest extends TestCase
             ['name' => 'TEMPLATE-01', 'state' => 'Off', 'vmId' => 'guid-1', 'switchName' => 'External', 'uptime' => '', 'cpuUsage' => 0, 'memoryAssigned' => 0, 'memoryDemand' => 0, 'processorCount' => 2, 'version' => '9.0', 'vhdPath' => ''],
             ['name' => 'RunningVM', 'state' => 'Running', 'vmId' => 'guid-2', 'switchName' => 'Default Switch', 'uptime' => '', 'cpuUsage' => 0, 'memoryAssigned' => 0, 'memoryDemand' => 0, 'processorCount' => 2, 'version' => '9.0', 'vhdPath' => ''],
         ];
-        $driver = new class($fakeVms) implements \App\Contracts\Integrations\TestableServerModule {
+        $driver = new class($fakeVms) implements TestableServerModule
+        {
             public function __construct(private array $vms) {}
-            public function serverConfigSchema(): array { return ['fields'=>[]]; }
-            public function testConnection(\App\Models\Server $s): \App\Contracts\Integrations\ServerConnectionResult { return \App\Contracts\Integrations\ServerConnectionResult::ok('ok',0,[]); }
-            public function getServerInfo(\App\Models\Server $s): \App\Contracts\Integrations\ServerInfoDTO { return new \App\Contracts\Integrations\ServerInfoDTO('','', '',0,0,[]); }
-            public function listVms($s) { return $this->vms; }
+
+            public function serverConfigSchema(): array
+            {
+                return ['fields' => []];
+            }
+
+            public function testConnection(Server $s): ServerConnectionResult
+            {
+                return ServerConnectionResult::ok('ok', 0, []);
+            }
+
+            public function getServerInfo(Server $s): ServerInfoDTO
+            {
+                return new ServerInfoDTO('', '', '', 0, 0, []);
+            }
+
+            public function listVms($s)
+            {
+                return $this->vms;
+            }
         };
         $registry = \Mockery::mock(IntegrationRegistry::class);
         $registry->shouldReceive('resolveForServer')->andReturn($driver);
@@ -190,12 +216,29 @@ final class ServerHypervTemplateTest extends TestCase
         $freshVms = [
             ['name' => 'NEW-TEMPLATE', 'state' => 'Off', 'vmId' => 'guid-3', 'switchName' => 'External', 'uptime' => '', 'cpuUsage' => 0, 'memoryAssigned' => 0, 'memoryDemand' => 0, 'processorCount' => 2, 'version' => '9.0', 'vhdPath' => ''],
         ];
-        $driver2 = new class($freshVms) implements \App\Contracts\Integrations\TestableServerModule {
+        $driver2 = new class($freshVms) implements TestableServerModule
+        {
             public function __construct(private array $vms) {}
-            public function serverConfigSchema(): array { return ['fields'=>[]]; }
-            public function testConnection(\App\Models\Server $s): \App\Contracts\Integrations\ServerConnectionResult { return \App\Contracts\Integrations\ServerConnectionResult::ok('ok',0,[]); }
-            public function getServerInfo(\App\Models\Server $s): \App\Contracts\Integrations\ServerInfoDTO { return new \App\Contracts\Integrations\ServerInfoDTO('','', '',0,0,[]); }
-            public function listVms($s) { return $this->vms; }
+
+            public function serverConfigSchema(): array
+            {
+                return ['fields' => []];
+            }
+
+            public function testConnection(Server $s): ServerConnectionResult
+            {
+                return ServerConnectionResult::ok('ok', 0, []);
+            }
+
+            public function getServerInfo(Server $s): ServerInfoDTO
+            {
+                return new ServerInfoDTO('', '', '', 0, 0, []);
+            }
+
+            public function listVms($s)
+            {
+                return $this->vms;
+            }
         };
         $registry2 = \Mockery::mock(IntegrationRegistry::class);
         $registry2->shouldReceive('resolveForServer')->andReturn($driver2);
@@ -222,11 +265,27 @@ final class ServerHypervTemplateTest extends TestCase
 
         // transport failure yields ok:false, HTTP 200, no exception
         $failServer = $this->hypervServer();
-        $failDriver = new class implements \App\Contracts\Integrations\TestableServerModule {
-            public function serverConfigSchema(): array { return ['fields'=>[]]; }
-            public function testConnection(\App\Models\Server $s): \App\Contracts\Integrations\ServerConnectionResult { return \App\Contracts\Integrations\ServerConnectionResult::ok('ok',0,[]); }
-            public function getServerInfo(\App\Models\Server $s): \App\Contracts\Integrations\ServerInfoDTO { return new \App\Contracts\Integrations\ServerInfoDTO('','', '',0,0,[]); }
-            public function listVms($s) { throw new \RuntimeException('WinRM timeout after 8s'); }
+        $failDriver = new class implements TestableServerModule
+        {
+            public function serverConfigSchema(): array
+            {
+                return ['fields' => []];
+            }
+
+            public function testConnection(Server $s): ServerConnectionResult
+            {
+                return ServerConnectionResult::ok('ok', 0, []);
+            }
+
+            public function getServerInfo(Server $s): ServerInfoDTO
+            {
+                return new ServerInfoDTO('', '', '', 0, 0, []);
+            }
+
+            public function listVms($s)
+            {
+                throw new \RuntimeException('WinRM timeout after 8s');
+            }
         };
         $failRegistry = \Mockery::mock(IntegrationRegistry::class);
         $failRegistry->shouldReceive('resolveForServer')->andReturn($failDriver);
@@ -284,11 +343,11 @@ final class ServerHypervTemplateTest extends TestCase
 
         // Case: VM present on host -> no missing hint
         Cache::put("hyperv:server:{$server->id}:vms", [
-            ['name' => 'MyTemplate', 'state' => 'Off', 'vmId' => 'g1', 'switchName' => 'External', 'uptime'=>'', 'cpuUsage'=>0, 'memoryAssigned'=>0,'memoryDemand'=>0,'processorCount'=>2,'version'=>'','vhdPath'=>''],
-            ['name' => 'OtherVM', 'state' => 'Running', 'vmId' => 'g2', 'switchName' => 'External', 'uptime'=>'', 'cpuUsage'=>0,'memoryAssigned'=>0,'memoryDemand'=>0,'processorCount'=>2,'version'=>'','vhdPath'=>''],
+            ['name' => 'MyTemplate', 'state' => 'Off', 'vmId' => 'g1', 'switchName' => 'External', 'uptime' => '', 'cpuUsage' => 0, 'memoryAssigned' => 0, 'memoryDemand' => 0, 'processorCount' => 2, 'version' => '', 'vhdPath' => ''],
+            ['name' => 'OtherVM', 'state' => 'Running', 'vmId' => 'g2', 'switchName' => 'External', 'uptime' => '', 'cpuUsage' => 0, 'memoryAssigned' => 0, 'memoryDemand' => 0, 'processorCount' => 2, 'version' => '', 'vhdPath' => ''],
         ], 60);
         Cache::forget("hyperv:server:{$server->id}:info");
-        Http::fake(fn() => Http::response(json_encode(['vmHost'=>['hostname'=>'hv-host']]),200));
+        Http::fake(fn () => Http::response(json_encode(['vmHost' => ['hostname' => 'hv-host']]), 200));
 
         $resp = $this->actingAsAdminWith(['hosting.view'])
             ->get(route('admin.servers.show', $server));
@@ -298,7 +357,7 @@ final class ServerHypervTemplateTest extends TestCase
 
         // Case: VM missing on host -> badge shows missing hint
         Cache::put("hyperv:server:{$server->id}:vms", [
-            ['name' => 'OtherVM', 'state' => 'Running', 'vmId' => 'g2', 'switchName' => 'External', 'uptime'=>'', 'cpuUsage'=>0,'memoryAssigned'=>0,'memoryDemand'=>0,'processorCount'=>2,'version'=>'','vhdPath'=>''],
+            ['name' => 'OtherVM', 'state' => 'Running', 'vmId' => 'g2', 'switchName' => 'External', 'uptime' => '', 'cpuUsage' => 0, 'memoryAssigned' => 0, 'memoryDemand' => 0, 'processorCount' => 2, 'version' => '', 'vhdPath' => ''],
         ], 60);
 
         $resp2 = $this->actingAsAdminWith(['hosting.view'])
@@ -400,7 +459,7 @@ final class ServerHypervTemplateTest extends TestCase
     {
         $server = $this->hypervServer(['template_vms' => ['KeepA', 'KeepB'], 'template_vm' => 'KeepA', 'vmCounts' => ['running' => 1]]);
 
-        $controller = app(\App\Http\Controllers\Admin\ServerController::class);
+        $controller = app(ServerController::class);
         $m = new \ReflectionMethod($controller, 'hypervConnectionMeta');
         $m->setAccessible(true);
         $existing = $server->connection_meta;
@@ -526,7 +585,7 @@ final class ServerHypervTemplateTest extends TestCase
             $this->assertLessThanOrEqual(64, mb_strlen($name));
         }
         // Direct sanitize also truncates
-        $this->assertSame([str_repeat('A', 64)], \App\Models\Server::sanitizeTemplateVms([$long]));
+        $this->assertSame([str_repeat('A', 64)], Server::sanitizeTemplateVms([$long]));
     }
 
     public function test_default_not_in_list_not_persisted(): void
@@ -581,11 +640,11 @@ final class ServerHypervTemplateTest extends TestCase
         $server->update(['connection_status' => 'connected']);
 
         Cache::put("hyperv:server:{$server->id}:vms", [
-            ['name' => 'T1', 'state' => 'Off', 'vmId' => 'g1', 'switchName' => 'External', 'uptime'=>'', 'cpuUsage'=>0, 'memoryAssigned'=>0,'memoryDemand'=>0,'processorCount'=>2,'version'=>'','vhdPath'=>''],
-            ['name' => 'T2', 'state' => 'Off', 'vmId' => 'g2', 'switchName' => 'External', 'uptime'=>'', 'cpuUsage'=>0,'memoryAssigned'=>0,'memoryDemand'=>0,'processorCount'=>2,'version'=>'','vhdPath'=>''],
+            ['name' => 'T1', 'state' => 'Off', 'vmId' => 'g1', 'switchName' => 'External', 'uptime' => '', 'cpuUsage' => 0, 'memoryAssigned' => 0, 'memoryDemand' => 0, 'processorCount' => 2, 'version' => '', 'vhdPath' => ''],
+            ['name' => 'T2', 'state' => 'Off', 'vmId' => 'g2', 'switchName' => 'External', 'uptime' => '', 'cpuUsage' => 0, 'memoryAssigned' => 0, 'memoryDemand' => 0, 'processorCount' => 2, 'version' => '', 'vhdPath' => ''],
         ], 60);
         Cache::forget("hyperv:server:{$server->id}:info");
-        Http::fake(fn() => Http::response(json_encode(['vmHost'=>['hostname'=>'hv-host']]),200));
+        Http::fake(fn () => Http::response(json_encode(['vmHost' => ['hostname' => 'hv-host']]), 200));
 
         $resp = $this->actingAsAdminWith(['hosting.view'])
             ->get(route('admin.servers.show', $server));
@@ -596,7 +655,7 @@ final class ServerHypervTemplateTest extends TestCase
 
         // Missing case
         Cache::put("hyperv:server:{$server->id}:vms", [
-            ['name' => 'T1', 'state' => 'Off', 'vmId' => 'g1', 'switchName' => 'External', 'uptime'=>'', 'cpuUsage'=>0, 'memoryAssigned'=>0,'memoryDemand'=>0,'processorCount'=>2,'version'=>'','vhdPath'=>''],
+            ['name' => 'T1', 'state' => 'Off', 'vmId' => 'g1', 'switchName' => 'External', 'uptime' => '', 'cpuUsage' => 0, 'memoryAssigned' => 0, 'memoryDemand' => 0, 'processorCount' => 2, 'version' => '', 'vhdPath' => ''],
         ], 60);
 
         $resp2 = $this->actingAsAdminWith(['hosting.view'])
@@ -704,7 +763,7 @@ final class ServerHypervTemplateTest extends TestCase
     {
         $server = $this->hypervServer(['template_vms' => ['KeepA', 'KeepB'], 'template_vm' => 'KeepA', 'template_labels' => ['KeepA' => 'Existing Label', 'KeepB' => 'Second']]);
 
-        $controller = app(\App\Http\Controllers\Admin\ServerController::class);
+        $controller = app(ServerController::class);
         $m = new \ReflectionMethod($controller, 'hypervConnectionMeta');
         $m->setAccessible(true);
         $existing = $server->connection_meta;
@@ -768,10 +827,10 @@ final class ServerHypervTemplateTest extends TestCase
             $resp->assertStatus(422);
         }
         // Direct sanitize truncates
-        $this->assertSame(['TPL-A' => str_repeat('L', 80)], \App\Models\Server::sanitizeTemplateLabels(['TPL-A' => $long], ['TPL-A']));
+        $this->assertSame(['TPL-A' => str_repeat('L', 80)], Server::sanitizeTemplateLabels(['TPL-A' => $long], ['TPL-A']));
         // Trim + blank removal
-        $this->assertSame([], \App\Models\Server::sanitizeTemplateLabels(['TPL-A' => '   '], ['TPL-A']));
-        $this->assertSame(['TPL-A' => 'Nice'], \App\Models\Server::sanitizeTemplateLabels(['TPL-A' => '  Nice  '], ['TPL-A']));
+        $this->assertSame([], Server::sanitizeTemplateLabels(['TPL-A' => '   '], ['TPL-A']));
+        $this->assertSame(['TPL-A' => 'Nice'], Server::sanitizeTemplateLabels(['TPL-A' => '  Nice  '], ['TPL-A']));
     }
 
     public function test_show_renders_label_and_raw_name_when_they_differ(): void
@@ -779,11 +838,11 @@ final class ServerHypervTemplateTest extends TestCase
         $server = $this->hypervServer(['template_vms' => ['TPL-WS2022', 'TPL-UBUNTU'], 'template_vm' => 'TPL-WS2022', 'template_labels' => ['TPL-WS2022' => 'Windows Server 2022']]);
         $server->update(['connection_status' => 'connected']);
         Cache::put("hyperv:server:{$server->id}:vms", [
-            ['name' => 'TPL-WS2022', 'state' => 'Off', 'vmId' => 'g1', 'switchName' => 'External', 'uptime'=>'', 'cpuUsage'=>0, 'memoryAssigned'=>0,'memoryDemand'=>0,'processorCount'=>2,'version'=>'','vhdPath'=>''],
-            ['name' => 'TPL-UBUNTU', 'state' => 'Off', 'vmId' => 'g2', 'switchName' => 'External', 'uptime'=>'', 'cpuUsage'=>0,'memoryAssigned'=>0,'memoryDemand'=>0,'processorCount'=>2,'version'=>'','vhdPath'=>''],
+            ['name' => 'TPL-WS2022', 'state' => 'Off', 'vmId' => 'g1', 'switchName' => 'External', 'uptime' => '', 'cpuUsage' => 0, 'memoryAssigned' => 0, 'memoryDemand' => 0, 'processorCount' => 2, 'version' => '', 'vhdPath' => ''],
+            ['name' => 'TPL-UBUNTU', 'state' => 'Off', 'vmId' => 'g2', 'switchName' => 'External', 'uptime' => '', 'cpuUsage' => 0, 'memoryAssigned' => 0, 'memoryDemand' => 0, 'processorCount' => 2, 'version' => '', 'vhdPath' => ''],
         ], 60);
         Cache::forget("hyperv:server:{$server->id}:info");
-        Http::fake(fn() => Http::response(json_encode(['vmHost'=>['hostname'=>'hv-host']]),200));
+        Http::fake(fn () => Http::response(json_encode(['vmHost' => ['hostname' => 'hv-host']]), 200));
 
         $resp = $this->actingAsAdminWith(['hosting.view'])
             ->get(route('admin.servers.show', $server));
@@ -800,9 +859,9 @@ final class ServerHypervTemplateTest extends TestCase
     public function test_client_provision_card_renders_label_with_name_as_value(): void
     {
         $server = $this->hypervServer(['template_vms' => ['TPL-WS2022', 'TPL-UBUNTU'], 'template_vm' => 'TPL-WS2022', 'template_labels' => ['TPL-WS2022' => 'Windows Server 2022']]);
-        $product = \App\Models\Product::create(['name' => 'HyperV Client', 'price' => 100, 'billing_cycle' => 'monthly', 'provisioning_module' => 'hyperv', 'status' => 'active']);
-        $customer = \App\Models\Customer::create(['user_id' => \App\Models\User::factory()->create()->id, 'status' => 'active']);
-        $account = \App\Models\HostingAccount::create([
+        $product = Product::create(['name' => 'HyperV Client', 'price' => 100, 'billing_cycle' => 'monthly', 'provisioning_module' => 'hyperv', 'status' => 'active']);
+        $customer = Customer::create(['user_id' => User::factory()->create()->id, 'status' => 'active']);
+        $account = HostingAccount::create([
             'customer_id' => $customer->id,
             'product_id' => $product->id,
             'server_id' => $server->id,
@@ -823,10 +882,10 @@ final class ServerHypervTemplateTest extends TestCase
     public function test_admin_create_modal_renders_label_with_name_as_value(): void
     {
         $server = $this->hypervServer(['template_vms' => ['TPL-WS2022', 'TPL-UBUNTU'], 'template_vm' => 'TPL-WS2022', 'template_labels' => ['TPL-WS2022' => 'Windows Server 2022']]);
-        $product = \App\Models\Product::create(['name' => 'HyperV Admin', 'price' => 100, 'billing_cycle' => 'monthly', 'provisioning_module' => 'hyperv', 'status' => 'active']);
-        \App\Models\ProductModule::create(['product_id' => $product->id, 'module_slug' => 'hyperv', 'enabled' => true, 'config' => []]);
-        $customer = \App\Models\Customer::create(['user_id' => \App\Models\User::factory()->create()->id, 'status' => 'active']);
-        $account = \App\Models\HostingAccount::create([
+        $product = Product::create(['name' => 'HyperV Admin', 'price' => 100, 'billing_cycle' => 'monthly', 'provisioning_module' => 'hyperv', 'status' => 'active']);
+        ProductModule::create(['product_id' => $product->id, 'module_slug' => 'hyperv', 'enabled' => true, 'config' => []]);
+        $customer = Customer::create(['user_id' => User::factory()->create()->id, 'status' => 'active']);
+        $account = HostingAccount::create([
             'customer_id' => $customer->id,
             'product_id' => $product->id,
             'server_id' => $server->id,
@@ -834,8 +893,8 @@ final class ServerHypervTemplateTest extends TestCase
             'host_name' => 'admin-modal-'.uniqid(),
         ]);
 
-        $resp = $this->actingAsAdminWith(['hosting.view'])
-            ->get(route('admin.hosting.show', $account));
+        $resp = $this->actingAsAdminWith(['hosting.view', 'hosting.edit'])
+            ->get(route('admin.hosting.edit', ['hostingAccount' => $account, 'tab' => 'lifecycle']));
         $resp->assertOk();
         $resp->assertSee('value="TPL-WS2022"', false);
         $resp->assertSee('Windows Server 2022', false);

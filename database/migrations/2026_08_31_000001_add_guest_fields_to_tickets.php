@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -25,12 +26,12 @@ return new class extends Migration
         try {
             $table = 'tickets';
             // MySQL: need to drop foreign key first if exists
-            $fkName = collect(\Illuminate\Support\Facades\DB::select("SELECT CONSTRAINT_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_NAME='tickets' AND COLUMN_NAME='customer_id' AND CONSTRAINT_NAME != 'PRIMARY' AND TABLE_SCHEMA=DATABASE()"))->pluck('CONSTRAINT_NAME')->first();
+            $fkName = collect(DB::select("SELECT CONSTRAINT_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_NAME='tickets' AND COLUMN_NAME='customer_id' AND CONSTRAINT_NAME != 'PRIMARY' AND TABLE_SCHEMA=DATABASE()"))->pluck('CONSTRAINT_NAME')->first();
             if ($fkName) {
-                \Illuminate\Support\Facades\DB::statement("ALTER TABLE `tickets` DROP FOREIGN KEY `{$fkName}`");
-                \Illuminate\Support\Facades\DB::statement("ALTER TABLE `tickets` ADD CONSTRAINT `tickets_customer_id_foreign` FOREIGN KEY (`customer_id`) REFERENCES `customers` (`id`) ON DELETE CASCADE");
+                DB::statement("ALTER TABLE `tickets` DROP FOREIGN KEY `{$fkName}`");
+                DB::statement('ALTER TABLE `tickets` ADD CONSTRAINT `tickets_customer_id_foreign` FOREIGN KEY (`customer_id`) REFERENCES `customers` (`id`) ON DELETE CASCADE');
             }
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             // SQLite in tests doesn't need FK handling
         }
     }

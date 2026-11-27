@@ -191,9 +191,20 @@ final class SshConsoleController extends Controller
             }
 
             if (function_exists('session_write_close')) {
-                try { @session_write_close(); } catch (Throwable) {}
+                try {
+                    @session_write_close();
+                } catch (Throwable) {
+                }
             }
-            try { if (app()->has('session.store')) { $s = app('session.store'); if (method_exists($s, 'save')) { @$s->save(); } } } catch (Throwable) {}
+            try {
+                if (app()->has('session.store')) {
+                    $s = app('session.store');
+                    if (method_exists($s, 'save')) {
+                        @$s->save();
+                    }
+                }
+            } catch (Throwable) {
+            }
 
             @ob_implicit_flush(true);
             // Do not ob_end_clean() here — Symfony's StreamedResponse already
@@ -217,7 +228,10 @@ final class SshConsoleController extends Controller
 
             // Prime with 64K so headers + first prompt flush immediately even on Laragon.
             echo str_repeat(' ', 65536)."\n";
-            try { @flush(); } catch (Throwable) {}
+            try {
+                @flush();
+            } catch (Throwable) {
+            }
 
             $ssh = null;
             try {
@@ -269,7 +283,10 @@ final class SshConsoleController extends Controller
                 if ($current !== null && $current->status === 'opened') {
                     $current->finalize('closed');
                 }
-                try { Cache::forget($streamLockKey); } catch (Throwable) {}
+                try {
+                    Cache::forget($streamLockKey);
+                } catch (Throwable) {
+                }
             }
         }, 200, [
             'Content-Type' => 'application/x-ndjson',

@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Security;
 
+use App\Http\Middleware\AdminMiddleware;
+use App\Http\Middleware\GateTicketApiVisibility;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
@@ -137,8 +139,8 @@ class ApiRequiresAuthorizationTest extends TestCase
             $hasGate = (bool) array_filter($middleware, fn ($m) => is_string($m) && (
                 str_starts_with($m, 'permission:')
                 || str_starts_with($m, 'role:')
-                || $m === \App\Http\Middleware\AdminMiddleware::class
-                || $m === \App\Http\Middleware\GateTicketApiVisibility::class
+                || $m === AdminMiddleware::class
+                || $m === GateTicketApiVisibility::class
             ));
 
             if (! $hasGate) {

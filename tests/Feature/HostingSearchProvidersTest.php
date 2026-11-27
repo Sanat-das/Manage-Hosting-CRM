@@ -15,7 +15,6 @@ use App\Services\Search\GlobalSearchService;
 use App\Services\Search\Providers\DomainSearchProvider;
 use App\Services\Search\Providers\HostingAccountSearchProvider;
 use App\Services\Search\Providers\ServerSearchProvider;
-use App\Services\Search\Providers\ServiceInstanceSearchProvider;
 use App\Services\Search\Providers\SslCertificateSearchProvider;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -97,10 +96,10 @@ class HostingSearchProvidersTest extends TestCase
         $this->assertSame(route('admin.servers.show', $server), $group['results'][0]['url']);
     }
 
-    public function test_a_service_instance_is_found_by_its_service_tag_and_links_to_its_show_page(): void
+    public function test_a_service_instance_tag_no_longer_yields_a_service_instances_group(): void
     {
         $customer = $this->makeCustomer();
-        $instance = ServiceInstance::create([
+        ServiceInstance::create([
             'customer_id' => $customer->id,
             'service_tag' => 'svc-acme-0001',
             'username' => 'acme',
@@ -108,20 +107,15 @@ class HostingSearchProvidersTest extends TestCase
             'status' => 'active',
         ]);
 
-        // `admin` is the seeded role that holds service-instances.view.
+        // The Service Instances screen and its search provider were removed;
+        // the hosting groups are what remain for this viewer.
         $user = $this->panelUser('admin');
         $service = $this->service();
-        $permissions = $service->permissionNames($user);
 
-        $this->assertContains('service-instances.view', $permissions);
+        $groups = $service->groups($service->permissionNames($user), 'svc-acme-0001', 5);
 
-        $groups = $service->groups($permissions, 'svc-acme-0001', 5);
-        $group = $this->group($groups, 'service-instances');
-
-        $this->assertNotNull($group);
-        $this->assertCount(1, $group['results']);
-        $this->assertSame('svc-acme-0001', $group['results'][0]['label']);
-        $this->assertSame(route('admin.service-instances.show', $instance), $group['results'][0]['url']);
+        $this->assertNull($this->group($groups, 'service-instances'));
+        $this->assertNotContains('service-instances', array_column($groups, 'key'));
     }
 
     // --- wildcard escaping --------------------------------------------------
@@ -161,7 +155,6 @@ class HostingSearchProvidersTest extends TestCase
     private function service(): GlobalSearchService
     {
         return new GlobalSearchService([
-            ServiceInstanceSearchProvider::class,
             HostingAccountSearchProvider::class,
             ServerSearchProvider::class,
             DomainSearchProvider::class,

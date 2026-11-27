@@ -81,15 +81,15 @@ final class DirectAdmin extends AbstractPanelModule implements TestableServerMod
                 latencyMs: $latency,
                 // Todo 13: error-only raw — the user list never persists;
                 // the extracted count + provenance do.
-                meta: static::capMeta(array_merge(
+                meta: self::capMeta(array_merge(
                     ['user_count' => $userCount],
-                    static::successProvenance('CMD_API_SHOW_ALL_USERS'),
+                    self::successProvenance('CMD_API_SHOW_ALL_USERS'),
                 )),
             );
         } catch (PanelException $e) {
             $latency = (int) (microtime(true) * 1000) - $start;
 
-            return ServerConnectionResult::fail($e->getMessage(), $latency, static::errorMeta($e->getMessage()));
+            return ServerConnectionResult::fail($e->getMessage(), $latency, self::errorMeta($e->getMessage()));
         }
     }
 
@@ -124,7 +124,7 @@ final class DirectAdmin extends AbstractPanelModule implements TestableServerMod
                 ipAddress: (string) $server->ip_address,
                 totalAccounts: $totalAccounts,
                 latencyMs: $latency,
-                meta: static::successProvenance(
+                meta: self::successProvenance(
                     'CMD_API_SHOW_ALL_USERS',
                     null,
                     $origin !== '' ? $origin : null,
@@ -139,7 +139,7 @@ final class DirectAdmin extends AbstractPanelModule implements TestableServerMod
                 ipAddress: (string) $server->ip_address,
                 totalAccounts: 0,
                 latencyMs: $latency,
-                meta: static::errorMeta($e->getMessage()),
+                meta: self::errorMeta($e->getMessage()),
             );
         }
     }

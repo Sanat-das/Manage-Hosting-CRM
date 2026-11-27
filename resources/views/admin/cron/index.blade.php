@@ -53,10 +53,10 @@
             'when' => 'Runs daily at 03:30',
             'icon' => 'bi bi-exclamation-triangle',
         ],
-        'reports:send-scheduled --days=7' => [
-            'what' => 'Sends scheduled weekly reports to admins who opted in',
+        'reports:send-scheduled --days=1' => [
+            'what' => 'Sends scheduled daily reports to admins who opted in',
             'why' => 'Keeps management informed without manual exports.',
-            'when' => 'Runs weekly on Monday at 06:00',
+            'when' => 'Runs daily at 06:00',
             'icon' => 'bi bi-bar-chart',
         ],
         'domains:sync-pricing' => [

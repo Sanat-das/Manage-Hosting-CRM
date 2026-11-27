@@ -77,7 +77,7 @@ final class PanelAccessTest extends TestCase
         $this->assertSame(
             [],
             $reachable,
-            'A panel user holding no permissions reached: ' . implode(', ', $reachable)
+            'A panel user holding no permissions reached: '.implode(', ', $reachable)
         );
     }
 

@@ -65,7 +65,9 @@ class CustomerController extends Controller
         if ($request->has('phone_code') || $request->has('phone_number')) {
             $code = trim((string) $request->input('phone_code', ''));
             $number = trim((string) $request->input('phone_number', ''));
-            if ($code === '' && $number !== '') $code = '+91';
+            if ($code === '' && $number !== '') {
+                $code = '+91';
+            }
             $request->merge(['phone' => $number !== '' ? trim($code.' '.$number) : $code]);
         }
         $validated = $request->validate([
@@ -143,7 +145,9 @@ class CustomerController extends Controller
         if ($request->has('phone_code') || $request->has('phone_number')) {
             $code = trim((string) $request->input('phone_code', ''));
             $number = trim((string) $request->input('phone_number', ''));
-            if ($code === '' && $number !== '') $code = '+91';
+            if ($code === '' && $number !== '') {
+                $code = '+91';
+            }
             $request->merge(['phone' => $number !== '' ? trim($code.' '.$number) : $code]);
         }
         $validated = $request->validate([
@@ -169,7 +173,9 @@ class CustomerController extends Controller
             $userData = array_intersect_key($validated, array_flip(['first_name', 'last_name', 'email', 'phone', 'company', 'address', 'address_line1', 'address_line2', 'city', 'state', 'postcode', 'country']));
             if (isset($validated['address_line1']) || isset($validated['city']) || isset($validated['state'])) {
                 $legacy = collect([$validated['address_line1'] ?? $customer->user->address_line1, $validated['address_line2'] ?? $customer->user->address_line2, $validated['city'] ?? $customer->user->city, $validated['state'] ?? $customer->user->state, $validated['postcode'] ?? $customer->user->postcode, $validated['country'] ?? $customer->user->country])->filter()->implode(', ');
-                if ($legacy !== '') $userData['address'] = $legacy;
+                if ($legacy !== '') {
+                    $userData['address'] = $legacy;
+                }
             }
             if (isset($validated['status'])) {
                 $userData['status'] = $validated['status'] === 'active' ? 'active' : 'inactive';

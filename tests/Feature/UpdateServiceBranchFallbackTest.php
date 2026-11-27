@@ -107,7 +107,7 @@ final class UpdateServiceBranchFallbackTest extends TestCase
 
             if (str_contains($cmd, 'rev-list HEAD..')) {
                 foreach ($existingRefs as $ref) {
-                    if (str_contains($cmd, 'HEAD..' . $ref . ' ')) {
+                    if (str_contains($cmd, 'HEAD..'.$ref.' ')) {
                         return $this->procOk((string) $behind);
                     }
                 }

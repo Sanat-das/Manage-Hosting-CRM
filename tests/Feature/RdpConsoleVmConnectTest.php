@@ -363,11 +363,11 @@ final class RdpConsoleVmConnectTest extends TestCase
         $account = $this->makeHypervAccount($this->makeServer());
 
         $html = (string) $this->actingAsWithPermissions(['hosting.view', 'hosting.edit', 'hosting.manage'])
-            ->get(route('admin.hosting.show', $account))
+            ->get(route('admin.hosting.edit', ['hostingAccount' => $account, 'tab' => 'lifecycle']))
             ->assertOk()
             ->getContent();
 
-        $this->assertStringContainsString('VM Console', $html);
+        $this->assertStringContainsString('Open console', $html);
         $this->assertStringContainsString(
             route('admin.rdp-console.vmConsole', $account),
             $html,
@@ -383,11 +383,11 @@ final class RdpConsoleVmConnectTest extends TestCase
         $account = $this->makeHypervAccount($this->makeServer());
 
         $html = (string) $this->actingAsWithPermissions(['hosting.view', 'hosting.edit'])
-            ->get(route('admin.hosting.show', $account))
+            ->get(route('admin.hosting.edit', ['hostingAccount' => $account, 'tab' => 'lifecycle']))
             ->assertOk()
             ->getContent();
 
-        $this->assertStringNotContainsString('VM Console', $html);
+        $this->assertStringNotContainsString('Open console', $html);
         $this->assertStringNotContainsString('/rdp-console/vm-console', $html);
     }
 
@@ -400,13 +400,13 @@ final class RdpConsoleVmConnectTest extends TestCase
         $account = $this->makeHypervAccount($server);
 
         $html = (string) $this->actingAsWithPermissions(['hosting.view', 'hosting.edit', 'hosting.manage'])
-            ->get(route('admin.hosting.show', $account))
+            ->get(route('admin.hosting.edit', ['hostingAccount' => $account, 'tab' => 'lifecycle']))
             ->assertOk()
             ->getContent();
 
         // Offered but disabled — and the reason is visible text, not just a
         // title, because a disabled button is not focusable.
-        $this->assertStringContainsString('VM Console', $html);
+        $this->assertStringContainsString('Open console', $html);
         $this->assertStringNotContainsString('/rdp-console/vm-console', $html, 'A disabled console must not link.');
         $this->assertStringContainsString('No Hyper-V host administrator credentials are configured for this service.', $html);
     }

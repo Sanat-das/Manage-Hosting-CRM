@@ -53,7 +53,7 @@ return new class extends Migration
                 // Enforce NOT NULL — driver-aware
                 // On sqlite, changing nullability recreates table and drops old CHECK
                 // On mysql, it alters column definition
-                Schema::table('servers', function (Blueprint $table) use ($driver) {
+                Schema::table('servers', function (Blueprint $table) {
                     $table->string('server_type', 50)->nullable(false)->change();
                 });
 
@@ -207,7 +207,7 @@ return new class extends Migration
                     // Drop foreign key first if exists (driver aware)
                     try {
                         $table->dropForeign(['module_id']);
-                    } catch (\Throwable $e) {
+                    } catch (Throwable $e) {
                         // ignore if constraint missing (sqlite)
                     }
                     $table->dropColumn('module_id');

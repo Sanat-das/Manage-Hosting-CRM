@@ -167,7 +167,7 @@ final class ModuleRequiredOptions
      * call this with ($product->provisioning_module, $attachedKeys) to avoid
      * reloading relations. Comparison is case-insensitive.
      *
-     * @param list<string> $attachedKeys
+     * @param  list<string>  $attachedKeys
      * @return list<string>
      */
     public static function missingKeysFor(string $moduleSlug, array $attachedKeys): array
@@ -202,7 +202,7 @@ final class ModuleRequiredOptions
      * A key is missing when it is absent or blank (empty string after trim).
      * Comparison is case-insensitive; canonical keys are lowercase.
      *
-     * @param array<string, mixed> $config
+     * @param  array<string, mixed>  $config
      * @return list<string>
      */
     public static function missingConfigKeys(array $config, string $moduleSlug): array
@@ -226,11 +226,13 @@ final class ModuleRequiredOptions
 
             if ($value === null) {
                 $missing[] = $key;
+
                 continue;
             }
 
             if (is_string($value) && trim($value) === '') {
                 $missing[] = $key;
+
                 continue;
             }
 

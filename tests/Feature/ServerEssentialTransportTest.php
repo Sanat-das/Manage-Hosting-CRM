@@ -26,7 +26,7 @@ final class ServerEssentialTransportTest extends TestCase
 
     private function makeServer(array $overrides = []): Server
     {
-        ++self::$seq;
+        self::$seq++;
 
         return Server::create(array_merge([
             'name' => 'Essential Transport Srv '.self::$seq,

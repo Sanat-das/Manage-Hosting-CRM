@@ -37,6 +37,7 @@ final class HypervTemplateCatalog
             if ($c !== 0) {
                 return $c;
             }
+
             return strcmp((string) $a['name'], (string) $b['name']);
         });
 
@@ -94,7 +95,6 @@ final class HypervTemplateCatalog
     /**
      * Sanitize allowed_templates list: trim, drop blanks, dedupe case-exact, cap 50, each max 64.
      *
-     * @param  mixed  $raw
      * @return list<string>
      */
     public static function sanitizeAllowed(mixed $raw): array

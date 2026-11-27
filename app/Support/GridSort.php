@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 /**
@@ -31,14 +32,14 @@ class GridSort
 
             if ($sort === '' || ! isset($allowed[$sort])) {
                 if ($defaultColumn !== null && isset($allowed[$defaultColumn])) {
-                    \App\Support\GridSort::applySort($this, $allowed[$defaultColumn], $defaultDirection);
+                    GridSort::applySort($this, $allowed[$defaultColumn], $defaultDirection);
                 }
 
                 return $this;
             }
 
             $definition = $allowed[$sort];
-            \App\Support\GridSort::applySort($this, $definition, $direction);
+            GridSort::applySort($this, $definition, $direction);
 
             return $this;
         });
@@ -66,12 +67,12 @@ class GridSort
 
             // Generic guard: if the relation looks like a single word, infer the FK as {relation}_id.
             // For deeper or mismatched FKs the caller should use a Closure instead.
-            $foreignKey = Str::snake($relation) . '_id';
+            $foreignKey = Str::snake($relation).'_id';
 
             // Validate the foreign key column actually exists on the parent table before using the subquery path.
             // If we cannot infer the FK safely, fall back to a plain orderBy on the relation-less column.
             try {
-                $hasFk = \Illuminate\Support\Facades\Schema::hasColumn($table, $foreignKey);
+                $hasFk = Schema::hasColumn($table, $foreignKey);
             } catch (\Throwable) {
                 $hasFk = false;
             }

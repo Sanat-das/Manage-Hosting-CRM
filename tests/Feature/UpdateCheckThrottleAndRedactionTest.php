@@ -105,7 +105,7 @@ final class UpdateCheckThrottleAndRedactionTest extends TestCase
     {
         $service = $this->gitService();
 
-        $first  = $service->check();
+        $first = $service->check();
         $second = $service->check();
 
         $this->assertSame('up_to_date', $first['status']);
@@ -145,7 +145,7 @@ final class UpdateCheckThrottleAndRedactionTest extends TestCase
     {
         $service = $this->gitService(fetchSucceeds: false);
 
-        $first  = $service->check();
+        $first = $service->check();
         $second = $service->check();
 
         $this->assertSame('fetch_failed', $first['status']);

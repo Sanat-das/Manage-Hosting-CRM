@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\Customer;
+use App\Models\HostingAccount;
 use App\Models\Permission;
+use App\Models\Product;
 use App\Models\Role;
 use App\Models\ServiceInstance;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 /**
@@ -44,19 +47,50 @@ final class ServiceProvisionStatusTest extends TestCase
             'status' => 'active',
         ]);
 
-        return ServiceInstance::create(array_merge([
+        $orderId = random_int(100000, 999999);
+        $service = ServiceInstance::create(array_merge([
             'customer_id' => $customer->id,
+            'order_id' => $orderId,
             'service_tag' => 'SVC-'.random_int(100000, 999999),
             'username' => 'ord'.random_int(1, 999),
             'provisioning_method' => 'proxmox',
             'status' => 'pending',
         ], $overrides));
+
+        HostingAccount::create([
+            'customer_id' => $customer->id,
+            'product_id' => Product::create(['name' => 'Hosting '.uniqid(), 'price' => 50])->id,
+            'order_id' => $orderId,
+            'status' => 'active',
+        ]);
+
+        return $service;
+    }
+
+    /**
+     * Read-only lookup mirroring HostingController::resolveServiceInstance():
+     * order id first, then the HOST-<id> tag.
+     */
+    private function hostingFor(ServiceInstance $service): HostingAccount
+    {
+        if ($service->order_id !== null) {
+            $account = HostingAccount::where('order_id', $service->order_id)->first();
+            if ($account !== null) {
+                return $account;
+            }
+        }
+
+        if (preg_match('/^HOST-(\d+)$/', (string) $service->service_tag, $match) === 1) {
+            return HostingAccount::findOrFail((int) $match[1]);
+        }
+
+        throw new \RuntimeException('No hosting account is linked to service '.$service->id);
     }
 
     public function test_the_column_exists_and_is_fillable(): void
     {
         $this->assertTrue(
-            \Illuminate\Support\Facades\Schema::hasColumn('service_instances', 'provision_status'),
+            Schema::hasColumn('service_instances', 'provision_status'),
             'The provision_status column must exist — the service screen and list filter depend on it.',
         );
 
@@ -70,12 +104,12 @@ final class ServiceProvisionStatusTest extends TestCase
     {
         $service = $this->service();
 
-        $this->actingAs($this->adminWith(['service-instances.manage']))
-            ->put(route('admin.service-instances.update', $service), [
+        $this->actingAs($this->adminWith(['hosting.edit']))
+            ->put(route('admin.hosting.service-status', $this->hostingFor($service)), [
                 'status' => 'active',
                 'provision_status' => 'provisioned',
             ])
-            ->assertRedirect(route('admin.service-instances.show', $service))
+            ->assertRedirect(route('admin.hosting.edit', $this->hostingFor($service)).'?tab=lifecycle')
             ->assertSessionHas('success');
 
         $fresh = $service->fresh();
@@ -87,8 +121,8 @@ final class ServiceProvisionStatusTest extends TestCase
     {
         $service = $this->service();
 
-        $this->actingAs($this->adminWith(['service-instances.manage']))
-            ->put(route('admin.service-instances.update', $service), [
+        $this->actingAs($this->adminWith(['hosting.edit']))
+            ->put(route('admin.hosting.service-status', $this->hostingFor($service)), [
                 'provision_status' => 'nonsense',
             ])
             ->assertSessionHasErrors('provision_status');
@@ -99,11 +133,11 @@ final class ServiceProvisionStatusTest extends TestCase
     public function test_the_provision_status_constant_covers_what_the_controller_accepts(): void
     {
         $service = $this->service();
-        $admin = $this->adminWith(['service-instances.manage']);
+        $admin = $this->adminWith(['hosting.edit']);
 
         foreach (ServiceInstance::PROVISION_STATUSES as $value) {
             $this->actingAs($admin)
-                ->put(route('admin.service-instances.update', $service), ['provision_status' => $value])
+                ->put(route('admin.hosting.service-status', $this->hostingFor($service)), ['provision_status' => $value])
                 ->assertSessionHasNoErrors();
 
             $this->assertSame($value, $service->fresh()->provision_status);
@@ -118,8 +152,8 @@ final class ServiceProvisionStatusTest extends TestCase
         $this->service(['provision_status' => 'provisioned']);
         $this->service(['provision_status' => 'failed']);
 
-        $this->actingAs($this->adminWith(['service-instances.view']))
-            ->get(route('admin.service-instances.index', ['provision_status' => 'failed']))
+        $this->actingAs($this->adminWith(['hosting.view']))
+            ->get(route('admin.hosting.index', ['provision_status' => 'failed']))
             ->assertOk();
     }
 
@@ -127,10 +161,10 @@ final class ServiceProvisionStatusTest extends TestCase
     {
         $service = $this->service(['status' => 'active', 'provision_status' => 'provisioned']);
 
-        $this->actingAs($this->adminWith(['service-instances.view']))
-            ->get(route('admin.service-instances.show', $service))
+        $this->actingAs($this->adminWith(['hosting.view', 'hosting.edit']))
+            ->get(route('admin.hosting.edit', $this->hostingFor($service)).'?tab=lifecycle')
             ->assertOk()
-            ->assertSee('Provision Status', false)
+            ->assertSee('Provision status', false)
             ->assertSee('provisioned', false);
     }
 }

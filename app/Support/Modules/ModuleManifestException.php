@@ -7,6 +7,4 @@ namespace App\Support\Modules;
 /**
  * Thrown when a module.json is missing, unreadable, or fails validation.
  */
-class ModuleManifestException extends \RuntimeException
-{
-}
+class ModuleManifestException extends \RuntimeException {}

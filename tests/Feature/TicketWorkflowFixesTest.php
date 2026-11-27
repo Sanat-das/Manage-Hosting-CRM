@@ -9,6 +9,7 @@ use App\Models\TicketDepartment;
 use App\Models\User;
 use App\Notifications\TicketCreatedNotification;
 use App\Notifications\TicketReplyNotification;
+use App\Services\TicketMailParser;
 use App\Services\TicketService;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -157,7 +158,7 @@ class TicketWorkflowFixesTest extends TestCase
             ['line twelve.'],
         ));
 
-        $stripped = app(\App\Services\TicketMailParser::class)->stripQuotedText($body);
+        $stripped = app(TicketMailParser::class)->stripQuotedText($body);
 
         $this->assertStringContainsString('first thing', $stripped);
         $this->assertStringContainsString('line twelve', $stripped);
@@ -168,7 +169,7 @@ class TicketWorkflowFixesTest extends TestCase
     {
         $body = "Please take a look.\n-- \nJane Doe\nAcme Ltd\n+44 1234 567890";
 
-        $stripped = app(\App\Services\TicketMailParser::class)->stripQuotedText($body);
+        $stripped = app(TicketMailParser::class)->stripQuotedText($body);
 
         $this->assertSame('Please take a look.', $stripped);
     }

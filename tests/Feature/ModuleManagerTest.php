@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\Module;
-use App\Models\ModuleLog;
 use App\Services\Modules\ModuleManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\InteractsWithModuleFixtures;
@@ -18,8 +17,8 @@ use Tests\TestCase;
  */
 class ModuleManagerTest extends TestCase
 {
-    use RefreshDatabase;
     use InteractsWithModuleFixtures;
+    use RefreshDatabase;
 
     private ModuleManager $manager;
 

@@ -28,7 +28,7 @@ final class ServerEssentialViewModelTest extends TestCase
 
     private function makeServer(array $overrides = []): Server
     {
-        ++self::$seq;
+        self::$seq++;
 
         return Server::create(array_merge([
             'name' => 'Essential VM Srv '.self::$seq,
@@ -41,7 +41,7 @@ final class ServerEssentialViewModelTest extends TestCase
 
     private function makeLocalAccounts(Server $server, int $count): void
     {
-        for ($i = 0; $i < $count; ++$i) {
+        for ($i = 0; $i < $count; $i++) {
             HostingAccount::create([
                 'customer_id' => 1000 + self::$seq * 10 + $i,
                 'product_id' => 2000 + $i,

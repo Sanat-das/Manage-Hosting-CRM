@@ -19,6 +19,7 @@ use App\Models\User;
 use App\Services\Provisioning\VmBuildDispatcher;
 use App\Services\Provisioning\VmStatusPresenter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
@@ -28,7 +29,9 @@ class HypervStrandedBuildRecoveryTest extends TestCase
     use RefreshDatabase;
 
     private const VM = 'testvm1';
+
     private const GUID = '11111111-2222-3333-4444-555555555555';
+
     private const VHD = 'C:\\VMs\\testvm1.vhdx';
 
     // ────────── a: stale running is ignored and dispatch reconciles ──────────
@@ -191,6 +194,7 @@ class HypervStrandedBuildRecoveryTest extends TestCase
             if (str_contains($body, 'Get-VM')) {
                 return Http::response(['exists' => false]);
             }
+
             return Http::response(['error' => 'unexpected host call'], 500);
         });
 
@@ -280,7 +284,7 @@ class HypervStrandedBuildRecoveryTest extends TestCase
         $this->assertFalse($failed->fresh()->isStaleRunning(), 'Non-running status must never be stale');
 
         // Null created_at tolerance — use raw DB insert to bypass Eloquent timestamp
-        $id = \Illuminate\Support\Facades\DB::table('provisioning_events')->insertGetId([
+        $id = DB::table('provisioning_events')->insertGetId([
             'service_instance_id' => null,
             'hosting_account_id' => $account->id,
             'event_type' => 'provision',

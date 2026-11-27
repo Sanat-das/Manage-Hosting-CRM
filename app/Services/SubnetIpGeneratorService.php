@@ -110,10 +110,12 @@ class SubnetIpGeneratorService
         for ($long = $first; $long <= $last; $long++) {
             if ($gatewayLong !== null && $long === $gatewayLong) {
                 $skipped++;
+
                 continue;
             }
             if (isset($existingLongs[$long])) {
                 $skipped++;
+
                 continue;
             }
             $rows[] = [

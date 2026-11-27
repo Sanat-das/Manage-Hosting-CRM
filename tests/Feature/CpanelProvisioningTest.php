@@ -15,13 +15,13 @@ use App\Models\ServerGroup;
 use App\Models\ServerGroupMember;
 use App\Models\ServiceInstance;
 use App\Models\User;
+use App\Modules\Cpanel\Cpanel;
 use App\Services\OrderService;
 use App\Services\Provisioning\ServerAllocator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
-use App\Modules\Cpanel\Cpanel;
 use Tests\TestCase;
 
 /**

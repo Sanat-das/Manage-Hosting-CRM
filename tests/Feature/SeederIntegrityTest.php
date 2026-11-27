@@ -11,6 +11,7 @@ use Database\Seeders\AdminLteRbacSeeder;
 use Database\Seeders\Demo\DummyDataConfig;
 use Database\Seeders\InitialDataSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
@@ -123,7 +124,7 @@ final class SeederIntegrityTest extends TestCase
      * Walk a menu tree and push every string `can` value into $out.
      *
      * @param  array<int|string, mixed>  $items
-     * @param  list<string>              $out
+     * @param  list<string>  $out
      */
     private function collectCanKeysRecursive(array $items, array &$out): void
     {
@@ -302,8 +303,8 @@ final class SeederIntegrityTest extends TestCase
         $this->assertSame(
             [],
             $missing,
-            'Missing permissions in adminlte_permissions (seed inventory is stale): [' . implode(', ', $missing) . '] — '
-                . 'collected from routes/**/*.php and config/adminlte.php but not present in adminlte_permissions table.'
+            'Missing permissions in adminlte_permissions (seed inventory is stale): ['.implode(', ', $missing).'] — '
+                .'collected from routes/**/*.php and config/adminlte.php but not present in adminlte_permissions table.'
         );
 
         $this->assertSame(
@@ -316,7 +317,7 @@ final class SeederIntegrityTest extends TestCase
         $adminRole = Role::where('name', 'admin')->first();
         $this->assertNotNull($adminRole, 'Role [admin] does not exist after seeding.');
 
-        /** @var \Illuminate\Support\Collection<int, string> $adminPermissionNames */
+        /** @var Collection<int, string> $adminPermissionNames */
         $adminPermissionNames = $adminRole->permissions()->pluck('name');
         $adminSet = $adminPermissionNames->all();
 
@@ -326,7 +327,7 @@ final class SeederIntegrityTest extends TestCase
             [],
             $ungranted,
             'Permissions not granted to admin role (pivot adminlte_permission_role is incomplete): ['
-                . implode(', ', $ungranted) . '] — every route/menu permission must be attached to role admin.'
+                .implode(', ', $ungranted).'] — every route/menu permission must be attached to role admin.'
         );
     }
 
@@ -387,7 +388,7 @@ final class SeederIntegrityTest extends TestCase
             [],
             $undeclared,
             'Permissions present in adminlte_permissions but not declared in AdminLteRbacSeeder::$permissions: ['
-                . implode(', ', $undeclared) . '] — inventory must be exhaustive.'
+                .implode(', ', $undeclared).'] — inventory must be exhaustive.'
         );
 
         // No permission in the inventory may be missing from the DB.
@@ -397,7 +398,7 @@ final class SeederIntegrityTest extends TestCase
             [],
             $notSeeded,
             'Permissions declared in AdminLteRbacSeeder::$permissions but not present in adminlte_permissions table after seeding: ['
-                . implode(', ', $notSeeded) . ']'
+                .implode(', ', $notSeeded).']'
         );
 
         // Admin role is superuser — must hold every permission that exists.
@@ -442,7 +443,7 @@ final class SeederIntegrityTest extends TestCase
             [],
             $ungranted,
             'Installer seeder order (AdminLteRbacSeeder then InitialDataSeeder) left the admin role without ['
-                . implode(', ', $ungranted) . '] — the two seeders disagree about the permission inventory.'
+                .implode(', ', $ungranted).'] — the two seeders disagree about the permission inventory.'
         );
     }
 
@@ -478,8 +479,8 @@ final class SeederIntegrityTest extends TestCase
         $this->assertSame(
             [],
             $unseeded,
-            'Roles assignable in the Users form but absent from adminlte_roles: [' . implode(', ', $unseeded)
-                . '] — UserController::syncAdminlteRoles() will sync those users to an empty pivot.'
+            'Roles assignable in the Users form but absent from adminlte_roles: ['.implode(', ', $unseeded)
+                .'] — UserController::syncAdminlteRoles() will sync those users to an empty pivot.'
         );
     }
 
@@ -500,7 +501,7 @@ final class SeederIntegrityTest extends TestCase
         foreach (User::where('role', '!=', 'client')->with('roles')->get() as $user) {
             if (! $user->roles->pluck('name')->contains($user->role)) {
                 $mismatched[] = "{$user->email} (column={$user->role}, pivot=["
-                    . $user->roles->pluck('name')->implode(',') . '])';
+                    .$user->roles->pluck('name')->implode(',').'])';
             }
         }
 
@@ -508,7 +509,7 @@ final class SeederIntegrityTest extends TestCase
             [],
             $mismatched,
             "Seeded users whose adminlte_role_user pivot disagrees with users.role:\n  "
-                . implode("\n  ", $mismatched)
+                .implode("\n  ", $mismatched)
         );
     }
 
@@ -542,8 +543,8 @@ final class SeederIntegrityTest extends TestCase
         $this->assertSame(
             [],
             $drift,
-            "Permission labels in the DB disagree with AdminLteRbacSeeder:\n  " . implode("\n  ", $drift)
-                . "\n(a migration created the row first and firstOrCreate never updates a label)"
+            "Permission labels in the DB disagree with AdminLteRbacSeeder:\n  ".implode("\n  ", $drift)
+                ."\n(a migration created the row first and firstOrCreate never updates a label)"
         );
     }
 
@@ -574,7 +575,7 @@ final class SeederIntegrityTest extends TestCase
         $this->assertSame(
             [],
             $short,
-            "Tables below their DummyDataConfig::ROWS minimum:\n  " . implode("\n  ", $short)
+            "Tables below their DummyDataConfig::ROWS minimum:\n  ".implode("\n  ", $short)
         );
     }
 }

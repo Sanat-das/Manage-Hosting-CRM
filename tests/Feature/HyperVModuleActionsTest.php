@@ -296,7 +296,7 @@ class HyperVModuleActionsTest extends TestCase
 
     // ───────────────────────── admin UI + controller guards ─────────────────────────
 
-    public function test_hosting_show_renders_hyperv_power_buttons_with_typed_confirms(): void
+    public function test_hosting_edit_lifecycle_renders_hyperv_machine_controls_with_typed_confirms(): void
     {
         $product = Product::create(['name' => 'HV', 'price' => 50]);
         ProductModule::create([
@@ -308,21 +308,44 @@ class HyperVModuleActionsTest extends TestCase
             'host_name' => 'hv-demo-01',
         ]);
 
-        $this->actingAsAdminWith(['hosting.view'])
-            ->get(route('admin.hosting.show', $account))
+        // Before a VM exists the descriptor enables create and discloses every
+        // other machine verb as disabled, with the presenter's reason.
+        $html = $this->actingAsAdminWith(['hosting.view', 'hosting.edit'])
+            ->get(route('admin.hosting.edit', $account).'?tab=lifecycle')
             ->assertOk()
-            ->assertSee('hv-create-', false)
-            ->assertSee('hv-start-', false)
-            ->assertSee('data-hv-action="stop"', false)
-            ->assertSee('hv-restart-', false)
-            ->assertSee('hv-delete-', false)
-            ->assertSee('>Start<', false)
-            ->assertSee('>Stop<', false)
-            ->assertSee('>Restart<', false)
-            ->assertSee('>Delete<', false)
-            ->assertSee('hv-demo-01')
-            ->assertSee('name="delete_vhd"', false)
-            ->assertDontSee('Unsuspend');
+            ->getContent();
+
+        $this->assertStringContainsString('data-service-controls', $html);
+        $this->assertStringContainsString('data-sc-action="create"', $html);
+        $this->assertStringContainsString('data-sc-form-action="create"', $html);
+        $this->assertStringContainsString('name="start_after_create"', $html);
+        $this->assertStringContainsString('Start the machine after it is created', $html);
+        $this->assertStringContainsString('data-confirm-expected="hv-demo-01"', $html);
+        $this->assertStringContainsString('hv-demo-01', $html);
+        $this->assertStringContainsString('data-sc-unavailable', $html);
+        foreach (['Start VM', 'Stop VM', 'Restart VM', 'Delete VM', 'Reset password'] as $label) {
+            $this->assertStringContainsString($label, $html);
+        }
+        $this->assertStringContainsString('VM is not created on the host yet.', $html);
+
+        // With a recorded, stopped VM the destructive verb becomes enabled and
+        // opens a typed-confirm view keyed to the host name.
+        [$vmAccount] = $this->hostingWithHyperV(withPanelAccount: true, hostingStatus: 'suspended');
+        $hostState = 'Off';
+        $this->fakeHost($hostState);
+        $vmHtml = $this->actingAsAdminWith(['hosting.view', 'hosting.edit'])
+            ->get(route('admin.hosting.edit', $vmAccount).'?tab=lifecycle')
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('data-sc-action="delete"', $vmHtml);
+        $this->assertStringContainsString('data-sc-view="delete"', $vmHtml);
+        $this->assertStringContainsString('data-sc-confirm-input', $vmHtml);
+        $this->assertStringContainsString('data-sc-confirm-submit', $vmHtml);
+        $this->assertStringContainsString('name="delete_vhd"', $vmHtml);
+        $this->assertStringContainsString('to confirm this action.', $vmHtml);
+        $this->assertStringContainsString('data-confirm-expected="'.$vmAccount->host_name.'"', $vmHtml);
+        $this->assertStringNotContainsString('Unsuspend', $vmHtml);
     }
 
     public function test_module_action_restart_rejects_a_wrong_confirmation(): void

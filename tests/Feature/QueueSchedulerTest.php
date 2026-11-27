@@ -17,6 +17,7 @@ use App\Models\SslCertificate;
 use App\Models\Ticket;
 use App\Models\User;
 use App\Services\Billing\BillingService;
+use App\Services\Cron\ScheduleInspector;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -411,7 +412,7 @@ class QueueSchedulerTest extends TestCase
 
         Queue::assertPushed(SendEmail::class, function (SendEmail $job) {
             return $job->toEmail === 'ops@example.com'
-                && str_contains($job->subject, 'Business Summary');
+                && str_contains($job->subject, 'Daily Operations Report');
         });
     }
 
@@ -439,5 +440,16 @@ class QueueSchedulerTest extends TestCase
             ->expectsOutputToContain('ssl:check-expiry')
             ->expectsOutputToContain('reports:send-scheduled')
             ->assertExitCode(0);
+    }
+
+    public function test_scheduled_report_runs_daily_at_six_with_a_one_day_window(): void
+    {
+        $event = app(ScheduleInspector::class)->findEvent('reports:send-scheduled --days=1');
+
+        $this->assertNotNull($event, 'routes/console.php no longer declares the daily report schedule.');
+        $this->assertSame('0 6 * * *', $event->expression);
+        $this->assertStringContainsString('reports:send-scheduled --days=1', (string) $event->command);
+        $this->assertTrue((bool) $event->withoutOverlapping);
+        $this->assertTrue((bool) $event->runInBackground);
     }
 }

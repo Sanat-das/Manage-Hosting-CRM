@@ -3,6 +3,7 @@
 use App\Models\Order;
 use App\Services\HostingService;
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -28,8 +29,8 @@ return new class extends Migration
                 foreach ($orders as $order) {
                     try {
                         $hosting->provisionFromOrder($order);
-                    } catch (\Throwable $e) {
-                        \Illuminate\Support\Facades\Log::warning('Could not backfill hosting account', [
+                    } catch (Throwable $e) {
+                        Log::warning('Could not backfill hosting account', [
                             'order_id' => $order->id,
                             'error' => $e->getMessage(),
                         ]);

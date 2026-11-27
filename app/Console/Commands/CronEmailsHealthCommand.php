@@ -2,12 +2,14 @@
 
 namespace App\Console\Commands;
 
+use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
 class CronEmailsHealthCommand extends Command
 {
     protected $signature = 'cron:emails-health';
+
     protected $description = 'Health check for the emails queue cron - shows last drain, queue depth and cron firing';
 
     public function handle(): int
@@ -22,7 +24,7 @@ class CronEmailsHealthCommand extends Command
             $this->line('Health file: '.$healthPath);
             $this->line(json_encode($health, JSON_PRETTY_PRINT));
             if (isset($health['last_run'])) {
-                $age = now()->diffInMinutes(\Carbon\Carbon::parse($health['last_run']));
+                $age = now()->diffInMinutes(Carbon::parse($health['last_run']));
                 if ($age > 10) {
                     $this->warn('Last drain was '.$age.' min ago - cron may not be firing (expected every 1 min)');
                 } else {
@@ -50,7 +52,7 @@ class CronEmailsHealthCommand extends Command
                     $read = min($chunk, $pos);
                     $pos -= $read;
                     fseek($handle, $pos);
-                    $buffer = fread($handle, $read) . $buffer;
+                    $buffer = fread($handle, $read).$buffer;
                     $lines = explode("\n", $buffer);
                 }
                 fclose($handle);

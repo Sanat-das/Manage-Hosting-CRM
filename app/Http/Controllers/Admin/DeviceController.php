@@ -11,12 +11,14 @@ use App\Models\DeviceType;
 use App\Models\InventoryItem;
 use App\Models\IpAddress;
 use App\Models\IpAllocationHistory;
+use App\Models\IpSubnet;
 use App\Models\Manufacturer;
 use App\Models\PortConnection;
 use App\Models\PortConnectionEvent;
 use App\Models\Rack;
 use App\Models\Tag;
 use App\Models\User;
+use App\Models\Vlan;
 use App\Services\Exports\CsvStreamService;
 use App\Services\Inventory\DeviceDeletionService;
 use App\Services\Inventory\InventoryChangeLogger;
@@ -227,9 +229,11 @@ class DeviceController extends Controller
                 $kept = array_values(array_filter($value, fn ($item) => $item !== null && $item !== ''));
                 if ($kept === []) {
                     unset($input[$field]);
+
                     continue;
                 }
                 $input[$field] = count($kept) === 1 ? $kept[0] : $kept;
+
                 continue;
             }
             if ($value === '' || $value === null) {
@@ -385,7 +389,7 @@ class DeviceController extends Controller
 
     public function show(Device $device): View
     {
-        $device->load(['datacenter', 'rack', 'ipAddresses.subnet.vlan', 'tags', 'deviceType.manufacturer']);
+        $device->load(['datacenter', 'rack', 'ipAddresses.subnet.vlan', 'tags', 'deviceType.manufacturer', 'servers' => fn ($query) => $query->orderBy('name')]);
 
         $recentIpHistory = IpAllocationHistory::query()
             ->with('ipAddress')
@@ -471,6 +475,14 @@ class DeviceController extends Controller
             ->orderBy('name')
             ->get();
 
+        $vlans = Vlan::orderBy('vlan_id')
+            ->get(['id', 'name', 'vlan_id'])
+            ->map(fn ($v): array => [
+                'value' => $v->id,
+                'label' => ($v->name ?: 'VLAN '.$v->vlan_id).' ('.$v->vlan_id.')',
+            ])
+            ->all();
+
         return view('admin.devices.show', compact(
             'device',
             'recentIpHistory',
@@ -480,7 +492,7 @@ class DeviceController extends Controller
             'cableEventUsers',
             'history',
             'inventoryItems',
-        ));
+        ) + ['subnets' => IpSubnet::orderBy('subnet_cidr')->get(['id', 'subnet_cidr', 'name']), 'vlans' => $vlans]);
     }
 
     public function edit(Device $device): View
@@ -488,10 +500,20 @@ class DeviceController extends Controller
         $datacenters = Datacenter::orderBy('name')->get();
         $racks = Rack::orderBy('name')->get();
 
+        $vlans = Vlan::orderBy('vlan_id')
+            ->get(['id', 'name', 'vlan_id'])
+            ->map(fn ($v): array => [
+                'value' => $v->id,
+                'label' => ($v->name ?: 'VLAN '.$v->vlan_id).' ('.$v->vlan_id.')',
+            ])
+            ->all();
+
         return view('admin.devices.edit', [
             'device' => $device,
             'linkedIps' => $this->linkedIpsForForm($device),
             'ipTrackingCategories' => Device::IP_TRACKING_TYPES,
+            'subnets' => IpSubnet::orderBy('subnet_cidr')->get(['id', 'subnet_cidr', 'name']),
+            'vlans' => $vlans,
         ] + $this->formOptions($datacenters, $racks));
     }
 

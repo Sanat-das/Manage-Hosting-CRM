@@ -2,26 +2,60 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Exceptions\NoAvailableIpException;
 use App\Http\Controllers\Controller;
+use App\Models\Customer;
 use App\Models\Device;
 use App\Models\HostingAccount;
+use App\Models\InventoryItem;
 use App\Models\IpAddress;
 use App\Models\IpAllocationHistory;
 use App\Models\IpSubnet;
+use App\Models\Server;
+use App\Models\ServiceInstance;
 use App\Models\Vlan;
 use App\Services\IpAssignmentService;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection as SupportCollection;
+use Illuminate\Support\Facades\Route;
 use Illuminate\View\View;
 
 class IpAddressController extends Controller
 {
+    /**
+     * Short owner codes written before the FQCN normalization migration.
+     * Kept so a missed writer cannot break the IPAM screens.
+     *
+     * @var array<string, class-string<Model>>
+     */
+    private const LEGACY_OWNER_TYPES = [
+        'device' => Device::class,
+        'server' => Server::class,
+        'customer' => Customer::class,
+        'service' => ServiceInstance::class,
+    ];
+
+    /**
+     * Owner kinds the IPAM assign form may lease an address to.
+     *
+     * @var array<string, class-string<Model>>
+     */
+    private const ASSIGNABLE_OWNERS = [
+        'hosting_account' => HostingAccount::class,
+        'device' => Device::class,
+        'server' => Server::class,
+        'inventory_item' => InventoryItem::class,
+        'customer' => Customer::class,
+        'service_instance' => ServiceInstance::class,
+    ];
+
     public function index(Request $request): View
     {
         $search = trim((string) $request->query('search'));
@@ -63,8 +97,9 @@ class IpAddressController extends Controller
             ->orderByDesc('id')->paginate(30)->withQueryString();
         $subnets = IpSubnet::orderBy('subnet_cidr')->get();
         $vlans = Vlan::orderBy('vlan_id')->get();
+        $ownerViews = $this->ownerViews($addresses);
 
-        return view('admin.ip_addresses.index', compact('addresses', 'subnets', 'vlans', 'search'));
+        return view('admin.ip_addresses.index', compact('addresses', 'subnets', 'vlans', 'search', 'ownerViews'));
     }
 
     /**
@@ -142,7 +177,8 @@ class IpAddressController extends Controller
      */
     private function searchResultMeta(IpAddress $ip): string
     {
-        $isDeviceAssigned = $ip->assigned_to_type === 'device' && $ip->device?->asset_tag !== null;
+        $isDeviceAssigned = in_array($ip->assigned_to_type, ['device', Device::class], true)
+            && $ip->device?->asset_tag !== null;
 
         $assignment = $ip->device?->asset_tag !== null
             ? 'Asset '.$ip->device->asset_tag
@@ -192,25 +228,47 @@ class IpAddressController extends Controller
     {
         $ipAddress->load(['subnet.vlan', 'subnet.datacenter', 'device']);
 
+        $ownerViews = $this->ownerViews([$ipAddress]);
         $hostingAccounts = HostingAccount::with(['customer.user:id,first_name,last_name,company', 'product:id,name'])
             ->orderByDesc('id')
             ->limit(200)
             ->get();
+        $devices = Device::orderBy('asset_tag')->limit(200)->get(['id', 'asset_tag']);
+        $servers = Server::orderBy('name')->limit(200)->get(['id', 'name']);
+        $inventoryItems = InventoryItem::orderBy('name')->limit(200)->get(['id', 'name', 'asset_tag']);
+        $customers = Customer::with('user:id,first_name,last_name,company')
+            ->orderByDesc('id')
+            ->limit(200)
+            ->get();
+        $serviceInstances = ServiceInstance::orderByDesc('id')->limit(200)->get(['id', 'domain', 'service_tag']);
+
+        $vlans = Vlan::orderBy('vlan_id')
+            ->get(['id', 'name', 'vlan_id'])
+            ->map(fn ($v): array => [
+                'value' => $v->id,
+                'label' => ($v->name ?: 'VLAN '.$v->vlan_id).' ('.$v->vlan_id.')',
+            ])
+            ->all();
 
         $history = IpAllocationHistory::where('ip_address_id', $ipAddress->id)
             ->orderByDesc('changed_at')
             ->limit(20)
             ->get();
 
-        return view('admin.ip_addresses.show', compact('ipAddress', 'hostingAccounts', 'history'));
+        return view('admin.ip_addresses.show', compact(
+            'ipAddress', 'ownerViews', 'hostingAccounts', 'devices', 'servers',
+            'inventoryItems', 'customers', 'serviceInstances', 'vlans', 'history',
+        ));
     }
 
     public function edit(IpAddress $ipAddress): View
     {
+        $ipAddress->load('device');
         $subnets = IpSubnet::orderBy('subnet_cidr')->get();
         $devices = $this->deviceOptions();
+        $ownerViews = $this->ownerViews([$ipAddress]);
 
-        return view('admin.ip_addresses.edit', compact('ipAddress', 'subnets', 'devices'));
+        return view('admin.ip_addresses.edit', compact('ipAddress', 'subnets', 'devices', 'ownerViews'));
     }
 
     public function update(Request $request, IpAddress $ipAddress, IpAssignmentService $service): RedirectResponse
@@ -243,64 +301,43 @@ class IpAddressController extends Controller
     public function assign(Request $request, IpAddress $ipAddress, IpAssignmentService $service): RedirectResponse
     {
         $validated = $request->validate([
-            'hosting_account_id' => ['required', 'integer', 'exists:hosting_accounts,id'],
+            'owner' => ['nullable', 'string', 'max:120', 'regex:/^[a-z_]+:\d+$/'],
+            'hosting_account_id' => ['nullable', 'integer', 'exists:hosting_accounts,id'],
         ]);
 
-        if ($ipAddress->assigned_to_type !== null) {
-            return back()->withErrors(['assign' => "IP {$ipAddress->ip_address} is already assigned to ".class_basename($ipAddress->assigned_to_type)." #{$ipAddress->assigned_to_id}. Release it first."]);
+        $owner = $this->ownerFromAssignmentRequest($validated);
+
+        if ($owner === null) {
+            return back()->withErrors(['assign' => 'Select a valid owner to assign this IP to.'])->withInput();
         }
 
-        $account = HostingAccount::findOrFail($validated['hosting_account_id']);
+        if ($ipAddress->assigned_to_type !== null || $ipAddress->device_id !== null) {
+            $current = $this->ownerViews([$ipAddress])->get($ipAddress->id);
+            $description = $current['type_label'].' '.$current['name'];
+
+            return back()->withErrors(['assign' => "IP {$ipAddress->ip_address} is already assigned to {$description}. Release it first."]);
+        }
+
+        if ($ipAddress->type !== 'available') {
+            return back()->withErrors(['assign' => "IP {$ipAddress->ip_address} is not available for assignment."]);
+        }
 
         try {
-            $service->assignSpecific($account, $ipAddress->id);
-        } catch (NoAvailableIpException $e) {
+            $service->assignToOwner($ipAddress, $owner);
+        } catch (\RuntimeException $e) {
             return back()->withErrors(['assign' => $e->getMessage()]);
         }
 
-        return redirect()->route('admin.ip-addresses.show', $ipAddress)->with('success', "IP {$ipAddress->ip_address} assigned to hosting account #{$account->id} ({$account->domain}). Status is now assigned.");
+        return redirect()->route('admin.ip-addresses.show', $ipAddress)->with('success', "IP {$ipAddress->ip_address} assigned to {$this->ownerDisplayName($owner)}. Status is now assigned.");
     }
 
     public function release(IpAddress $ipAddress, IpAssignmentService $service): RedirectResponse
     {
-        if ($ipAddress->assigned_to_type === null) {
+        if ($ipAddress->assigned_to_type === null && $ipAddress->device_id === null) {
             return back()->withErrors(['assign' => "IP {$ipAddress->ip_address} is not assigned."]);
         }
 
-        $accountId = $ipAddress->assigned_to_id;
-        $accountType = $ipAddress->assigned_to_type;
-
-        if ($accountType === 'device') {
-            $service->releaseFromAsset($ipAddress, 'Released via IPAM panel by '.(auth()->user()->email ?? 'admin'));
-
-            return redirect()->route('admin.ip-addresses.show', $ipAddress)->with('success', "IP {$ipAddress->ip_address} released. Status is now available.");
-        }
-
-        if ($accountType === HostingAccount::class && $accountId) {
-            $account = HostingAccount::find($accountId);
-            if ($account) {
-                $service->release($account, 'Released via IPAM panel by '.(auth()->user()->email ?? 'admin'), $ipAddress->id);
-            } else {
-                $ipAddress->update(['assigned_to_type' => null, 'assigned_to_id' => null]);
-            }
-        } else {
-            $snapshot = json_encode($ipAddress->getAttributes());
-            $ipAddress->update(['assigned_to_type' => null, 'assigned_to_id' => null]);
-            IpAllocationHistory::create([
-                'ip_address_id' => $ipAddress->id,
-                'action' => 'released',
-                'previous_assigned_to_type' => $accountType,
-                'previous_assigned_to_id' => $accountId,
-                'new_assigned_to_type' => null,
-                'new_assigned_to_id' => null,
-                'changed_by_user_id' => auth()->id(),
-                'ip_address_snapshot' => $snapshot,
-                'changed_at' => now(),
-                'notes' => "Released IP {$ipAddress->ip_address} via IPAM panel",
-            ]);
-        }
-
-        $ipAddress->update(['type' => 'available']);
+        $service->releaseFromOwner($ipAddress, 'Released via IPAM panel by '.(auth()->user()->email ?? 'admin'));
 
         return redirect()->route('admin.ip-addresses.show', $ipAddress)->with('success', "IP {$ipAddress->ip_address} released. Status is now available.");
     }
@@ -362,5 +399,267 @@ class IpAddressController extends Controller
             ->orderBy('asset_tag')
             ->limit(200)
             ->get(['id', 'asset_tag']);
+    }
+
+    /**
+     * Resolve display metadata for every owner referenced by the given IPs.
+     * Loads one batch per owner class instead of one query per row, so the
+     * paginated index stays flat. Legacy short codes are mapped to their FQCN
+     * and a legacy device_id is used only when no morph owner resolves.
+     *
+     * @param  iterable<IpAddress>  $addresses
+     * @return SupportCollection<int, array{type_label: string, badge: string, icon: string, name: string, id: ?int, url: ?string, details: array<int, string>, kind: string}>
+     */
+    private function ownerViews(iterable $addresses): SupportCollection
+    {
+        $registry = $this->ownerRegistry();
+        $refs = [];
+        $idsByClass = [];
+
+        foreach ($addresses as $ip) {
+            $type = $ip->assigned_to_type;
+            $id = $ip->assigned_to_id !== null ? (int) $ip->assigned_to_id : null;
+            $class = $this->ownerClassForType($type, $registry);
+
+            // Dual-written device rows may carry only the legacy pointer.
+            if ($class === null && $ip->device_id !== null) {
+                $class = Device::class;
+                $id = (int) $ip->device_id;
+            }
+
+            $refs[$ip->getKey()] = ['class' => $class, 'id' => $id, 'type' => $type];
+
+            if ($class !== null && $id !== null) {
+                $idsByClass[$class][$id] = $id;
+            }
+        }
+
+        /** @var array<string, SupportCollection<int, Model>> $active */
+        $active = [];
+        /** @var array<string, SupportCollection<int, Model>> $trashed */
+        $trashed = [];
+
+        foreach ($idsByClass as $class => $ids) {
+            $query = $class::query()->with($registry[$class]['with'] ?? []);
+            $active[$class] = (clone $query)->whereKey($ids)->get()->keyBy('id');
+
+            if ($this->usesSoftDeletes($class)) {
+                $trashed[$class] = $query->withTrashed()->onlyTrashed()->whereKey($ids)->get()->keyBy('id');
+            }
+        }
+
+        $views = new SupportCollection;
+        foreach ($refs as $ipKey => $ref) {
+            $views->put($ipKey, $this->buildOwnerView($ref, $registry, $active, $trashed));
+        }
+
+        return $views;
+    }
+
+    /**
+     * Display metadata for the owner classes the IPAM screens can render.
+     * Only classes listed here are instantiated, so an unknown stored type
+     * degrades to a placeholder instead of a dynamic class lookup.
+     *
+     * @return array<string, array{label: string, badge: string, icon: string, route: string, with: array<int, string>, name: Closure, details: Closure}>
+     */
+    private function ownerRegistry(): array
+    {
+        return [
+            HostingAccount::class => [
+                'label' => 'HostingAccount',
+                'badge' => 'text-bg-primary',
+                'icon' => 'bi bi-globe2 me-1',
+                'route' => 'admin.hosting.show',
+                'with' => ['customer.user:id,first_name,last_name,company', 'product:id,name'],
+                'name' => fn (Model $owner): string => trim((string) ($owner->domain ?? '')) !== ''
+                    ? (string) $owner->domain
+                    : 'Hosting account #'.$owner->getKey(),
+                'details' => function (Model $owner): array {
+                    $details = [];
+                    if ($owner->customer !== null) {
+                        $details[] = $owner->customer->full_name;
+                    }
+                    if ($owner->product !== null) {
+                        $details[] = $owner->product->name;
+                    }
+
+                    return $details;
+                },
+            ],
+            Device::class => [
+                'label' => 'Device',
+                'badge' => 'text-bg-secondary',
+                'icon' => 'bi bi-hdd-stack me-1',
+                'route' => 'admin.devices.show',
+                'with' => [],
+                'name' => fn (Model $owner): string => trim((string) ($owner->asset_tag ?? '')) !== ''
+                    ? (string) $owner->asset_tag
+                    : 'Device #'.$owner->getKey(),
+                'details' => fn (Model $owner): array => [],
+            ],
+            Server::class => [
+                'label' => 'Server',
+                'badge' => 'text-bg-info',
+                'icon' => 'bi bi-server me-1',
+                'route' => 'admin.servers.show',
+                'with' => [],
+                'name' => fn (Model $owner): string => trim((string) ($owner->name ?? '')) !== ''
+                    ? (string) $owner->name
+                    : 'Server #'.$owner->getKey(),
+                'details' => fn (Model $owner): array => [],
+            ],
+            InventoryItem::class => [
+                'label' => 'InventoryItem',
+                'badge' => 'text-bg-success',
+                'icon' => 'bi bi-box-seam me-1',
+                'route' => 'admin.inventory-items.show',
+                'with' => [],
+                'name' => fn (Model $owner): string => trim((string) ($owner->name ?? '')) !== ''
+                    ? (string) $owner->name
+                    : (trim((string) ($owner->asset_tag ?? '')) !== '' ? (string) $owner->asset_tag : 'Item #'.$owner->getKey()),
+                'details' => fn (Model $owner): array => [],
+            ],
+            Customer::class => [
+                'label' => 'Customer',
+                'badge' => 'text-bg-warning',
+                'icon' => 'bi bi-person-badge me-1',
+                'route' => 'admin.customers.show',
+                'with' => ['user:id,first_name,last_name,company'],
+                'name' => fn (Model $owner): string => trim((string) $owner->full_name) !== ''
+                    ? (string) $owner->full_name
+                    : 'Customer #'.$owner->getKey(),
+                'details' => fn (Model $owner): array => [],
+            ],
+            ServiceInstance::class => [
+                'label' => 'ServiceInstance',
+                'badge' => 'text-bg-primary',
+                'icon' => 'bi bi-gear-wide-connected me-1',
+                'route' => 'admin.service-instances.show',
+                'with' => [],
+                'name' => fn (Model $owner): string => trim((string) ($owner->domain ?? '')) !== ''
+                    ? (string) $owner->domain
+                    : (trim((string) ($owner->service_tag ?? '')) !== '' ? (string) $owner->service_tag : 'Service #'.$owner->getKey()),
+                'details' => fn (Model $owner): array => [],
+            ],
+        ];
+    }
+
+    /**
+     * Map a stored morph value to a renderable owner class. FQCNs pass through,
+     * legacy short codes use the explicit map; everything else is unknown.
+     *
+     * @param  array<string, array<string, mixed>>  $registry
+     */
+    private function ownerClassForType(?string $type, array $registry): ?string
+    {
+        if ($type === null || $type === '') {
+            return null;
+        }
+
+        $class = self::LEGACY_OWNER_TYPES[$type] ?? $type;
+
+        return array_key_exists($class, $registry) ? $class : null;
+    }
+
+    private function usesSoftDeletes(string $class): bool
+    {
+        return in_array(SoftDeletes::class, class_uses_recursive($class), true);
+    }
+
+    /**
+     * @param  array{class: ?string, id: ?int, type: ?string}  $ref
+     * @param  array<string, array<string, mixed>>  $registry
+     * @param  array<string, SupportCollection<int, Model>>  $active
+     * @param  array<string, SupportCollection<int, Model>>  $trashed
+     * @return array{type_label: string, badge: string, icon: string, name: string, id: ?int, url: ?string, details: array<int, string>, kind: string}
+     */
+    private function buildOwnerView(array $ref, array $registry, array $active, array $trashed): array
+    {
+        $class = $ref['class'];
+        $id = $ref['id'];
+        $meta = $class !== null ? ($registry[$class] ?? null) : null;
+
+        if ($meta === null) {
+            $type = $ref['type'];
+
+            return [
+                'type_label' => $type !== null && $type !== '' ? class_basename($type) : 'Owner',
+                'badge' => 'text-bg-dark',
+                'icon' => 'bi bi-question-circle me-1',
+                'name' => 'Unknown owner',
+                'id' => $id,
+                'url' => null,
+                'details' => [],
+                'kind' => 'unknown',
+            ];
+        }
+
+        $model = $id !== null && isset($active[$class]) ? $active[$class]->get($id) : null;
+
+        if ($model === null) {
+            $isDeleted = $id !== null && ($trashed[$class] ?? null)?->has($id) === true;
+
+            return [
+                'type_label' => $meta['label'],
+                'badge' => 'text-bg-secondary',
+                'icon' => $meta['icon'],
+                'name' => $isDeleted ? 'Deleted '.$meta['label'].' #'.$id : 'Unknown '.$meta['label'].' #'.$id,
+                'id' => $id,
+                'url' => null,
+                'details' => [],
+                'kind' => $isDeleted ? 'deleted' : 'unknown',
+            ];
+        }
+
+        $name = $meta['name']($model);
+
+        return [
+            'type_label' => $meta['label'],
+            'badge' => $meta['badge'],
+            'icon' => $meta['icon'],
+            'name' => $name !== '' ? $name : $meta['label'].' #'.$model->getKey(),
+            'id' => (int) $model->getKey(),
+            'url' => Route::has($meta['route']) ? route($meta['route'], $model) : null,
+            'details' => $meta['details']($model),
+            'kind' => 'resolved',
+        ];
+    }
+
+    /**
+     * Resolve the owner selected by the IPAM assign form. The legacy
+     * hosting_account_id field remains accepted by existing callers.
+     *
+     * @param  array<string, mixed>  $validated
+     */
+    private function ownerFromAssignmentRequest(array $validated): ?Model
+    {
+        $selector = $validated['owner'] ?? null;
+
+        if (is_string($selector) && $selector !== '') {
+            [$key, $id] = array_pad(explode(':', $selector, 2), 2, '');
+            $class = self::ASSIGNABLE_OWNERS[$key] ?? null;
+
+            if ($class !== null && ctype_digit($id)) {
+                return $class::query()->find((int) $id);
+            }
+
+            return null;
+        }
+
+        if (! empty($validated['hosting_account_id'])) {
+            return HostingAccount::query()->find((int) $validated['hosting_account_id']);
+        }
+
+        return null;
+    }
+
+    private function ownerDisplayName(Model $owner): string
+    {
+        $meta = $this->ownerRegistry()[$owner::class] ?? null;
+        $label = $meta['label'] ?? class_basename($owner);
+        $name = $meta !== null ? $meta['name']($owner) : class_basename($owner).' #'.$owner->getKey();
+
+        return $label.' #'.$owner->getKey().' ('.$name.')';
     }
 }

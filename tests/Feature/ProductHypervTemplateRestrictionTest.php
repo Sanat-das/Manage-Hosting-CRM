@@ -324,7 +324,9 @@ class ProductHypervTemplateRestrictionTest extends TestCase
         $product = $this->productWithHypervLink(['cpu' => 2, 'allowed_templates' => ['gold-win01']]);
         $account = HostingAccount::create(['customer_id' => $this->customer()->id, 'product_id' => $product->id, 'server_id' => $server->id, 'status' => 'pending', 'host_name' => 'host-admin1']);
 
-        $resp = $this->actingAs($this->adminWith(['hosting.view', 'hosting.edit']))->get(route('admin.hosting.show', $account))->assertOk();
+        $lifecycle = fn (HostingAccount $a) => route('admin.hosting.edit', ['hostingAccount' => $a, 'tab' => 'lifecycle']);
+
+        $resp = $this->actingAs($this->adminWith(['hosting.view', 'hosting.edit']))->get($lifecycle($account))->assertOk();
         // effective only gold-win01
         $resp->assertSee('Gold', false);
         $resp->assertDontSee('Other', false);
@@ -335,9 +337,9 @@ class ProductHypervTemplateRestrictionTest extends TestCase
         $otherServer = $this->hypervServer(['template_vms' => ['third-tpl']], 'hv-third');
         $product2 = $this->productWithHypervLink(['cpu' => 2, 'allowed_templates' => ['third-tpl']]);
         $account2 = HostingAccount::create(['customer_id' => $this->customer()->id, 'product_id' => $product2->id, 'server_id' => $server->id, 'status' => 'pending', 'host_name' => 'host-admin2']);
-        $resp2 = $this->actingAs($this->adminWith(['hosting.view', 'hosting.edit']))->get(route('admin.hosting.show', $account2))->assertOk();
+        $resp2 = $this->actingAs($this->adminWith(['hosting.view', 'hosting.edit']))->get($lifecycle($account2))->assertOk();
         $resp2->assertSee('No templates are available for this product on this server', false);
-        $resp2->assertDontSee('id="hv-template-', false);
+        $resp2->assertDontSee('id="sc-template"', false);
     }
 
     public function test_client_card_shows_only_effective_and_empty_state(): void

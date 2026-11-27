@@ -44,7 +44,7 @@ trait InteractsWithModuleFixtures
             mkdir($target, 0755, true);
         }
 
-        $fs = new Filesystem();
+        $fs = new Filesystem;
 
         foreach (glob($pristine.'/*') ?: [] as $entry) {
             if (! is_dir($entry)) {

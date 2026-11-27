@@ -17,13 +17,9 @@ use Illuminate\Routing\Router;
  */
 abstract class AbstractModule implements ModuleContract
 {
-    public function boot(ModuleContext $context): void
-    {
-    }
+    public function boot(ModuleContext $context): void {}
 
-    public function registerRoutes(Router $router): void
-    {
-    }
+    public function registerRoutes(Router $router): void {}
 
     public function sidebarItems(): array
     {
@@ -35,19 +31,11 @@ abstract class AbstractModule implements ModuleContract
         return ['fields' => []];
     }
 
-    public function install(): void
-    {
-    }
+    public function install(): void {}
 
-    public function activate(): void
-    {
-    }
+    public function activate(): void {}
 
-    public function deactivate(): void
-    {
-    }
+    public function deactivate(): void {}
 
-    public function uninstall(): void
-    {
-    }
+    public function uninstall(): void {}
 }

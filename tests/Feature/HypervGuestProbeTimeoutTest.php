@@ -94,7 +94,7 @@ class HypervGuestProbeTimeoutTest extends TestCase
         }
     }
 
-    public function test_getVmState_missing_vm_body_uses_return_not_exit(): void
+    public function test_get_vm_state_missing_vm_body_uses_return_not_exit(): void
     {
         $server = $this->makeServer();
         $client = new HyperVClient($server);
@@ -102,6 +102,7 @@ class HypervGuestProbeTimeoutTest extends TestCase
         $captured = null;
         Http::fake(function ($request) use (&$captured) {
             $captured = (string) $request->body();
+
             return Http::response(['exists' => false]);
         });
 
@@ -113,7 +114,7 @@ class HypervGuestProbeTimeoutTest extends TestCase
         $this->assertStringContainsString('exists = $false', $captured);
     }
 
-    public function test_startVm_missing_vm_body_uses_return_not_exit(): void
+    public function test_start_vm_missing_vm_body_uses_return_not_exit(): void
     {
         $server = $this->makeServer();
         $client = new HyperVClient($server);

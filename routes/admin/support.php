@@ -90,13 +90,13 @@ Route::middleware(['web', 'auth', 'admin', 'throttle:admin'])
             ->middleware('permission:tickets.edit')
             ->name('tickets.close');
 
-Route::post('tickets/{ticket}/reopen', [TicketController::class, 'reopen'])
-    ->middleware('permission:tickets.edit')
-    ->name('tickets.reopen');
+        Route::post('tickets/{ticket}/reopen', [TicketController::class, 'reopen'])
+            ->middleware('permission:tickets.edit')
+            ->name('tickets.reopen');
 
-Route::put('tickets/{ticket}/status', [TicketController::class, 'updateStatus'])
-    ->middleware('permission:tickets.edit')
-    ->name('tickets.status');
+        Route::put('tickets/{ticket}/status', [TicketController::class, 'updateStatus'])
+            ->middleware('permission:tickets.edit')
+            ->name('tickets.status');
 
         Route::put('tickets/{ticket}/assign', [TicketController::class, 'reassign'])
             ->middleware('permission:tickets.assign')

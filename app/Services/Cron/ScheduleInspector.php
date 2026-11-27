@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Cron;
 
+use App\Models\CronTask;
 use App\Models\CronTaskRun;
 use Illuminate\Console\Scheduling\CallbackEvent;
 use Illuminate\Console\Scheduling\Event;
@@ -31,7 +32,9 @@ final class ScheduleInspector
 
     /** Explicit health for tickets:fetch-mail — last successful IMAP poll. */
     public const TICKETS_HEALTH_KEY = 'cron.tickets.last_success';
+
     public const TICKETS_HEALTH_STATUS_KEY = 'cron.tickets.last_status';
+
     public const TICKETS_HEALTH_FAILED_AT_KEY = 'cron.tickets.last_failed_at';
 
     /**
@@ -285,7 +288,7 @@ final class ScheduleInspector
      * pre-fill the edit form without a second query per row.
      *
      * @param  list<string>  $keys
-     * @return array<string, \App\Models\CronTask>
+     * @return array<string, CronTask>
      */
     private function storedOverrides(array $keys): array
     {
@@ -294,7 +297,7 @@ final class ScheduleInspector
         }
 
         try {
-            return \App\Models\CronTask::query()
+            return CronTask::query()
                 ->whereIn('key', $keys)
                 ->get()
                 ->keyBy('key')

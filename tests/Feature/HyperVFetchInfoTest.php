@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\Server;
+use App\Modules\HyperV\Services\HyperVClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
-use App\Modules\HyperV\Services\HyperVClient;
 use Tests\TestCase;
 
 /**
@@ -312,17 +312,17 @@ class HyperVFetchInfoTest extends TestCase
         $json = json_encode($payload, JSON_THROW_ON_ERROR);
 
         return '<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope">'
-            . '<s:Body><CommandResponse xmlns="http://schemas.microsoft.com/wbem/wsman/1/windows/shell">'
-            . '<Output>' . $json . '</Output>'
-            . '</CommandResponse></s:Body></s:Envelope>';
+            .'<s:Body><CommandResponse xmlns="http://schemas.microsoft.com/wbem/wsman/1/windows/shell">'
+            .'<Output>'.$json.'</Output>'
+            .'</CommandResponse></s:Body></s:Envelope>';
     }
 
     private function identifyEnvelope(): string
     {
         return '<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope">'
-            . '<s:Body><IdentifyResponse xmlns="http://schemas.dmtf.org/wbem/wsman/identity/1/wsmanidentity.xsd">'
-            . '<ProductVersion>OS: 10.0.20348 SP: 0.0 Stack: 3.0</ProductVersion>'
-            . '</IdentifyResponse></s:Body></s:Envelope>';
+            .'<s:Body><IdentifyResponse xmlns="http://schemas.dmtf.org/wbem/wsman/identity/1/wsmanidentity.xsd">'
+            .'<ProductVersion>OS: 10.0.20348 SP: 0.0 Stack: 3.0</ProductVersion>'
+            .'</IdentifyResponse></s:Body></s:Envelope>';
     }
 
     /**

@@ -126,16 +126,12 @@
                 </td>
                 <td class="text-end">
                     <div class="table-actions">
+                        <a href="{{ route('admin.servers.connect', $server) }}" class="btn btn-sm btn-outline-primary btn-icon" title="Connect via {{ strtoupper($server->remoteProtocol()) }}" aria-label="Connect"><i class="bi bi-plug"></i></a>
                         @can('hosting.manage')
                             <a href="{{ route('admin.servers.edit', $server) }}"
                                class="btn btn-sm btn-outline-secondary btn-icon" title="Edit" aria-label="Edit">
                                 <i class="bi bi-pencil"></i>
                             </a>
-                            <button type="button" class="btn btn-sm btn-outline-danger btn-icon"
-                                    title="Delete" aria-label="Delete"
-                                    data-bs-toggle="modal" data-bs-target="#delete-server-{{ $server->id }}">
-                                <i class="bi bi-trash"></i>
-                            </button>
                         @endcan
                     </div>
                 </td>
@@ -144,20 +140,4 @@
             <x-ui.empty-table-row :col-span="8" icon="bi bi-server" title="No servers found." />
         @endforelse
     </x-adminlte.partials.datatable>
-
-    {{-- Per-row delete confirmations, rendered outside the table (see confirm-modal docs). --}}
-    @can('hosting.manage')
-        @foreach ($servers as $server)
-            <x-adminlte.partials.confirm-modal
-                :id="'delete-server-' . $server->id"
-                title="Delete server"
-                :message="'Delete ' . $server->name . '? This removes the server record and its group memberships.'"
-                :action="route('admin.servers.destroy', $server)"
-            >
-                Servers still in use cannot be deleted — if this one has hosting accounts,
-                services, panel accounts or resource pools attached, the delete will be
-                refused and tell you what to remove first.
-            </x-adminlte.partials.confirm-modal>
-        @endforeach
-    @endcan
 @stop

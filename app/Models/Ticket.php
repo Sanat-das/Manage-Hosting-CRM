@@ -42,6 +42,7 @@ class Ticket extends Model
         if ($this->guest_email) {
             return $this->guest_email;
         }
+
         return 'Guest';
     }
 
@@ -50,6 +51,7 @@ class Ticket extends Model
         if ($this->customer?->user?->email) {
             return $this->customer->user->email;
         }
+
         return $this->guest_email;
     }
 

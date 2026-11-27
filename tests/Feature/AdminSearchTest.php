@@ -37,7 +37,6 @@ class AdminSearchTest extends TestCase
             'dashboard.view',
             'customers.view',
             'invoices.view',
-            'service-instances.view',
             'tickets.view',
             'kb.view',
         ] as $permName) {
@@ -116,7 +115,7 @@ class AdminSearchTest extends TestCase
         $response->assertSee('INV-2026-00007');
     }
 
-    public function test_search_finds_service_instance(): void
+    public function test_search_no_longer_returns_a_service_instance_result(): void
     {
         $user = User::factory()->create();
         $user->assignRole('client');
@@ -131,9 +130,12 @@ class AdminSearchTest extends TestCase
             'status' => 'active',
         ]);
 
-        $response = $this->actingAsAdmin()->get('/admin/search?q=acme.com');
-        $response->assertStatus(200);
-        $response->assertSee('acme.com');
+        // The Service Instances provider was removed with its admin page.
+        $html = $this->actingAsAdmin()->get('/admin/search?q=svc-acme-0001')->assertOk()->getContent();
+
+        $this->assertStringContainsString('Search Results', $html);
+        $this->assertStringNotContainsString('Service Instances (', $html);
+        $this->assertStringNotContainsString('acme.com', $html);
     }
 
     public function test_search_short_query_returns_empty_results(): void

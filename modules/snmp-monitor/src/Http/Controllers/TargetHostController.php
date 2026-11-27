@@ -10,8 +10,8 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Modules\SnmpMonitor\Models\SnmpTarget;
-use Modules\SnmpMonitor\Services\TargetService;
 use Modules\SnmpMonitor\Services\SnmpMetricRepository;
+use Modules\SnmpMonitor\Services\TargetService;
 
 class TargetHostController extends Controller
 {
@@ -42,7 +42,7 @@ class TargetHostController extends Controller
         // auto-resolves from the account's IPAM leases. A non-empty host
         // must be one of the hosting account's assigned IPs.
         if ($host !== '' && ! in_array($host, $availableIps, true)) {
-            return back()->withErrors(['host' => "IP {$host} is not assigned to this hosting account. Assigned IPs: " . implode(', ', $availableIps)]);
+            return back()->withErrors(['host' => "IP {$host} is not assigned to this hosting account. Assigned IPs: ".implode(', ', $availableIps)]);
         }
 
         $target = SnmpTarget::where('hosting_account_id', $hostingAccount->id)->first();

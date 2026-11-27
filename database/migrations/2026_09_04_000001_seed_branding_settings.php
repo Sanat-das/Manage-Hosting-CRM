@@ -11,7 +11,5 @@ return new class extends Migration
         SettingsPropertySeeder::seedMissing([BrandingSettings::class]);
     }
 
-    public function down(): void
-    {
-    }
+    public function down(): void {}
 };

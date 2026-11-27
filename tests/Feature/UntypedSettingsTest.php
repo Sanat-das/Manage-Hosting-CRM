@@ -58,7 +58,7 @@ class UntypedSettingsTest extends TestCase
         $prop->setValue(null, null);
     }
 
-    public function testUntypedKeysPersist(): void
+    public function test_untyped_keys_persist(): void
     {
         $this->assertCount(18, self::UNTYPED_KEYS, 'Untyped keys count must be 18.');
 

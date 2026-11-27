@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Settings\EmailSettings;
+use App\Support\AppSettings;
 use App\Support\MailSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +24,7 @@ class MailSettingsTest extends TestCase
         // AppSettings::$cache is a static that outlives a single test — the
         // legacy `settings` rows read for From address/name would otherwise be
         // whatever an earlier test in this process left behind.
-        $prop = new \ReflectionProperty(\App\Support\AppSettings::class, 'cache');
+        $prop = new \ReflectionProperty(AppSettings::class, 'cache');
         $prop->setValue(null, null);
     }
 

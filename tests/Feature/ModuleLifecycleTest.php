@@ -20,8 +20,8 @@ use Tests\TestCase;
  */
 class ModuleLifecycleTest extends TestCase
 {
-    use RefreshDatabase;
     use InteractsWithModuleFixtures;
+    use RefreshDatabase;
 
     private ModuleManager $manager;
 
@@ -74,7 +74,7 @@ class ModuleLifecycleTest extends TestCase
     {
         // The crash-module folder is restored by setUp; remove it so the
         // install has a clean target (installFromZip rejects existing slugs).
-        (new Filesystem())->deleteDirectory(base_path('tests/Fixtures/modules/crash-module'));
+        (new Filesystem)->deleteDirectory(base_path('tests/Fixtures/modules/crash-module'));
 
         $zipPath = sys_get_temp_dir().'/crash-module-'.uniqid().'.zip';
         $this->makeZip(base_path('tests/Fixtures/modules-pristine/crash-module'), $zipPath);
@@ -105,7 +105,7 @@ class ModuleLifecycleTest extends TestCase
     {
         $sourceDir = rtrim(str_replace('\\', '/', realpath($sourceDir) ?: $sourceDir), '/');
 
-        $zip = new \ZipArchive();
+        $zip = new \ZipArchive;
         $zip->open($zipPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE);
 
         $iterator = new \RecursiveIteratorIterator(

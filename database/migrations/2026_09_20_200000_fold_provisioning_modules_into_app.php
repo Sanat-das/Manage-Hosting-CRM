@@ -55,7 +55,7 @@ return new class extends Migration
             $nullIds = DB::table('product_module')->whereNull('module_slug')->pluck('id')->all();
 
             if ($nullIds !== []) {
-                throw new \RuntimeException('Migration fold_provisioning_modules: product_module rows with null module_slug remain after backfill: ids [' . implode(', ', $nullIds) . ']. Refusing to drop module_id.');
+                throw new RuntimeException('Migration fold_provisioning_modules: product_module rows with null module_slug remain after backfill: ids ['.implode(', ', $nullIds).']. Refusing to drop module_id.');
             }
         }
 
@@ -277,7 +277,6 @@ return new class extends Migration
          * id→slug mapping are NOT restored. Down is only meaningful with a
          * code rollback (reintroducing the rows via seeder or manual insert).
          */
-
         $driver = Schema::getConnection()->getDriverName();
         $isSqlite = $driver === 'sqlite';
 

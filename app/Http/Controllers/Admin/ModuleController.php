@@ -19,9 +19,7 @@ use Illuminate\View\View;
  */
 class ModuleController extends Controller
 {
-    public function __construct(private readonly ModuleManager $manager)
-    {
-    }
+    public function __construct(private readonly ModuleManager $manager) {}
 
     /**
      * Plugin grid: one card per module (description + capabilities are
@@ -149,7 +147,7 @@ class ModuleController extends Controller
         // Unchecked checkboxes send no payload; persist them explicitly so
         // stored config always reflects the current form state.
         foreach ($schema['fields'] as $field) {
-            if (($field['type'] ?? '') === 'checkbox' && !array_key_exists($field['key'], $raw)) {
+            if (($field['type'] ?? '') === 'checkbox' && ! array_key_exists($field['key'], $raw)) {
                 $raw[$field['key']] = false;
             }
         }

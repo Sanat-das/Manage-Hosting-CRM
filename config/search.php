@@ -14,7 +14,6 @@ use App\Services\Search\Providers\PaymentSearchProvider;
 use App\Services\Search\Providers\ProductSearchProvider;
 use App\Services\Search\Providers\QuoteSearchProvider;
 use App\Services\Search\Providers\ServerSearchProvider;
-use App\Services\Search\Providers\ServiceInstanceSearchProvider;
 use App\Services\Search\Providers\SslCertificateSearchProvider;
 use App\Services\Search\Providers\StaffUserSearchProvider;
 use App\Services\Search\Providers\TicketSearchProvider;
@@ -38,7 +37,6 @@ return [
         PaymentSearchProvider::class,
         TransactionSearchProvider::class,
         QuoteSearchProvider::class,
-        ServiceInstanceSearchProvider::class,
         HostingAccountSearchProvider::class,
         ServerSearchProvider::class,
         DomainSearchProvider::class,

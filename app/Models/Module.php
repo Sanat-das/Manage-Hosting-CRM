@@ -17,8 +17,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Module extends Model
 {
     public const STATUS_INSTALLED = 'installed';
+
     public const STATUS_ACTIVE = 'active';
+
     public const STATUS_DISABLED = 'disabled';
+
     public const STATUS_CRASHED = 'crashed';
 
     protected $table = 'modules';

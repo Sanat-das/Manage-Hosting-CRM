@@ -18,6 +18,7 @@ use App\Models\Server;
 use App\Models\ServiceInstance;
 use App\Models\User;
 use App\Services\HostingService;
+use App\Services\IpAssignmentService;
 use App\Services\OrderService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -83,6 +84,7 @@ class HypervManualProvisioningFlowTest extends TestCase
         // Fake WinRM SOAP success for VM creation (postVmScript shape)
         Http::fake(function ($request) {
             $json = json_encode(['vmId' => '11111111-1111-1111-1111-111111111111', 'name' => 'test-vm', 'state' => 'Off', 'vhdPath' => 'C:\\VMs\\test.vhdx']);
+
             return Http::response('<s:Envelope><s:Body><Result>'.$json.'</Result></s:Body></s:Envelope>', 200);
         });
 
@@ -287,7 +289,7 @@ class HypervManualProvisioningFlowTest extends TestCase
         $hosting = $order->fresh()->hostingAccount;
 
         // Manually lease an IP to simulate admin-assigned lease before termination
-        app(\App\Services\IpAssignmentService::class)->assignNextAvailable($hosting, networkType: 'public');
+        app(IpAssignmentService::class)->assignNextAvailable($hosting, networkType: 'public');
 
         $this->assertSame(1, IpAddress::where('assigned_to_type', HostingAccount::class)->where('assigned_to_id', $hosting->id)->count());
 
@@ -329,6 +331,7 @@ class HypervManualProvisioningFlowTest extends TestCase
                 // Also start/stop probes
                 return Http::response('<s:Envelope><s:Body>'.json_encode(['exists' => true, 'state' => 'Off']).'</s:Body></s:Envelope>', 200);
             }
+
             // removeVm final response expects deletedVhd
             return Http::response('<s:Envelope><s:Body>'.json_encode(['deletedVhd' => false]).'</s:Body></s:Envelope>', 200);
         });

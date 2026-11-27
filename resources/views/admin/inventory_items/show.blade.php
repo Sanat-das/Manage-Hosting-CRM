@@ -103,4 +103,43 @@
             </div>
         @endif
     </x-adminlte-card>
+
+    <div class="row">
+        <div class="col-12">
+            <x-adminlte-card icon="bi bi-geo-alt" title="IP leases">
+                @if ($item->ipAddresses->isEmpty())
+                    <x-adminlte.partials.empty-state icon="bi bi-geo-alt" title="No IP leases linked." />
+                @else
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>IP Address</th>
+                                    <th>Status</th>
+                                    <th>Subnet</th>
+                                    <th>Last Seen</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach ($item->ipAddresses as $ip)
+                                    <tr>
+                                        <td><a href="{{ route('admin.ip-addresses.show', $ip) }}"><code>{{ $ip->ip_address }}</code></a></td>
+                                        <td><x-adminlte.partials.status-badge :status="$ip->status" variant="subtle" /></td>
+                                        <td class="text-muted">
+                                            @if ($ip->subnet)
+                                                {{ $ip->subnet->name }}
+                                            @else
+                                                Deleted
+                                            @endif
+                                        </td>
+                                        <td class="text-muted">{{ $ip->last_seen_at?->format('Y-m-d H:i') ?? 'never' }}</td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </x-adminlte-card>
+        </div>
+    </div>
 @stop
