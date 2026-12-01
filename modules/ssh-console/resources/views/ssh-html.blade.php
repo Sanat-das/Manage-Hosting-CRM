@@ -85,12 +85,12 @@
                         <i class="bi bi-search"></i>
                     </button>
                     <button class="btn btn-sm btn-outline-secondary py-0 px-1" id="term-zoom-out" title="Zoom out (Ctrl+-)">
-                        <span style="font-size:.7rem;font-weight:700;">A-</span>
+                        <span class="small fw-bold">A-</span>
                     </button>
                     <button class="btn btn-sm btn-outline-secondary py-0 px-1" id="term-zoom-in" title="Zoom in (Ctrl++)">
-                        <span style="font-size:.7rem;font-weight:700;">A+</span>
+                        <span class="small fw-bold">A+</span>
                     </button>
-                    <select class="form-select form-select-sm py-0" id="term-theme" style="width:auto;font-size:.75rem;" title="Terminal theme">
+                    <select class="form-select form-select-sm py-0" id="term-theme" style="width:auto;" title="Terminal theme">
                         <option value="dark">Dark</option>
                         <option value="dracula">Dracula</option>
                         <option value="nord">Nord</option>
@@ -108,7 +108,7 @@
             <div id="term-search-bar" class="px-2 py-1 border-bottom d-none">
                 <div class="input-group input-group-sm">
                     <input type="text" class="form-control" id="term-search-input" placeholder="Search terminal…" autocomplete="off" spellcheck="false">
-                    <span class="input-group-text text-muted" id="term-search-count" style="min-width:60px;font-size:.75rem;"></span>
+                    <span class="input-group-text text-muted small" id="term-search-count" style="min-width:60px;"></span>
                     <button class="btn btn-outline-secondary" id="term-search-prev" title="Previous (Shift+Enter)"><i class="bi bi-chevron-up"></i></button>
                     <button class="btn btn-outline-secondary" id="term-search-next" title="Next (Enter)"><i class="bi bi-chevron-down"></i></button>
                     <button class="btn btn-outline-secondary" id="term-search-close" title="Close (Escape)"><i class="bi bi-x-lg"></i></button>
@@ -122,7 +122,7 @@
 </div>
 
 {{-- Bootstrap toast container --}}
-<div id="ssh-toast-container" class="toast-container position-fixed top-0 end-0 p-3" style="z-index:1080"></div>
+<div id="ssh-toast-container" class="toast-container position-fixed top-0 end-0 p-3" style="z-index:var(--z-toast)"></div>
 
 @push('css')
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.min.css">

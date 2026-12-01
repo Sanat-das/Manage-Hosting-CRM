@@ -19,7 +19,7 @@
         <i class="bi bi-moon-fill" aria-hidden="true"></i>
         <span class="visually-hidden">{{ __('Dark') }}</span>
     </button>
-    <button type="button" class="theme-switch__btn" data-bs-theme-value="auto"
+    <button type="button" class="theme-switch__btn active" data-bs-theme-value="auto"
             aria-pressed="true" title="{{ __('Match system') }}">
         <i class="bi bi-circle-half" aria-hidden="true"></i>
         <span class="visually-hidden">{{ __('Match system') }}</span>

@@ -82,8 +82,7 @@
         </x-adminlte-card>
     @else
         @if (! $downgradesEnabled)
-            <div class="alert alert-info alert-dismissible fade show mb-3" role="alert"
-                 style="border-radius: var(--radius-md); box-shadow: var(--shadow-sm);">
+            <div class="alert alert-info alert-dismissible fade show mb-3" role="alert">
                 <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
                 Downgrades are disabled in settings — only upgrades are offered.
             </div>

@@ -10,7 +10,7 @@
     {{-- Summary cards --}}
     <div class="row mb-4">
         <div class="col-lg-3 col-6">
-            <x-adminlte-small-box :title="'â‚¹' . number_format($totalRevenue, 0)" text="Total Revenue"
+            <x-adminlte-small-box :title="'₹' . number_format($totalRevenue, 0)" text="Total Revenue"
                                   icon="bi bi-currency-rupee" theme="success" />
         </div>
         <div class="col-lg-3 col-6">
@@ -73,31 +73,50 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    const cs = getComputedStyle(document.documentElement);
-    const token = (name) => ((cs.getPropertyValue(name) || '').trim());
-    const colors = [
-        token('--color-primary') || token('--bs-primary'),
-        token('--color-success') || token('--bs-success'),
-        token('--color-warning') || token('--bs-warning'),
-        token('--color-danger') || token('--bs-danger'),
-        token('--color-info') || token('--bs-info'),
-        token('--bs-purple') || token('--color-info'),
-        token('--bs-orange') || token('--color-warning'),
-        token('--bs-secondary-color') || token('--color-text-muted')
-    ];
-    const primary = token('--color-primary') || token('--bs-primary');
-    const primaryAlpha = token('--color-primary-subtle') || primary;
+    // Chart.js arrives from the CDN above. Keep the instances in a registry so
+    // a theme switch can repaint every chart with the shared --chart-* tokens.
+    const charts = [];
+
+    function palette() {
+        const cs = getComputedStyle(document.documentElement);
+        const tok = (...names) => {
+            for (const name of names) {
+                const value = (cs.getPropertyValue(name) || '').trim();
+                if (value) return value;
+            }
+            return '';
+        };
+        return {
+            primary: tok('--chart-primary', '--color-primary', '--bs-primary'),
+            success: tok('--chart-success', '--color-success', '--bs-success'),
+            info: tok('--chart-info', '--color-info', '--bs-info'),
+            warning: tok('--chart-warning', '--color-warning', '--bs-warning'),
+            danger: tok('--chart-danger', '--color-danger', '--bs-danger'),
+            muted: tok('--chart-muted', '--bs-secondary-color', '--color-text-muted'),
+            primarySubtle: tok('--color-primary-subtle', '--chart-primary'),
+        };
+    }
+
+    const seriesColors = (p) => [p.primary, p.success, p.warning, p.danger, p.info, p.muted];
+
+    function register(canvas, config, paint) {
+        if (!canvas) return;
+        const chart = new Chart(canvas, config);
+        charts.push({ chart, paint });
+    }
+
+    const initial = palette();
 
     // Revenue chart
     const revenueData = @json($revenueByMonth);
-    new Chart(document.getElementById('revenueChart'), {
+    register(document.getElementById('revenueChart'), {
         type: 'bar',
         data: {
             labels: Object.keys(revenueData),
             datasets: [{
                 label: 'Revenue',
                 data: Object.values(revenueData),
-                backgroundColor: token('--color-success') || token('--bs-success'),
+                backgroundColor: initial.success,
             }]
         },
         options: {
@@ -106,50 +125,61 @@ document.addEventListener('DOMContentLoaded', function() {
             plugins: { legend: { display: false } },
             scales: { y: { beginAtZero: true } }
         }
-    });
+    }, (chart, p) => { chart.data.datasets[0].backgroundColor = p.success; });
 
     // Hosting by status (doughnut)
     const hostingData = @json($hostingByStatus);
-    new Chart(document.getElementById('hostingChart'), {
+    register(document.getElementById('hostingChart'), {
         type: 'doughnut',
         data: {
             labels: Object.keys(hostingData),
-            datasets: [{ data: Object.values(hostingData), backgroundColor: colors }]
+            datasets: [{ data: Object.values(hostingData), backgroundColor: seriesColors(initial) }]
         },
         options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
-    });
+    }, (chart, p) => { chart.data.datasets[0].backgroundColor = seriesColors(p); });
 
     // Tickets by priority (horizontal bar)
     const ticketsData = @json($ticketsByPriority);
-    new Chart(document.getElementById('ticketsChart'), {
+    register(document.getElementById('ticketsChart'), {
         type: 'bar',
         data: {
             labels: Object.keys(ticketsData),
-            datasets: [{ label: 'Tickets', data: Object.values(ticketsData), backgroundColor: [token('--color-info') || token('--bs-info'), token('--color-warning') || token('--bs-warning'), token('--color-danger') || token('--bs-danger'), token('--color-neutral-800') || token('--bs-secondary-color')] }]
+            datasets: [{ label: 'Tickets', data: Object.values(ticketsData), backgroundColor: [initial.info, initial.warning, initial.danger, initial.muted] }]
         },
         options: { responsive: true, maintainAspectRatio: false, indexAxis: 'y', plugins: { legend: { display: false } } }
-    });
+    }, (chart, p) => { chart.data.datasets[0].backgroundColor = [p.info, p.warning, p.danger, p.muted]; });
 
     // Domain status (pie)
     const domainsData = @json($domainsByStatus);
-    new Chart(document.getElementById('domainsChart'), {
+    register(document.getElementById('domainsChart'), {
         type: 'pie',
         data: {
             labels: Object.keys(domainsData),
-            datasets: [{ data: Object.values(domainsData), backgroundColor: colors }]
+            datasets: [{ data: Object.values(domainsData), backgroundColor: seriesColors(initial) }]
         },
         options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
-    });
+    }, (chart, p) => { chart.data.datasets[0].backgroundColor = seriesColors(p); });
 
     // Customer registrations (line)
     const customerData = @json($customersByMonth);
-    new Chart(document.getElementById('customersChart'), {
+    register(document.getElementById('customersChart'), {
         type: 'line',
         data: {
             labels: Object.keys(customerData),
-            datasets: [{ label: 'New Customers', data: Object.values(customerData), borderColor: primary, fill: true, backgroundColor: primaryAlpha }]
+            datasets: [{ label: 'New Customers', data: Object.values(customerData), borderColor: initial.primary, fill: true, backgroundColor: initial.primarySubtle }]
         },
         options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+    }, (chart, p) => {
+        chart.data.datasets[0].borderColor = p.primary;
+        chart.data.datasets[0].backgroundColor = p.primarySubtle;
+    });
+
+    document.addEventListener('adminlte:theme-changed', function () {
+        const p = palette();
+        charts.forEach(({ chart, paint }) => {
+            paint(chart, p);
+            chart.update('none');
+        });
     });
 });
 </script>

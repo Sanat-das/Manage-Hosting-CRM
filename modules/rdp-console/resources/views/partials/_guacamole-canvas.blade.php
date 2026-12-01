@@ -52,7 +52,7 @@
             {{-- Guacamole display canvas mounts here; overlay covers it when disconnected --}}
             <div id="guac-overlay" class="position-absolute top-0 start-0 w-100 h-100 d-flex flex-column align-items-center justify-content-center text-center p-4 d-none"
                  style="background: rgba(11, 18, 32, 0.92);">
-                <i class="bi bi-display text-white-50 mb-2" style="font-size: 2rem; opacity:.6;"></i>
+                <i class="bi bi-display text-white-50 mb-2" style="font-size: var(--text-3xl); opacity:.6;"></i>
                 <div class="text-white small fw-semibold" id="guac-overlay-title">Not connected</div>
                 <div class="text-white-50 small mt-1 mb-3" style="max-width: 420px;">The remote desktop renders here over WebSocket through the guacamole sidecar.</div>
                 <button type="button" class="btn btn-outline-light btn-sm" id="guac-reconnect">

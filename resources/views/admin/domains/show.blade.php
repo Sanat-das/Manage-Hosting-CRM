@@ -30,7 +30,7 @@
     <x-adminlte-card>
         <div class="d-flex flex-wrap align-items-center gap-3">
             <div class="d-flex align-items-center justify-content-center rounded-circle bg-primary text-white"
-                 style="width: 56px; height: 56px; font-size: 1.25rem; flex-shrink: 0;">
+                 style="width: 56px; height: 56px; font-size: var(--text-xl); flex-shrink: 0;">
                 <i class="bi bi-globe"></i>
             </div>
             <div class="flex-grow-1" style="min-width: 240px;">
@@ -49,7 +49,7 @@
                         <span class="badge text-bg-warning">Expiring in {{ $daysUntilExpiry }} day{{ $daysUntilExpiry === 1 ? '' : 's' }}</span>
                     @endif
                 </div>
-                <div class="text-muted mt-1 d-flex flex-wrap align-items-center gap-2" style="font-size: var(--text-sm);">
+                <div class="text-muted mt-1 d-flex flex-wrap align-items-center gap-2">
                     @if ($domain->customer)
                         <span>
                             <i class="bi bi-person me-1"></i>
@@ -217,20 +217,20 @@
                         <h6 class="text-muted mb-0"><i class="bi bi-diagram-3 me-1"></i> Nameservers</h6>
                         <span class="text-muted small">{{ collect(preg_split('/\r\n|\r|\n/', (string) $domain->nameservers))->filter()->count() }} entries</span>
                     </div>
-                    <div class="border rounded p-3 bg-body-tertiary" style="font-family: var(--font-mono, monospace); font-size: var(--text-sm);">
+                    <div class="border rounded p-3 bg-body-tertiary" style="font-family: var(--font-mono, monospace);">
                         <pre class="mb-0" style="white-space: pre-wrap; word-break: break-all; background: transparent; border: 0; padding: 0; margin: 0; font-family: inherit;">{{ $domain->nameservers }}</pre>
                     </div>
                     @if ($domain->dns_records)
                         <div class="mt-3">
                             <h6 class="text-muted mb-2"><i class="bi bi-hdd-network me-1"></i> DNS records</h6>
-                            <div class="border rounded p-3 bg-body-tertiary" style="font-family: var(--font-mono, monospace); font-size: var(--text-sm);">
+                            <div class="border rounded p-3 bg-body-tertiary" style="font-family: var(--font-mono, monospace);">
                                 <pre class="mb-0" style="white-space: pre-wrap; word-break: break-all; background: transparent; border: 0; padding: 0; margin: 0; font-family: inherit;">{{ $domain->dns_records }}</pre>
                             </div>
                         </div>
                     @endif
                 @else
                     <div class="text-center py-4 border rounded bg-body-tertiary">
-                        <i class="bi bi-diagram-3 text-muted" style="font-size: 1.5rem;"></i>
+                        <i class="bi bi-diagram-3 text-muted" style="font-size: var(--text-2xl);"></i>
                         <p class="text-muted mb-1 mt-2">No nameservers configured.</p>
                         <p class="text-muted small mb-0">Nameservers will appear here once the domain is provisioned.</p>
                     </div>
@@ -288,7 +288,7 @@
                             </div>
                         @else
                             <div class="text-center py-4 border rounded bg-body-tertiary">
-                                <i class="bi bi-hdd-stack text-muted" style="font-size: 1.5rem;"></i>
+                                <i class="bi bi-hdd-stack text-muted" style="font-size: var(--text-2xl);"></i>
                                 <p class="text-muted mb-0 mt-2">No hosting account linked.</p>
                                 <p class="text-muted small mb-0">A hosting account will appear here when linked via an order.</p>
                             </div>

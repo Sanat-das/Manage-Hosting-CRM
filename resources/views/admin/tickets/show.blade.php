@@ -3,18 +3,11 @@
 @section('title', $ticket->ticket_no . ' — ' . $ticket->subject)
 
 @section('content_header')
-    <div class="row">
-        <div class="col-sm-6">
-            <h1 class="m-0">{{ $ticket->ticket_no }}</h1>
-        </div>
-        <div class="col-sm-6">
-            <ol class="breadcrumb float-sm-end">
-                <li class="breadcrumb-item"><a href="{{ url('/') }}">{{ __('adminlte.home') }}</a></li>
-                <li class="breadcrumb-item"><a href="{{ route('admin.tickets.index') }}">Tickets</a></li>
-                <li class="breadcrumb-item active" aria-current="page">{{ $ticket->ticket_no }}</li>
-            </ol>
-        </div>
-    </div>
+    <x-ui.page-header title="{{ $ticket->ticket_no }}" :breadcrumbs="[
+        ['label' => __('adminlte.home'), 'url' => url('/')],
+        ['label' => 'Tickets', 'url' => route('admin.tickets.index')],
+        ['label' => $ticket->ticket_no, 'active' => true],
+    ]" />
 @stop
 
 @section('content')
@@ -736,14 +729,14 @@
                                         @endif
                                         <div class="d-flex align-items-center gap-2 mt-1 flex-wrap">
                                             @if($svc->server)
-                                                <span class="text-muted" style="font-size:0.7rem;"><i class="bi bi-hdd me-1"></i>{{ $svc->server->name ?? $svc->server->hostname ?? 'Server #'.$svc->server_id }}</span>
+                                                <span class="text-muted" style="font-size: var(--text-xs);"><i class="bi bi-hdd me-1"></i>{{ $svc->server->name ?? $svc->server->hostname ?? 'Server #'.$svc->server_id }}</span>
                                             @endif
                                             @if($svc->next_billing_date)
-                                                <span class="text-muted" style="font-size:0.7rem;"><i class="bi bi-calendar me-1"></i>{{ \Illuminate\Support\Carbon::parse($svc->next_billing_date)->format('M j, Y') }}</span>
+                                                <span class="text-muted" style="font-size: var(--text-xs);"><i class="bi bi-calendar me-1"></i>{{ \Illuminate\Support\Carbon::parse($svc->next_billing_date)->format('M j, Y') }}</span>
                                             @endif
                                         </div>
                                     </div>
-                                    <span class="badge text-bg-{{ $badge }} text-capitalize flex-shrink-0" style="font-size:0.68rem;">{{ $svc->status }}</span>
+                                    <span class="badge text-bg-{{ $badge }} text-capitalize flex-shrink-0">{{ $svc->status }}</span>
                                 </div>
                             </div>
                         @endforeach
@@ -770,12 +763,12 @@
                                 <div class="d-flex align-items-start justify-content-between gap-2">
                                     <div class="flex-grow-1 min-w-0">
                                         <div class="fw-medium small text-truncate" title="{{ $prodName }}">{{ $prodName }}</div>
-                                        <div class="text-muted" style="font-size:0.7rem;">{{ $order->order_number ?? '#'.$order->id }} · {{ $order->billing_cycle ?? '—' }}@if($order->domain_name) · {{ $order->domain_name }}@endif</div>
+                                        <div class="text-muted" style="font-size: var(--text-xs);">{{ $order->order_number ?? '#'.$order->id }} · {{ $order->billing_cycle ?? '—' }}@if($order->domain_name) · {{ $order->domain_name }}@endif</div>
                                         @if($order->total !== null)
                                             <div class="text-muted small">${{ number_format((float) $order->total, 2) }}</div>
                                         @endif
                                     </div>
-                                    <span class="badge text-bg-{{ $obadge }} text-capitalize flex-shrink-0" style="font-size:0.68rem;">{{ $order->status }}</span>
+                                    <span class="badge text-bg-{{ $obadge }} text-capitalize flex-shrink-0">{{ $order->status }}</span>
                                 </div>
                             </div>
                         @endforeach
@@ -805,9 +798,9 @@
                                         @if($acct->domain)
                                             <div class="text-muted small text-truncate"><i class="bi bi-globe me-1"></i>{{ $acct->domain }}</div>
                                         @endif
-                                        <div class="text-muted" style="font-size:0.7rem;">{{ $acct->host_name ?? 'HOST-'.str_pad($acct->id,5,'0',STR_PAD_LEFT) }}@if($acct->server) · {{ $acct->server->name ?? $acct->server->hostname }}@endif</div>
+                                        <div class="text-muted" style="font-size: var(--text-xs);">{{ $acct->host_name ?? 'HOST-'.str_pad($acct->id,5,'0',STR_PAD_LEFT) }}@if($acct->server) · {{ $acct->server->name ?? $acct->server->hostname }}@endif</div>
                                     </div>
-                                    <span class="badge text-bg-{{ $hbadge }} text-capitalize flex-shrink-0" style="font-size:0.68rem;">{{ $acct->status ?? 'unknown' }}</span>
+                                    <span class="badge text-bg-{{ $hbadge }} text-capitalize flex-shrink-0">{{ $acct->status ?? 'unknown' }}</span>
                                 </div>
                             </div>
                         @endforeach

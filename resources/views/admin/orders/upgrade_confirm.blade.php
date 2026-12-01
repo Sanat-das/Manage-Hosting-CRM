@@ -28,8 +28,7 @@
         ];
         $changeBanner = $changeBanners[$quote['change_type']] ?? $changeBanners['equal'];
     @endphp
-    <div class="alert {{ $changeBanner['class'] }} mb-3" role="alert"
-         style="border-radius: var(--radius-md); box-shadow: var(--shadow-sm);">
+    <div class="alert {{ $changeBanner['class'] }} mb-3" role="alert">
         <i class="bi {{ $changeBanner['icon'] }} me-1" aria-hidden="true"></i>
         {{ $changeBanner['text'] }}
     </div>

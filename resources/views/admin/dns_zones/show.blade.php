@@ -41,7 +41,7 @@
     <x-adminlte-card>
         <div class="d-flex flex-wrap align-items-center gap-3">
             <div class="d-flex align-items-center justify-content-center rounded-circle bg-primary text-white"
-                 style="width: 56px; height: 56px; font-size: 1.25rem; flex-shrink: 0;">
+                 style="width: 56px; height: 56px; font-size: var(--text-xl); flex-shrink: 0;">
                 <i class="bi bi-globe"></i>
             </div>
             <div class="flex-grow-1">
@@ -199,7 +199,7 @@
                     </table>
                 </div>
                 <div class="text-center py-4 border rounded bg-body-tertiary">
-                    <i class="bi bi-clock-history text-muted" style="font-size: 1.5rem;"></i>
+                    <i class="bi bi-clock-history text-muted" style="font-size: var(--text-2xl);"></i>
                     <p class="text-muted mb-0 mt-1">No activity history yet.</p>
                     <small class="text-muted">Zone audit trail will appear here when available.</small>
                 </div>

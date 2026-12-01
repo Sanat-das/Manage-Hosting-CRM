@@ -11,7 +11,7 @@
         <div class="mb-4">
             <i class="bi bi-shield-lock text-danger" style="font-size: 5rem; opacity: .85;" aria-hidden="true"></i>
         </div>
-        <h1 class="fw-bold mb-1" style="font-size: 5rem; line-height: 1; color: var(--bs-danger);">403</h1>
+        <h1 class="fw-bold mb-1 text-danger" style="font-size: 5rem; line-height: 1;">403</h1>
         <h2 class="fw-semibold mb-2">Access Denied</h2>
         <p class="text-muted mb-4">
             You don't have permission to view this page.<br>

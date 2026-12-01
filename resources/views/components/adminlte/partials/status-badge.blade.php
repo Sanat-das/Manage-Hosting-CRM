@@ -11,7 +11,7 @@
      * Colours are applied with Bootstrap 5.3 `text-bg-*` for solid variant
      * (background + contrast-correct foreground). Subtle variant uses
      * color-mix 12% of the token colour as background + token colour as text
-     * (via inline style), respecting tokens.css --color-*.
+     * (via the global .mh-badge stylesheet), respecting tokens.css --color-*.
      *
      * Visuals upgraded: rounded-pill, var(--text-xs), 500 weight, 0.02em tracking.
      * Backward compat: variant defaults to 'solid', existing 119 usages unaffected.
@@ -95,28 +95,14 @@
 
     $variant = in_array($variant, ['solid', 'subtle'], true) ? $variant : 'solid';
 
-    // Map bootstrap theme → token CSS var for subtle mode
-    $tokenMap = [
-        'primary'   => 'var(--color-primary)',
-        'secondary' => 'var(--color-neutral-500)',
-        'success'   => 'var(--color-success)',
-        'danger'    => 'var(--color-danger)',
-        'warning'   => 'var(--color-warning)',
-        'info'      => 'var(--color-info)',
-        'dark'      => 'var(--color-neutral-800)',
-        'light'     => 'var(--color-neutral-200)',
-    ];
-    $tokenColor = $tokenMap[$color] ?? 'var(--color-neutral-500)';
 @endphp
 
 @if ($variant === 'subtle')
-    <span {{ $attributes->merge(['class' => 'badge rounded-pill mh-badge mh-badge--subtle']) }}
-          style="font-size: var(--text-xs); font-weight: 500; letter-spacing: 0.02em; padding: 0.28em 0.62em; background: color-mix(in srgb, {{ $tokenColor }} 12%, var(--color-surface)); color: {{ $tokenColor }}; border: 1px solid color-mix(in srgb, {{ $tokenColor }} 18%, transparent); line-height: 1.2;">
+    <span {{ $attributes->merge(['class' => 'badge rounded-pill mh-badge mh-badge--subtle mh-badge--'.$color]) }}>
         {{ $text }}
     </span>
 @else
-    <span {{ $attributes->merge(['class' => 'badge rounded-pill text-bg-'.$color.' mh-badge mh-badge--solid']) }}
-          style="font-size: var(--text-xs); font-weight: 500; letter-spacing: 0.02em; padding: 0.28em 0.62em; line-height: 1.2;">
+    <span {{ $attributes->merge(['class' => 'badge rounded-pill text-bg-'.$color.' mh-badge mh-badge--solid mh-badge--'.$color]) }}>
         {{ $text }}
     </span>
 @endif

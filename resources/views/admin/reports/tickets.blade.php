@@ -11,27 +11,33 @@
         <div class="col-md-4">
             <x-adminlte-card icon="bi bi-bar-chart" title="By Priority">
                 <table class="table table-sm mb-0">
-                    @foreach ($byPriority as $p => $c)
+                    @forelse ($byPriority as $p => $c)
                         <tr><td class="text-capitalize">{{ $p }}</td><td class="text-end fw-bold">{{ $c }}</td></tr>
-                    @endforeach
+                    @empty
+                        <x-ui.empty-table-row colSpan="2" title="No tickets." />
+                    @endforelse
                 </table>
             </x-adminlte-card>
         </div>
         <div class="col-md-4">
             <x-adminlte-card icon="bi bi-pie-chart" title="By Status">
                 <table class="table table-sm mb-0">
-                    @foreach ($byStatus as $s => $c)
+                    @forelse ($byStatus as $s => $c)
                         <tr><td class="text-capitalize">{{ $s }}</td><td class="text-end fw-bold">{{ $c }}</td></tr>
-                    @endforeach
+                    @empty
+                        <x-ui.empty-table-row colSpan="2" title="No tickets." />
+                    @endforelse
                 </table>
             </x-adminlte-card>
         </div>
         <div class="col-md-4">
             <x-adminlte-card icon="bi bi-diagram-3" title="By Department">
                 <table class="table table-sm mb-0">
-                    @foreach ($byDepartment as $d => $c)
+                    @forelse ($byDepartment as $d => $c)
                         <tr><td class="text-capitalize">{{ $d ?: 'General' }}</td><td class="text-end fw-bold">{{ $c }}</td></tr>
-                    @endforeach
+                    @empty
+                        <x-ui.empty-table-row colSpan="2" title="No tickets." />
+                    @endforelse
                 </table>
             </x-adminlte-card>
         </div>

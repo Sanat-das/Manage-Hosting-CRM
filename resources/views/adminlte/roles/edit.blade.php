@@ -3,19 +3,12 @@
 @section('title', __('adminlte.edit_role'))
 
 @section('content_header')
-    <div class="row">
-        <div class="col-sm-6">
-            <h1 class="m-0">{{ __('adminlte.edit_role') }}</h1>
-        </div>
-        <div class="col-sm-6">
-            <ol class="breadcrumb float-sm-end">
-                <li class="breadcrumb-item"><a href="{{ url('/') }}">{{ __('adminlte.home') }}</a></li>
-                <li class="breadcrumb-item">{{ __('adminlte.administration') }}</li>
-                <li class="breadcrumb-item"><a href="{{ route('adminlte.roles.index') }}">{{ __('adminlte.roles') }}</a></li>
-                <li class="breadcrumb-item active" aria-current="page">{{ __('adminlte.edit') }}</li>
-            </ol>
-        </div>
-    </div>
+    <x-ui.page-header :title="__('adminlte.edit_role')" :breadcrumbs="[
+        ['label' => __('adminlte.home'), 'url' => url('/')],
+        ['label' => __('adminlte.administration')],
+        ['label' => __('adminlte.roles'), 'url' => route('adminlte.roles.index')],
+        ['label' => __('adminlte.edit'), 'active' => true],
+    ]" />
 @stop
 
 @section('content')
@@ -107,7 +100,7 @@
                                                            @checked(in_array((int)$permission->id, $selectedIds, true))>
                                                     <label class="form-check-label flex-grow-1" for="permission-{{ $permission->id }}" style="cursor:pointer;">
                                                         <span class="d-block small fw-medium lh-sm">{{ $permission->label ?? $permission->name }}</span>
-                                                        <span class="d-block text-muted" style="font-size:0.72rem; letter-spacing:.01em;">{{ $permission->name }}</span>
+                                                        <span class="d-block text-muted" style="font-size: var(--text-xs); letter-spacing: var(--tracking-wide);">{{ $permission->name }}</span>
                                                     </label>
                                                 </div>
                                             </div>

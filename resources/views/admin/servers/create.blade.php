@@ -240,11 +240,10 @@ document.addEventListener('DOMContentLoaded', function () {
             + '<i class="bi ' + (ok ? 'bi-check-circle' : 'bi-exclamation-triangle') + ' mt-1"></i>'
             + '<div><strong>' + (ok ? 'Connected' : 'Failed') + '</strong> — ' + (message || (ok ? 'Connection succeeded.' : 'Connection failed.')) + '<span class="text-muted small">' + latencyText + '</span></div>'
             + '</div>';
-        // toast as well via AdminLTE if available
-        if (window.toastr) {
-            if (ok) toastr.success(message || 'Connection succeeded.');
-            else toastr.error(message || 'Connection failed.');
-        }
+        window.HostVexaNotify?.({
+            type: ok ? 'success' : 'error',
+            message: message || (ok ? 'Connection succeeded.' : 'Connection failed.'),
+        });
     }
 
     btn.addEventListener('click', async function () {

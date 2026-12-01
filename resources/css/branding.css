@@ -63,6 +63,9 @@
   --bs-link-hover-color: #7dd3fc;
   --bs-link-hover-color-rgb: 125, 211, 252;
   --color-primary: #38bdf8;
+  /* Keep the subtle fill dark: the light :root value would otherwise leak
+     into dark chart areas as a near-white wedge. */
+  --color-primary-subtle: oklch(0.28 0.08 279);
   --color-primary-hover: #7dd3fc;
   --hostvexa-primary: #38bdf8;
   --hostvexa-primary-hover: #7dd3fc;
@@ -86,7 +89,22 @@
    declared on the element beats the inherited dark value. Bootstrap's own
    .btn-primary already emits white for the light fill (5.93:1 on #0369a1). */
 [data-bs-theme="dark"] .btn-primary {
-  --bs-btn-color: #0f172a;
+  --bs-btn-color: var(--color-on-primary);
+}
+/* Bootstrap's .active state uses --bs-btn-active-color (static white), so a
+   dark primary filter/tab still renders white on the sky fill. */
+[data-bs-theme="dark"] .btn-primary.active,
+[data-bs-theme="dark"] .btn-primary:active {
+  --bs-btn-active-color: var(--color-on-primary);
+}
+/* KPI card surfaces, labels and tab styling are owned by ui-system.css. */
+[data-bs-theme="dark"] .badge.text-bg-primary {
+  color: var(--color-on-primary) !important;
+}
+.nav-pills .nav-link.active {
+  background-color: var(--bs-primary);
+  border-color: var(--bs-primary);
+  color: var(--color-on-primary);
 }
 /* Same defect family as .btn-primary: Bootstrap's .btn-outline-* labels and
    borders are static Sass values (#0d6efd), so they ignore --bs-primary.
@@ -104,22 +122,46 @@
   --bs-btn-disabled-color: var(--bs-primary);
   --bs-btn-disabled-border-color: var(--bs-primary);
 }
+/* Status colours are static Bootstrap Sass values and never follow the theme.
+   Map them to the canonical tokens; the dark token stops are light, so the
+   label flips to navy there. */
+.badge.text-bg-warning { background-color: var(--color-warning) !important; color: #fff !important; }
+.badge.text-bg-success { background-color: var(--color-success) !important; color: #fff; }
+.badge.text-bg-danger { background-color: var(--color-danger) !important; color: #fff; }
+.badge.text-bg-secondary { background-color: var(--color-neutral-600) !important; color: #fff !important; }
+[data-bs-theme="dark"] .badge.text-bg-secondary { background-color: var(--color-neutral-700) !important; }
+[data-bs-theme="dark"] .badge.text-bg-warning,
+[data-bs-theme="dark"] .badge.text-bg-success,
+[data-bs-theme="dark"] .badge.text-bg-danger { color: var(--color-on-primary) !important; }
+/* Bootstrap's .text-white is !important and wins on .bg-primary surfaces. */
+[data-bs-theme="dark"] .bg-primary.text-white,
+[data-bs-theme="dark"] .badge.text-bg-primary .text-white {
+  color: var(--color-on-primary) !important;
+}
+.btn-outline-warning,
+.btn-outline-danger {
+  --bs-btn-color: var(--color-warning);
+  --bs-btn-border-color: var(--color-warning);
+  --bs-btn-hover-color: var(--color-on-primary);
+  --bs-btn-hover-bg: var(--color-warning);
+  --bs-btn-hover-border-color: var(--color-warning);
+  --bs-btn-active-color: var(--color-on-primary);
+  --bs-btn-active-bg: var(--color-warning);
+  --bs-btn-active-border-color: var(--color-warning);
+}
+.btn-outline-danger {
+  --bs-btn-color: var(--color-danger);
+  --bs-btn-border-color: var(--color-danger);
+  --bs-btn-hover-bg: var(--color-danger);
+  --bs-btn-hover-border-color: var(--color-danger);
+  --bs-btn-active-bg: var(--color-danger);
+  --bs-btn-active-border-color: var(--color-danger);
+}
+code { color: var(--bs-primary); }
 
-/* Link & focus ring — single source, no per-component overrides needed */
+/* Link polish. Focus rings and form focus states are owned by ui-system.css. */
 a { text-underline-offset: 0.18em; }
 a:hover { text-decoration-thickness: from-font; }
-.form-control:focus,
-.form-select:focus,
-.form-check-input:focus {
-  border-color: var(--bs-primary);
-  box-shadow: 0 0 0 0.2rem rgba(var(--bs-primary-rgb), 0.16);
-}
-.btn:focus-visible,
-.page-link:focus-visible,
-.nav-link:focus-visible {
-  box-shadow: 0 0 0 0.2rem rgba(var(--bs-primary-rgb), 0.20);
-  outline: 0;
-}
 
 /* Utilities that Bootstrap generates from --bs-primary — keep in sync.
    These must read --bs-primary, not --hostvexa-primary: the dark block above
@@ -218,27 +260,7 @@ a:hover { text-decoration-thickness: from-font; }
   color: var(--hostvexa-primary) !important;
 }
 
-/* ── 5 · Auth / email / invoice wordmark helper ───────────────────────────
-      Use <img src="/img/hostvexa-logo.svg" class="hostvexa-wordmark" alt=""> */
-.hostvexa-wordmark {
-  display: inline-block;
-  height: 36px;
-  width: auto;
-  vertical-align: middle;
-}
-.hostvexa-wordmark--sm { height: 28px; }
-.hostvexa-wordmark--lg { height: 44px; }
-
-/* Optional: gradient text utility for marketing headings (not for body) */
-.hostvexa-gradient-text {
-  background: var(--hostvexa-gradient);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  color: transparent;
-}
-
-/* ── 6 · Scrollbar accent (OverlayScrollbars / webkit) ──────────────────── */
+/* ── 5 · Scrollbar accent (OverlayScrollbars / webkit) ──────────────────── */
 *::-webkit-scrollbar-thumb:hover { background: var(--hostvexa-navy-muted); }
 .os-scrollbar .os-scrollbar-handle { background: rgba(14, 165, 233, 0.28); }
 .os-scrollbar .os-scrollbar-handle:hover { background: rgba(14, 165, 233, 0.42); }

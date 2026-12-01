@@ -113,7 +113,7 @@
                     <div class="border rounded p-2 h-100">
                         <div class="fs-5 fw-semibold text-{{ $level($cpu) }}">{{ $cpu === null ? '—' : $cpu.'%' }}</div>
                         <div class="text-muted small">CPU</div>
-                        <div class="text-muted" style="font-size:.68rem;">
+                        <div class="text-muted" style="font-size: var(--text-xs);">
                             {{ $cpuCores !== null ? $cpuCores.' core'.($cpuCores == 1 ? '' : 's') : ($cpuSource === 'ucd-laLoad' ? '1-min load' : '—') }}
                         </div>
                     </div>
@@ -122,35 +122,35 @@
                     <div class="border rounded p-2 h-100">
                         <div class="fs-5 fw-semibold text-{{ $level($memPct) }}">{{ $memPct === null ? '—' : $memPct.'%' }}</div>
                         <div class="text-muted small">Memory</div>
-                        <div class="text-muted" style="font-size:.68rem;">{{ $memDetail ?? '—' }}</div>
+                        <div class="text-muted" style="font-size: var(--text-xs);">{{ $memDetail ?? '—' }}</div>
                     </div>
                 </div>
                 <div class="col-4 col-md-2">
                     <div class="border rounded p-2 h-100">
                         <div class="fs-5 fw-semibold text-{{ $level($diskPct) }}">{{ $diskPct === null ? '—' : $diskPct.'%' }}</div>
                         <div class="text-muted small">Disk</div>
-                        <div class="text-muted" style="font-size:.68rem;">{{ $diskDetail ?? ($disks !== [] ? count($disks).' volumes' : '—') }}</div>
+                        <div class="text-muted" style="font-size: var(--text-xs);">{{ $diskDetail ?? ($disks !== [] ? count($disks).' volumes' : '—') }}</div>
                     </div>
                 </div>
                 <div class="col-4 col-md-2">
                     <div class="border rounded p-2 h-100">
                         <div class="fs-5 fw-semibold">{{ $procCount > 0 ? number_format($procCount) : '—' }}</div>
                         <div class="text-muted small">Processes</div>
-                        <div class="text-muted" style="font-size:.68rem;">running</div>
+                        <div class="text-muted" style="font-size: var(--text-xs);">running</div>
                     </div>
                 </div>
                 <div class="col-4 col-md-2">
                     <div class="border rounded p-2 h-100">
                         <div class="fs-5 fw-semibold">{{ $ifCount > 0 ? $ifCount : '—' }}</div>
                         <div class="text-muted small">Adapters</div>
-                        <div class="text-muted" style="font-size:.68rem;">network</div>
+                        <div class="text-muted" style="font-size: var(--text-xs);">network</div>
                     </div>
                 </div>
                 <div class="col-4 col-md-2">
                     <div class="border rounded p-2 h-100">
                         <div class="fs-6 fw-semibold pt-1" title="{{ $lastPollExact }}">{{ $lastPoll ?? '—' }}</div>
                         <div class="text-muted small">Last poll</div>
-                        <div class="text-muted" style="font-size:.68rem;">{{ $lastPollExact ?? 'no poll yet' }}</div>
+                        <div class="text-muted" style="font-size: var(--text-xs);">{{ $lastPollExact ?? 'no poll yet' }}</div>
                     </div>
                 </div>
             </div>
@@ -167,7 +167,7 @@
             {{-- Per-disk breakdown --}}
             @if ($disks !== [])
                 <div class="mt-2">
-                    <div class="small fw-semibold text-muted text-uppercase mb-1" style="font-size:.68rem;letter-spacing:.05em;">Disks</div>
+                    <div class="small fw-semibold text-muted text-uppercase mb-1" style="font-size: var(--text-xs); letter-spacing: var(--tracking-wide);">Disks</div>
                     <div class="table-responsive">
                         <table class="table table-sm table-borderless align-middle mb-0">
                             <tbody>
@@ -195,7 +195,7 @@
             {{-- Network adapters --}}
             @if ($interfaces !== [])
                 <div class="mt-3">
-                    <div class="small fw-semibold text-muted text-uppercase mb-1" style="font-size:.68rem;letter-spacing:.05em;">
+                    <div class="small fw-semibold text-muted text-uppercase mb-1" style="font-size: var(--text-xs); letter-spacing: var(--tracking-wide);">
                         Network adapters
                         @if ($inOctets > 0 || $outOctets > 0)
                             <span class="fw-normal">— total in {{ number_format($inOctets / 1e6, 1) }} MB / out {{ number_format($outOctets / 1e6, 1) }} MB</span>
@@ -241,7 +241,7 @@
                     $bwPct = $bwQuotaGb > 0 ? round($bwUsedGb / $bwQuotaGb * 100, 1) : null;
                 @endphp
                 <div class="mt-3">
-                    <div class="small fw-semibold text-muted text-uppercase mb-1" style="font-size:.68rem;letter-spacing:.05em;">Bandwidth</div>
+                    <div class="small fw-semibold text-muted text-uppercase mb-1" style="font-size: var(--text-xs); letter-spacing: var(--tracking-wide);">Bandwidth</div>
                     <div class="d-flex align-items-center gap-2">
                         <div class="flex-grow-1 progress" style="height:6px;">
                             <div class="progress-bar text-bg-{{ $level($bwPct) }}" style="width:{{ min(100, max(0, (float) ($bwPct ?? 0))) }}%;"></div>

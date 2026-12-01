@@ -68,6 +68,11 @@
     .adminlte-cmdk__dialog { position: relative; width: min(640px, 94vw); max-height: 70vh; overflow: hidden;
         display: flex; flex-direction: column; border-radius: var(--radius-lg); }
     .adminlte-cmdk__dialog:focus-within { box-shadow: var(--shadow-lg), 0 0 0 3px color-mix(in srgb, var(--color-focus-ring) 35%, transparent); }
+    /* The dialog's focus-within ring is the visible focus indicator here; the
+       global input focus outline would draw a second border around the search
+       field. Keep the field itself borderless. */
+    .adminlte-cmdk input.form-control:focus,
+    .adminlte-cmdk input.form-control:focus-visible { outline: 0; box-shadow: none; border-color: transparent; }
 
     /* Scroll containment: the row list is the only scrollable region, so a long
        record set can never push the input out of the dialog. */

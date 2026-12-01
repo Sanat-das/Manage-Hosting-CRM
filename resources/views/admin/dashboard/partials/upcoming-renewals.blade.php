@@ -3,13 +3,13 @@
 @endphp
 <x-adminlte-card icon="bi bi-arrow-repeat" title="Upcoming renewals (next 30 days)">
     <x-slot:tools>
-        <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-2" data-widget-toggle title="Hide widget" aria-pressed="false" style="border-radius: var(--radius-md); font-size: var(--text-xs);"><i class="bi bi-eye"></i><span class="visually-hidden">Hide widget</span></button>
+        <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-2" data-widget-toggle title="Hide widget" aria-pressed="false"><i class="bi bi-eye" aria-hidden="true"></i><span class="visually-hidden">Hide widget</span></button>
         @can('reports.view')
-            <a href="{{ route('admin.reports.domains') }}" class="btn btn-sm btn-outline-secondary py-1 px-2" style="border-radius: var(--radius-md); font-size: var(--text-xs);">View all</a>
+            <a href="{{ route('admin.reports.domains') }}" class="btn btn-sm btn-outline-secondary py-1 px-2">View all</a>
         @endcan
     </x-slot:tools>
 
-    <div class="text-muted mb-3" style="font-size: var(--text-sm); line-height: var(--leading-normal);">
+    <div class="text-muted mb-3">
         {{ $renewals->hostingCount }} hosting renewal{{ $renewals->hostingCount === 1 ? '' : 's' }} ·
         {{ $renewals->domainCount }} domain renewal{{ $renewals->domainCount === 1 ? '' : 's' }} ·
         @if($renewals->domainCount > 0)
@@ -23,11 +23,11 @@
         <x-adminlte.partials.empty-state icon="bi bi-arrow-repeat" title="No upcoming renewals" message="No hosting accounts or domains are scheduled to renew in the next 30 days." size="sm" />
     @else
         @if($renewals->hostingRenewals->isNotEmpty())
-            <div class="text-uppercase fw-semibold text-muted mb-2" style="font-size: var(--text-xs); letter-spacing: 0.04em;">Hosting renewals</div>
+            <div class="text-uppercase fw-semibold text-muted mb-2">Hosting renewals</div>
             <div class="table-responsive">
-                <table class="table table-sm align-middle mb-0" style="font-size: var(--text-sm);">
+                <table class="table table-sm align-middle mb-0">
                     <thead>
-                        <tr class="text-muted" style="font-size: var(--text-xs); letter-spacing: 0.04em; text-transform: uppercase;">
+                        <tr class="text-muted text-uppercase">
                             <th class="border-0 fw-semibold">Hosting account</th>
                             <th class="border-0 fw-semibold">Customer</th>
                             <th class="border-0 fw-semibold text-end">Due</th>
@@ -39,10 +39,10 @@
                             <tr>
                                 <td class="py-2 fw-semibold">{{ $account->host_name ?: ($account->domain ?: \App\Models\HostingAccount::fallbackHostName($account->id)) }}</td>
                                 <td class="py-2" style="max-width: 10rem; overflow-wrap: anywhere;">{{ $account->customer?->full_name ?? '—' }}</td>
-                                <td class="py-2 text-end" style="font-variant-numeric: tabular-nums;">
+                                <td class="py-2 text-end">
                                     <span class="{{ $account->next_due_date && $account->next_due_date->diffInDays(now()) <= 7 ? 'text-danger fw-semibold' : '' }}">{{ $account->next_due_date?->format('M j, Y') ?? '—' }}</span>
                                     @if($account->next_due_date)
-                                        <div class="text-muted small" style="font-size: var(--text-xs);">{{ $account->next_due_date->diffForHumans(null, true) }} left</div>
+                                        <div class="text-muted small">{{ $account->next_due_date->diffForHumans(null, true) }} left</div>
                                     @endif
                                 </td>
                                 <td class="py-2 text-end"><x-adminlte.partials.status-badge :status="$account->status" /></td>
@@ -56,32 +56,32 @@
         @endif
 
         @if($renewals->domainRenewals->isNotEmpty())
-            <div class="text-uppercase fw-semibold text-muted mb-2 {{ $renewals->hostingRenewals->isNotEmpty() ? 'mt-4' : '' }}" style="font-size: var(--text-xs); letter-spacing: 0.04em;">Domain renewals</div>
+            <div class="text-uppercase fw-semibold text-muted mb-2 {{ $renewals->hostingRenewals->isNotEmpty() ? 'mt-4' : '' }}">Domain renewals</div>
             <div class="table-responsive">
-                <table class="table table-sm align-middle mb-0" style="font-size: var(--text-sm);">
+                <table class="table table-sm align-middle mb-0">
                     <thead>
-                        <tr class="text-muted" style="font-size: var(--text-xs); letter-spacing: 0.04em; text-transform: uppercase;">
+                        <tr class="text-muted text-uppercase">
                             <th class="border-0 fw-semibold">Domain</th>
                             <th class="border-0 fw-semibold">Customer</th>
                             <th class="border-0 fw-semibold text-end">Due</th>
-                            <th class="border-0 fw-semibold text-end" style="font-variant-numeric: tabular-nums;">Amount</th>
+                            <th class="border-0 fw-semibold text-end">Amount</th>
                         </tr>
                     </thead>
                     <tbody>
                         @forelse($renewals->domainRenewals as $domain)
                             @php $due = $domain->renewal_due_date ? \Carbon\Carbon::parse($domain->renewal_due_date) : null; @endphp
                             <tr>
-                                <td class="py-2 fw-semibold" style="font-variant-numeric: tabular-nums;">
+                                <td class="py-2 fw-semibold">
                                     {{ $domain->name ?? '—' }}
                                     @unless($domain->auto_renew)
-                                        <div class="text-muted small" style="font-size: var(--text-xs);">Manual renewal</div>
+                                        <div class="text-muted small">Manual renewal</div>
                                     @endunless
                                 </td>
                                 <td class="py-2" style="max-width: 10rem; overflow-wrap: anywhere;">{{ $domain->customer?->full_name ?? '—' }}</td>
-                                <td class="py-2 text-end" style="font-variant-numeric: tabular-nums;">
+                                <td class="py-2 text-end">
                                     <span class="{{ $due && $due->diffInDays(now()) <= 7 ? 'text-danger fw-semibold' : '' }}">{{ $due?->format('M j, Y') ?? '—' }}</span>
                                     @if($due)
-                                        <div class="text-muted small" style="font-size: var(--text-xs);">{{ $due->diffForHumans(null, true) }} left</div>
+                                        <div class="text-muted small">{{ $due->diffForHumans(null, true) }} left</div>
                                     @endif
                                 </td>
                                 <td class="py-2 text-end"><x-adminlte.partials.currency :value="$domain->recurring_amount ?? 0" /></td>

@@ -1,4 +1,4 @@
-@extends('adminlte::auth.auth-master', ['authType' => 'register'])
+@extends('adminlte::auth.auth-master', ['authType' => 'register', 'title' => 'Register — HostVexa'])
 
 @section('auth_body')
     <p class="login-box-msg">{{ __('adminlte.register_new_membership') }}</p>
@@ -13,8 +13,8 @@
 
         <div class="row">
             <div class="col-6">
+                <label class="form-label" for="register-first-name">{{ __('adminlte.first_name') }}</label>
                 <div class="input-group mb-3">
-                    <label class="visually-hidden" for="register-first-name">{{ __('adminlte.first_name') }}</label>
                     <input type="text" id="register-first-name" name="first_name" value="{{ old('first_name') }}"
                            class="form-control @error('first_name') is-invalid @enderror"
                            placeholder="{{ __('adminlte.first_name') }}" required autofocus
@@ -24,8 +24,8 @@
                 </div>
             </div>
             <div class="col-6">
+                <label class="form-label" for="register-last-name">{{ __('adminlte.last_name') }}</label>
                 <div class="input-group mb-3">
-                    <label class="visually-hidden" for="register-last-name">{{ __('adminlte.last_name') }}</label>
                     <input type="text" id="register-last-name" name="last_name" value="{{ old('last_name') }}"
                            class="form-control @error('last_name') is-invalid @enderror"
                            placeholder="{{ __('adminlte.last_name') }}" required
@@ -36,8 +36,8 @@
             </div>
         </div>
 
+        <label class="form-label" for="register-email">{{ __('adminlte.email') }}</label>
         <div class="input-group mb-3">
-            <label class="visually-hidden" for="register-email">{{ __('adminlte.email') }}</label>
             <input type="email" id="register-email" name="email" value="{{ old('email') }}"
                    class="form-control @error('email') is-invalid @enderror"
                    placeholder="{{ __('adminlte.email') }}" required
@@ -48,8 +48,8 @@
 
         <x-ui.phone-input name="phone" label="Phone Number" :value="old('phone')" placeholder="98007 44827" />
 
+        <label class="form-label" for="register-password">{{ __('adminlte.password') }}</label>
         <div class="input-group mb-3" data-password-field data-password-confirm="register-password-confirm">
-            <label class="visually-hidden" for="register-password">{{ __('adminlte.password') }}</label>
             <input type="password" id="register-password" name="password" data-password-input
                    class="form-control @error('password') is-invalid @enderror"
                    placeholder="{{ __('adminlte.password') }}" required
@@ -59,8 +59,8 @@
             @error('password')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
         </div>
 
+        <label class="form-label" for="register-password-confirm">{{ __('adminlte.confirm_password') }}</label>
         <div class="input-group mb-3" data-password-field data-password-confirm="register-password">
-            <label class="visually-hidden" for="register-password-confirm">{{ __('adminlte.confirm_password') }}</label>
             <input type="password" id="register-password-confirm" name="password_confirmation" data-password-input
                    class="form-control" placeholder="{{ __('adminlte.confirm_password') }}" required
                    autocomplete="new-password" aria-label="{{ __('adminlte.confirm_password') }}">

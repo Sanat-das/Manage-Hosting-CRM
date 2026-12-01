@@ -44,7 +44,12 @@
                     $_logoImgSrc = config('adminlte.logo_img') ? asset(config('adminlte.logo_img')) : '';
                 }
                 $_logoAlt = $_b['app_name'] ?? config('adminlte.logo_img_alt', 'Logo');
+                $_faviconUrl = $_b['favicon_url'] ?? \App\Support\Branding::faviconUrl();
             @endphp
+            {{-- Shown only in the collapsed icon rail (see ui-system.css). --}}
+            @if (is_string($_faviconUrl) && $_faviconUrl !== '')
+                <img src="{{ $_faviconUrl }}" alt="{{ $_logoAlt }}" class="brand-image brand-favicon">
+            @endif
             @if ($_logoImgSrc !== '')
                 <img src="{{ $_logoImgSrc }}"
                      alt="{{ $_logoAlt }}"
@@ -62,7 +67,8 @@
             <ul class="nav sidebar-menu flex-column {{ config('adminlte.classes_sidebar_nav') }}"
                 data-lte-toggle="treeview"
                 data-accordion="false"
-                id="navigation">
+                id="navigation"
+                tabindex="-1">
                 @foreach ($items as $item)
                     @include('adminlte::partials.menu-item', ['item' => $item])
                 @endforeach

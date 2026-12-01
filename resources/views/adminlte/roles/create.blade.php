@@ -3,19 +3,12 @@
 @section('title', __('adminlte.new_role'))
 
 @section('content_header')
-    <div class="row">
-        <div class="col-sm-6">
-            <h1 class="m-0">{{ __('adminlte.new_role') }}</h1>
-        </div>
-        <div class="col-sm-6">
-            <ol class="breadcrumb float-sm-end">
-                <li class="breadcrumb-item"><a href="{{ url('/') }}">{{ __('adminlte.home') }}</a></li>
-                <li class="breadcrumb-item">{{ __('adminlte.administration') }}</li>
-                <li class="breadcrumb-item"><a href="{{ route('adminlte.roles.index') }}">{{ __('adminlte.roles') }}</a></li>
-                <li class="breadcrumb-item active" aria-current="page">{{ __('adminlte.create') }}</li>
-            </ol>
-        </div>
-    </div>
+    <x-ui.page-header :title="__('adminlte.new_role')" :breadcrumbs="[
+        ['label' => __('adminlte.home'), 'url' => url('/')],
+        ['label' => __('adminlte.administration')],
+        ['label' => __('adminlte.roles'), 'url' => route('adminlte.roles.index')],
+        ['label' => __('adminlte.create'), 'active' => true],
+    ]" />
 @stop
 
 @section('content')
@@ -75,7 +68,7 @@
                             $groupId = 'group-'.md5($groupName);
                         @endphp
                         <div class="card border shadow-sm perm-group" data-group="{{ strtolower($groupName) }}">
-                            <div class="card-header d-flex align-items-center gap-2 py-2" style="background:var(--bs-tertiary-bg);">
+                            <div class="card-header d-flex align-items-center gap-2 py-2">
                                 <div class="form-check mb-0">
                                     <input class="form-check-input perm-group-toggle" type="checkbox"
                                            id="{{ $groupId }}-toggle"
@@ -97,14 +90,14 @@
                                     <div class="row g-2">
                                         @foreach ($items as $permission)
                                             <div class="col-12 col-md-6 col-lg-4 perm-item" data-label="{{ strtolower($permission->label ?? $permission->name) }}" data-name="{{ strtolower($permission->name) }}">
-                                                <div class="form-check border rounded-2 px-3 py-2 h-100 d-flex gap-2 align-items-start" style="background:var(--bs-body-bg);">
+                                                <div class="form-check border rounded-2 px-3 py-2 h-100 d-flex gap-2 align-items-start">
                                                     <input class="form-check-input mt-1 perm-check" type="checkbox" name="permissions[]"
                                                            value="{{ $permission->id }}" id="permission-{{ $permission->id }}"
                                                            data-group="{{ $groupId }}"
                                                            @checked(in_array((int)$permission->id, $selectedIds, true))>
-                                                    <label class="form-check-label flex-grow-1" for="permission-{{ $permission->id }}" style="cursor:pointer;">
+                                                    <label class="form-check-label flex-grow-1" for="permission-{{ $permission->id }}">
                                                         <span class="d-block small fw-medium lh-sm">{{ $permission->label ?? $permission->name }}</span>
-                                                        <span class="d-block text-muted" style="font-size:0.72rem;">{{ $permission->name }}</span>
+                                                        <span class="d-block small text-muted">{{ $permission->name }}</span>
                                                     </label>
                                                 </div>
                                             </div>

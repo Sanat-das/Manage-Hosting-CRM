@@ -8,11 +8,9 @@
     {{-- Title --}}
     <div class="col-sm-6">
         @if ($title)
-            <h1 class="m-0 h4 fw-semibold" style="font-family: var(--font-sans); letter-spacing: var(--tracking-tight); line-height: var(--leading-tight); font-size: var(--text-xl);">
-                {{ $title }}
-            </h1>
+            <h1 class="m-0 h4 fw-semibold">{{ $title }}</h1>
             @if ($subtitle)
-                <p class="mb-0 mt-1 small text-body-secondary" style="font-size: var(--text-sm); line-height: var(--leading-normal);">{{ $subtitle }}</p>
+                <p class="mb-0 mt-1 small text-body-secondary">{{ $subtitle }}</p>
             @endif
         @endif
         @if (! $title && trim($slot) !== '')

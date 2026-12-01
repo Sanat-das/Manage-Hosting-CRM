@@ -47,7 +47,7 @@
     "src": "node_modules/bootstrap-icons/font/fonts/bootstrap-icons.woff2"
   },
   "resources/css/adminlte.css": {
-    "file": "assets/adminlte-CCkAlHus.css",
+    "file": "assets/adminlte-BDEQP4gv.css",
     "name": "adminlte",
     "names": [
       "adminlte.css"
@@ -60,7 +60,7 @@
     ]
   },
   "resources/css/app.css": {
-    "file": "assets/app-3Gr_uY42.css",
+    "file": "assets/app-C3WF0iey.css",
     "name": "app",
     "names": [
       "app.css"
@@ -69,7 +69,7 @@
     "isEntry": true
   },
   "resources/css/branding.css": {
-    "file": "assets/branding-B9OHQJGe.css",
+    "file": "assets/branding-CT3F8yNd.css",
     "name": "branding",
     "names": [
       "branding.css"
@@ -78,7 +78,7 @@
     "isEntry": true
   },
   "resources/css/chat.css": {
-    "file": "assets/chat-CD9x91uS.css",
+    "file": "assets/chat-D5OC2bjS.css",
     "name": "chat",
     "names": [
       "chat.css"
@@ -95,8 +95,26 @@
     "src": "resources/css/client-chat.css",
     "isEntry": true
   },
+  "resources/css/installer.css": {
+    "file": "assets/installer-BNXlMJxH.css",
+    "name": "installer",
+    "names": [
+      "installer.css"
+    ],
+    "src": "resources/css/installer.css",
+    "isEntry": true
+  },
+  "resources/css/ui-system.css": {
+    "file": "assets/ui-system-DVz3LfLr.css",
+    "name": "ui-system",
+    "names": [
+      "ui-system.css"
+    ],
+    "src": "resources/css/ui-system.css",
+    "isEntry": true
+  },
   "resources/js/adminlte.js": {
-    "file": "assets/adminlte-Dx54X_uB.js",
+    "file": "assets/adminlte-BD1Xk0Q3.js",
     "name": "adminlte",
     "src": "resources/js/adminlte.js",
     "isEntry": true,
@@ -105,13 +123,15 @@
     ]
   },
   "resources/js/chat.js": {
-    "file": "assets/chat-CdhxaJ4s.js",
+    "file": "assets/chat-CN6NlRzH.js",
     "name": "chat",
     "src": "resources/js/chat.js",
     "isEntry": true,
     "imports": [
       "resources/js/echo.js",
-      "resources/js/echo.js"
+      "resources/js/echo.js",
+      "resources/js/ui-feedback.js",
+      "resources/js/ui-feedback.js"
     ]
   },
   "resources/js/client-chat.js": {
@@ -138,6 +158,12 @@
     "file": "assets/password-field-Ck5xhczn.js",
     "name": "password-field",
     "src": "resources/js/password-field.js",
+    "isEntry": true
+  },
+  "resources/js/ui-feedback.js": {
+    "file": "assets/ui-feedback-CM7YGrDb.js",
+    "name": "ui-feedback",
+    "src": "resources/js/ui-feedback.js",
     "isEntry": true
   }
 }

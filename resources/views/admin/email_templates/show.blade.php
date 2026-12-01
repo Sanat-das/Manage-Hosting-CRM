@@ -42,7 +42,7 @@
                     <button type="button" class="btn btn-sm btn-outline-secondary py-0" id="btnRefresh"><i class="bi bi-arrow-clockwise"></i> Refresh</button>
                 </div>
                 <div id="previewSubjectBadge" class="small fw-semibold p-2 bg-body-tertiary border rounded mb-2 text-truncate"></div>
-                <iframe id="previewFrame" title="Email preview" style="width:100%; min-height:480px; border:1px solid var(--bs-border-color); border-radius:.4rem; background:#fff;"></iframe> {{-- email canvas is white by design --}}
+                <iframe id="previewFrame" title="Email preview" class="border rounded" style="width:100%; min-height:480px; background:#fff;"></iframe> {{-- email canvas is white by design --}}
                 <div id="previewError" class="small text-danger mt-1 d-none"></div>
             </x-adminlte-card>
         </div>

@@ -35,6 +35,10 @@ jobs:
         # Fails when .opencode/agentic-workflows.json references agents, skills,
         # servers, or workflow command files that no longer exist.
         run: node .opencode/scripts/validate-workflows.mjs
+      - name: Page-local contrast guard (static validation)
+        # Fails when an app-owned Blade style block reintroduces white text on
+        # a brand-primary fill; vendor-published views are upstream-owned.
+        run: node .opencode/scripts/check-page-local-contrast.mjs
 
   fresh-clone:
     runs-on: ubuntu-latest
@@ -73,3 +77,70 @@ jobs:
           GIT_CONFIG_COUNT: ${{ github.event_name == 'pull_request' && '1' || '0' }}
           GIT_CONFIG_KEY_0: http.https://github.com/.extraheader
           GIT_CONFIG_VALUE_0: "AUTHORIZATION: bearer ${{ github.token }}"
+
+  visual-qa:
+    runs-on: ubuntu-latest
+    # Real-browser smoke/overflow/console audit over guest + admin pages at
+    # three viewports: composer + npm cold install, browser download, seeded
+    # migrate and the audit itself. Bound it so a hung browser or server fails
+    # in minutes rather than at the 360-minute job limit.
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: sqlite, pdo_sqlite, pdo_mysql, mbstring, bcmath, gd, zip, curl, dom, fileinfo, xml, xmlwriter, iconv, intl
+          coverage: none
+          ini-values: memory_limit=512M
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: composer install --no-interaction --prefer-dist
+      - name: Mark the application installed (install.lock is gitignored)
+        run: touch install.lock
+      - run: npm ci
+      - name: Build Vite assets (the audit reads real rendered pages)
+        run: npm run build
+      - name: Install Playwright's bundled Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Prepare .env and seed the audit database
+        run: |
+          cp .env.example .env
+          sed -i 's#^APP_URL=.*#APP_URL=http://127.0.0.1:8000#' .env
+          sed -i "s#^DB_DATABASE=.*#DB_DATABASE=$GITHUB_WORKSPACE/database/database.sqlite#" .env
+          touch database/database.sqlite
+          php artisan key:generate --no-interaction
+          php artisan storage:link --no-interaction
+          php artisan migrate:fresh --seed --force --no-interaction
+      - name: Start the application server
+        run: |
+          nohup php artisan serve --host=127.0.0.1 --port=8000 > "$RUNNER_TEMP/qa-visual-server.log" 2>&1 &
+          echo "server pid: $!"
+      - name: Wait for the application server
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS -o /dev/null http://127.0.0.1:8000/; then
+              echo "server ready after ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "server did not become ready within 60s"
+          tail -n 40 "$RUNNER_TEMP/qa-visual-server.log" || true
+          exit 1
+      - name: Visual QA (real browser, three viewports)
+        run: npm run qa:visual
+        env:
+          QA_BASE_URL: http://127.0.0.1:8000
+          # Seeded by InitialDataSeeder; optional secrets override them.
+          QA_ADMIN_EMAIL: ${{ secrets.QA_ADMIN_EMAIL || 'admin@localhost.com' }}
+          QA_ADMIN_PASSWORD: ${{ secrets.QA_ADMIN_PASSWORD || 'Admin@123' }}
+      - name: Upload visual QA screenshots and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-visual-regression
+          path: storage/qa-visual-regression
+          if-no-files-found: warn

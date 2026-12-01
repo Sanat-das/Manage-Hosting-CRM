@@ -33,14 +33,13 @@
 
         {{-- Right side --}}
         <ul class="navbar-nav ms-auto">
-            {{-- Search (opens the ⌘K command palette) — single unified pill, tokens for radius/spacing --}}
+            {{-- Search (opens the command palette) — single unified pill, tokens for radius/spacing --}}
             <li class="nav-item d-flex align-items-center me-lg-2">
                 <button type="button" data-adminlte-search aria-label="{{ __('adminlte.search') }}"
-                        class="adminlte-search-trigger btn btn-sm border rounded-pill d-flex align-items-center gap-2 px-2 px-lg-3 text-body-secondary"
-                        style="border-radius: var(--radius-full); gap: var(--space-2);">
+                        class="adminlte-search-trigger btn btn-sm border rounded-pill d-flex align-items-center gap-2 px-2 px-lg-3 text-body-secondary">
                     <i class="bi bi-search" aria-hidden="true"></i>
                     <span class="d-none d-lg-inline">{{ __('adminlte.search') }}…</span>
-                    <kbd class="d-none d-lg-inline small border rounded px-1 ms-lg-3" style="border-radius: var(--radius-sm);">⌘K</kbd>
+                    <kbd class="d-none d-lg-inline small border rounded px-1 ms-lg-3">{{ str_contains(request()->userAgent() ?? '', 'Mac') ? '⌘K' : 'Ctrl K' }}</kbd>
                 </button>
             </li>
 

@@ -25,7 +25,7 @@
             @csrf
 
             <h2>Application</h2>
-            <div class="grid" style="margin-top:12px">
+            <div class="grid" style="margin-top:var(--space-3)">
                 <div class="field full">
                     <label for="app_name">Application name</label>
                     <input id="app_name" name="app_name" value="{{ old('app_name', $defaults['app_name']) }}" required maxlength="60">
@@ -34,7 +34,7 @@
             </div>
 
             <h2>Database</h2>
-            <div class="grid" style="margin-top:12px">
+            <div class="grid" style="margin-top:var(--space-3)">
                 <div class="field">
                     <label for="db_host">Host</label>
                     <input id="db_host" name="db_host" value="{{ old('db_host', $defaults['db_host']) }}" required>
@@ -68,7 +68,7 @@
             </div>
 
             <h2>Administrator account</h2>
-            <div class="grid" style="margin-top:12px">
+            <div class="grid" style="margin-top:var(--space-3)">
                 <div class="field">
                     <label for="first_name">First name</label>
                     <input id="first_name" name="first_name" value="{{ old('first_name') }}" required maxlength="100">

@@ -17,7 +17,7 @@
                     @csrf
                     <input type="file" name="module_zip" class="form-control form-control-sm"
                            accept=".zip,application/zip" required aria-label="Module ZIP file">
-                    <button type="submit" class="btn btn-sm btn-primary">
+                    <button type="submit" class="btn btn-sm btn-primary text-nowrap flex-shrink-0">
                         <i class="bi bi-upload me-1" aria-hidden="true"></i> Install
                     </button>
                 </form>

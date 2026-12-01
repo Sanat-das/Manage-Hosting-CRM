@@ -356,15 +356,15 @@
                 <div class="row g-2 mt-3">
                     <div class="col-12">
                         <label class="form-label fw-medium">Template labels</label>
-                        <div id="templateLabelsContainer" class="d-flex flex-column gap-2" style="gap:8px !important;">
+                        <div id="templateLabelsContainer" class="d-flex flex-column gap-2">
                             @forelse ($templateVmsOld as $idx => $vmName)
                                 @php
                                     $safeVm = trim((string) $vmName);
                                     $slug = 'template_label_' . $idx . '_' . preg_replace('/[^a-zA-Z0-9_-]/', '_', substr($safeVm, 0, 24));
                                     $labelVal = $templateLabelsOld[$safeVm] ?? '';
                                 @endphp
-                                <div class="d-flex flex-column" style="gap:4px;" data-label-row="1" data-vm="{{ $safeVm }}">
-                                    <label for="{{ $slug }}" class="form-label fw-medium small mb-0" style="margin-bottom:2px;">Label for {{ $safeVm }}</label>
+                                <div class="d-flex flex-column" style="gap: var(--space-1);" data-label-row="1" data-vm="{{ $safeVm }}">
+                                    <label for="{{ $slug }}" class="form-label fw-medium small mb-0">Label for {{ $safeVm }}</label>
                                     <div class="d-flex gap-2 align-items-center">
                                         <input type="hidden" name="template_label_for[]" value="{{ $safeVm }}">
                                         <input type="text" id="{{ $slug }}" name="template_label[]" value="{{ $labelVal }}" class="form-control form-control-sm" maxlength="80" placeholder="{{ $safeVm }}" aria-label="Label for {{ $safeVm }}">
@@ -460,7 +460,7 @@
                                     <span class="fw-medium">{{ $autoLabel }}</span>
                                     <span class="text-muted small">(VMID {{ $row['vmid'] }} · {{ $row['node'] ?: 'node unknown' }})</span>
                                     @if (! $row['live'])
-                                        <span class="badge text-bg-warning ms-1" style="font-size:var(--text-xs);">not on cluster</span>
+                                        <span class="badge text-bg-warning ms-1">not on cluster</span>
                                     @endif
                                 </label>
                             </div>
@@ -565,7 +565,7 @@
                                     <span class="fw-medium">{{ $autoLabel }}</span>
                                     <span class="text-muted small">(OSID {{ $row['osid'] }}{{ $row['type'] !== '' ? ' · '.$row['type'] : '' }})</span>
                                     @if (! $row['live'])
-                                        <span class="badge text-bg-warning ms-1" style="font-size:var(--text-xs);">not on panel</span>
+                                        <span class="badge text-bg-warning ms-1">not on panel</span>
                                     @endif
                                 </label>
                             </div>

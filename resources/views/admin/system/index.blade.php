@@ -779,10 +779,11 @@
 @push('js')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    // Toast for success
-    var toastEl = document.getElementById('system-save-toast');
-    if (toastEl && window.bootstrap && window.bootstrap.Toast) {
-        bootstrap.Toast.getOrCreateInstance(toastEl, { delay: 4000 }).show();
+    // Toast for success — the server-rendered alert above stays the no-JS fallback.
+    var systemToastBody = document.getElementById('system-save-toast-body');
+    var systemToastMessage = systemToastBody ? systemToastBody.textContent.trim() : '';
+    if (systemToastMessage) {
+        window.HostVexaNotify?.({ type: 'success', message: systemToastMessage, delay: 4000 });
     }
 
     // Tab persistence

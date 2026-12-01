@@ -69,10 +69,10 @@
                             <button type="button" class="btn btn-outline-secondary btn-sm btn-icon" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Columns" aria-label="Toggle columns">
                                 <i class="bi bi-layout-three-columns" aria-hidden="true"></i>
                             </button>
-                            <div class="dropdown-menu dropdown-menu-end p-2 grid-column-toggle-menu" style="min-width: 200px; border-radius: var(--radius-lg); box-shadow: var(--shadow-md);">
-                                <div class="small fw-semibold text-muted mb-2 px-1" style="letter-spacing: 0.02em; font-size: var(--text-xs); text-transform: uppercase;">Columns</div>
+                            <div class="dropdown-menu dropdown-menu-end p-2 grid-column-toggle-menu" style="min-width: 200px;">
+                                <div class="small fw-semibold text-muted mb-2 px-1" style="letter-spacing: 0.02em; text-transform: uppercase;">Columns</div>
                                 @foreach ($columns as $idx => $col)
-                                    <label class="dropdown-item d-flex align-items-center gap-2 mb-1 rounded-2" style="cursor: pointer; font-size: var(--text-sm);">
+                                    <label class="dropdown-item d-flex align-items-center gap-2 mb-1 rounded-2" style="cursor: pointer;">
                                         <input type="checkbox" class="form-check-input m-0" data-grid-col-toggle="{{ $idx }}" checked>
                                         <span class="flex-fill">{{ $col['label'] }}</span>
                                     </label>
@@ -105,7 +105,7 @@
             </div>
         @endisset
     @elseif ($showCheckboxes && isset($bulkActions))
-        <div id="{{ $bulkBarId }}" class="grid-bulk-bar d-none align-items-center gap-2 px-3 py-2 border-bottom" data-grid-bulk-bar="{{ $gridKey }}" style="background: color-mix(in srgb, var(--color-primary) 6%, var(--bs-body-bg));">
+        <div id="{{ $bulkBarId }}" class="grid-bulk-bar d-none align-items-center gap-2 px-3 py-2 border-bottom" data-grid-bulk-bar="{{ $gridKey }}">
             <span class="small fw-medium"><span data-grid-selected-count>0</span> selected</span>
             <div class="d-inline-flex align-items-center gap-2 ms-2 flex-wrap">
                 {{ $bulkActions }}
@@ -113,7 +113,7 @@
             <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" data-grid-bulk-clear>Clear</button>
         </div>
     @elseif ($showCheckboxes && ! ($hideBulkBar ?? false))
-        <div id="{{ $bulkBarId }}" class="grid-bulk-bar d-none align-items-center gap-2 px-3 py-2 border-bottom" data-grid-bulk-bar="{{ $gridKey }}" style="background: color-mix(in srgb, var(--color-primary) 6%, var(--bs-body-bg));">
+        <div id="{{ $bulkBarId }}" class="grid-bulk-bar d-none align-items-center gap-2 px-3 py-2 border-bottom" data-grid-bulk-bar="{{ $gridKey }}">
             <span class="small fw-medium"><span data-grid-selected-count>0</span> selected</span>
             <span class="small text-muted ms-1">— add bulk actions via &lt;x-slot name=&quot;bulkActions&quot;&gt;</span>
             <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" data-grid-bulk-clear>Clear</button>
@@ -155,9 +155,9 @@
                                     <span>{{ $column['label'] }}</span>
                                     <span class="grid-sort-icon" aria-hidden="true">
                                         @if ($isSorted)
-                                            <i class="bi {{ $currentDirection === 'asc' ? 'bi-arrow-up' : 'bi-arrow-down' }}"></i>
+                                            <i class="bi {{ $currentDirection === 'asc' ? 'bi-arrow-up' : 'bi-arrow-down' }}" aria-hidden="true"></i>
                                         @else
-                                            <i class="bi bi-arrow-down-up"></i>
+                                            <i class="bi bi-arrow-down-up" aria-hidden="true"></i>
                                         @endif
                                     </span>
                                 </a>
@@ -173,10 +173,10 @@
                     @for ($r = 0; $r < max(1, min(12, (int) $loadingRows)); $r++)
                         <tr>
                             @if ($showCheckboxes)
-                                <td class="text-center"><span class="mh-skeleton__line d-inline-block" style="width: 16px; height: 16px; border-radius: var(--radius-sm); background: var(--bs-border-color);"></span></td>
+                                <td class="text-center"><span class="mh-skeleton__line d-inline-block" style="width: 16px; height: 16px; background: var(--bs-border-color);"></span></td>
                             @endif
                             @foreach ($columns as $col)
-                                <td><span class="mh-skeleton__line d-block" style="height: 0.8rem; width: {{ $loop->last ? '4rem' : '85%' }}; border-radius: var(--radius-sm); background: var(--bs-border-color);"></span></td>
+                                <td><span class="mh-skeleton__line d-block" style="height: 0.8rem; width: {{ $loop->last ? '4rem' : '85%' }}; background: var(--bs-border-color);"></span></td>
                             @endforeach
                         </tr>
                     @endfor

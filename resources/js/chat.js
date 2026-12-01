@@ -14,6 +14,7 @@
  * fetch() against an endpoint that also answers when Reverb is down.
  */
 import { realtime, onConnectionStateChange } from './echo.js';
+import { notify } from './ui-feedback.js';
 
 // The Ctrl/Cmd+K command palette partial renders on every admin page, chat
 // included. Flag chat's ownership of the shortcut at module scope (not inside
@@ -44,7 +45,6 @@ function initChat(root) {
         lastMessageId: 0,
         pollTimer: null,
         fallback: false,
-        retry: null,
         // Sidebar bookkeeping. `knownConversations` is seeded from the rows the
         // server rendered, so the first sync announces only rooms that really
         // are new rather than re-announcing the whole queue on page load.
@@ -79,10 +79,6 @@ function initChat(root) {
         noMessages: document.getElementById('chat-no-messages'),
         banner: document.getElementById('chat-reconnect-banner'),
         skeleton: document.querySelector('[data-chat-skeleton]'),
-        toast: document.getElementById('chat-toast'),
-        toastMessage: document.querySelector('[data-chat-toast-message]'),
-        toastRetry: document.querySelector('[data-chat-retry]'),
-        toastClose: document.querySelector('[data-chat-toast-close]'),
         search: document.getElementById('chat-search'),
         searchOpen: document.getElementById('chat-search-open'),
         searchForm: document.getElementById('chat-search-form'),
@@ -169,32 +165,15 @@ function initChat(root) {
     /**
      * An error that survives being ignored, unlike the status line, which
      * clears itself after four seconds. `retry` is the whole action to run
-     * again, so the retry button cannot drift from what actually failed.
+     * again, so the Retry button cannot drift from what actually failed.
      */
     function toast(message, retry = null) {
-        if (!el.toast || !el.toastMessage) {
-            say(message, 'error');
-            return;
-        }
-
-        state.retry = retry;
-        el.toastMessage.textContent = message;
-        el.toastRetry?.classList.toggle('d-none', retry === null);
-        el.toast.classList.remove('d-none');
+        notify({
+            type: 'error',
+            message,
+            action: retry ? { label: 'Retry', onClick: retry } : null,
+        });
     }
-
-    function dismissToast() {
-        state.retry = null;
-        el.toast?.classList.add('d-none');
-    }
-
-    el.toastClose?.addEventListener('click', dismissToast);
-
-    el.toastRetry?.addEventListener('click', () => {
-        const again = state.retry;
-        dismissToast();
-        again?.();
-    });
 
     function confirmAction(title, body) {
         if (!el.confirm || !el.confirmOk) {
@@ -400,7 +379,6 @@ function initChat(root) {
         try {
             await send(body);
             el.body.value = '';
-            dismissToast();
         } catch (error) {
             // The message stays in the box so it is not lost, and the toast
             // offers to post exactly this body again.

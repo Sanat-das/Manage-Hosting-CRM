@@ -14,14 +14,18 @@
         @csrf
         @method('PUT')
         <x-adminlte-card icon="bi bi-box-seam" title="Bundle Details">
-            <p class="mb-0">Components of <strong>{{ $bundle->name }}</strong> ({{ $bundle->bundleChildren->count() }} row(s)).</p>
+            <p class="mb-0">Components of <strong>{{ $bundle->name }}</strong>.</p>
         </x-adminlte-card>
 
         <x-adminlte-card icon="bi bi-diagram-3" title="Component Rows">
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0" id="component-table">
                     <thead><tr><th>Component</th><th style="width:90px">Qty</th><th style="width:140px">Discount</th><th style="width:120px">Value</th><th style="width:80px">Sort</th><th style="width:40px"></th></tr></thead>
-                    <tbody></tbody>
+                    <tbody>
+                        @if ($bundle->bundleChildren->isEmpty())
+                            <x-ui.empty-table-row :col-span="6" title="No components in this bundle." />
+                        @endif
+                    </tbody>
                 </table>
             </div>
             <button type="button" class="btn btn-sm btn-outline-primary mt-2" id="add-row"><i class="bi bi-plus-lg me-1"></i> Add Component</button>
@@ -71,6 +75,7 @@
 
     if (tbody) {
         document.getElementById('add-row')?.addEventListener('click', () => {
+            if (tbody.querySelector('.mh-empty-state')) tbody.innerHTML = '';
             tbody.insertAdjacentHTML('beforeend', rowHtml(tbody.children.length));
         });
         tbody.addEventListener('click', (e) => {

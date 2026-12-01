@@ -5,7 +5,7 @@
 
 @php
     // Normalise: each item is ['label' => string, 'url' => ?string, 'active' => bool]
-    // Last item is always active unless explicitly overridden.
+    // Last item is always active (forced below after Home is prepended).
     $crumbs = collect($items)->map(function ($item, $idx) use ($items) {
         $isLast = $idx === count($items) - 1;
         return [
@@ -25,10 +25,18 @@
             ]);
         }
     }
+
+    // The final crumb is always the current page, whatever an item asked for.
+    $lastIndex = $crumbs->count() - 1;
+    if ($lastIndex >= 0) {
+        $last = $crumbs->get($lastIndex);
+        $last['active'] = true;
+        $crumbs->put($lastIndex, $last);
+    }
 @endphp
 
 <nav aria-label="breadcrumb">
-    <ol class="breadcrumb float-sm-end mb-0" style="--bs-breadcrumb-divider: '/'; gap: var(--space-1, 0.25rem);">
+    <ol class="breadcrumb float-sm-end mb-0">
         @foreach ($crumbs as $crumb)
             @if ($crumb['active'])
                 <li class="breadcrumb-item active" aria-current="page">{{ $crumb['label'] }}</li>

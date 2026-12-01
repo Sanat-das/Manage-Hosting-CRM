@@ -14,14 +14,15 @@
                name="{{ $name }}"
                value="{{ $resolvedValue() }}"
                class="form-control @error($dotName()) is-invalid @enderror"
+               @if ($hasError) aria-invalid="true" aria-describedby="{{ $id }}-error" @endif
                placeholder="{{ $placeholder ?? __('adminlte.select_date') }}"
                data-flatpickr
                data-flatpickr-config="{{ $flatpickrConfig() }}"
                {{ $attributes->whereDoesntStartWith('class') }}>
-        <span class="input-group-text"><i class="bi bi-calendar"></i></span>
+        <span class="input-group-text"><i class="bi bi-calendar" aria-hidden="true"></i></span>
     </div>
 
     @if ($hasError)
-        <div class="invalid-feedback d-block">{{ $error }}</div>
+        <div class="invalid-feedback d-block" id="{{ $id }}-error">{{ $error }}</div>
     @endif
 </div>

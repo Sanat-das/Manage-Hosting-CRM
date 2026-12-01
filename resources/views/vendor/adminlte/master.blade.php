@@ -32,6 +32,9 @@
     @include('adminlte::partials.head')
 </head>
 <body class="{{ $bodyClasses }}">
+    <a class="visually-hidden-focusable" href="#main">Skip to main content</a>
+    <a class="visually-hidden-focusable" href="#navigation">Skip to navigation</a>
+
     @include('adminlte::partials.preloader')
 
     @include('adminlte::partials.impersonation-banner')

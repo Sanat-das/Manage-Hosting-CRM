@@ -4,7 +4,9 @@
     "type": "module",
     "scripts": {
         "build": "vite build",
-        "dev": "vite"
+        "dev": "vite",
+        "qa:visual": "node qa-visual-regression.mjs",
+        "qa:contrast": "node .opencode/scripts/check-page-local-contrast.mjs"
     },
     "devDependencies": {
         "@popperjs/core": "2.11",

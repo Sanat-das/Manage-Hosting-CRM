@@ -93,7 +93,7 @@
         @endforeach
 
         <div class="d-flex justify-content-end">
-            <button type="submit" class="btn btn-primary">
+            <button type="submit" class="btn btn-primary btn-sm">
                 <i class="bi bi-check-lg me-1" aria-hidden="true"></i> Save Changes
             </button>
         </div>

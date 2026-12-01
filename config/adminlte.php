@@ -634,8 +634,14 @@ return [
             'css' => 'vendor/quill/quill.snow.css',
             'js' => 'vendor/quill/quill.min.js',
         ],
-        'apexcharts' => [
+        // The chart component auto-enables chartjs, but its asset is not
+        // shipped here. The dashboard views initialise ApexCharts instead.
+        'chartjs' => [
             'enabled' => false,
+            'js' => [],
+        ],
+        'apexcharts' => [
+            'enabled' => true,
             'js' => 'vendor/apexcharts/apexcharts.min.js',
         ],
         'jsvectormap' => [

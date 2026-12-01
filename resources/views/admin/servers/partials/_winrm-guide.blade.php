@@ -8,11 +8,11 @@
   $panelIp = \App\Support\EgressIp::forDisplay(isset($server) ? ($server->ip_address ?? null) : null);
 @endphp
 <div class="card border mt-3" id="winrmGuideCard">
-  <div class="card-header bg-body-secondary d-flex align-items-center justify-content-between" style="cursor:pointer" data-bs-toggle="collapse" data-bs-target="#winrmGuideBody" aria-expanded="false">
-    <div class="d-flex align-items-center gap-2">
+  <div class="card-header bg-body-secondary d-flex flex-wrap gap-2 align-items-center justify-content-between" style="cursor:pointer" data-bs-toggle="collapse" data-bs-target="#winrmGuideBody" aria-expanded="false">
+    <div class="d-flex align-items-center gap-2" style="min-width:0">
       <i class="bi bi-life-preserver text-primary"></i>
-      <strong style="font-size: var(--text-sm)">Hyper-V WinRM setup guide</strong>
-      <span class="badge text-bg-info fw-normal" style="font-size: var(--text-2xs)">Windows host + Linux app host</span>
+      <strong>Hyper-V WinRM setup guide</strong>
+      <span class="badge text-bg-info fw-normal">Windows host + Linux app host</span>
     </div>
     <span class="text-muted small"><i class="bi bi-chevron-down"></i> Click to expand</span>
   </div>

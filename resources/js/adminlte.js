@@ -6,7 +6,7 @@
  */
 
 // Bootstrap (provides dropdowns, modals, tooltips, offcanvas, etc.)
-import 'bootstrap'
+import { Tooltip, Popover } from 'bootstrap'
 
 // OverlayScrollbars — AdminLTE uses it for the sidebar scroller (optional)
 import { OverlayScrollbars } from 'overlayscrollbars'
@@ -45,6 +45,49 @@ function parseConfig(el, attr) {
     console.warn('AdminLTE: invalid JSON in', attr, e)
     return {}
   }
+}
+
+// --- Tooltips & popovers -----------------------------------------------------
+// Bootstrap is imported as ESM here — there is no window.bootstrap — so every
+// tooltip/popover is wired from this module. The data-bs-* attributes on the
+// element remain the source of truth; we only convert data-bs-html to a real
+// boolean, which Bootstrap's own data-api is not guaranteed to do.
+function initTooltips() {
+  const wire = (selector, Ctor, flag) => {
+    document.querySelectorAll(selector).forEach((el) => {
+      if (el.dataset[flag]) return
+      el.dataset[flag] = 'true'
+
+      const config = {}
+      const title = el.getAttribute('data-bs-title') || el.getAttribute('title')
+      if (title !== null) config.title = title
+      const placement = el.getAttribute('data-bs-placement')
+      if (placement) config.placement = placement
+      const trigger = el.getAttribute('data-bs-trigger')
+      if (trigger) config.trigger = trigger
+      const html = el.getAttribute('data-bs-html')
+      if (html !== null) config.html = html === 'true'
+
+      try {
+        new Ctor(el, config)
+      } catch (e) {
+        console.warn('AdminLTE: tooltip/popover init failed', e)
+      }
+    })
+  }
+
+  wire('[data-bs-toggle="tooltip"]', Tooltip, 'mhTooltipReady')
+  wire('[data-bs-toggle="popover"]', Popover, 'mhPopoverReady')
+}
+
+// Panels render rows after load; catch those tooltips/popovers too. Only child
+// insertions are observed, so stamping the ready flags cannot re-trigger this.
+function watchDynamicTooltips() {
+  if (typeof MutationObserver === 'undefined') return
+  const observer = new MutationObserver((mutations) => {
+    if (mutations.some((m) => m.addedNodes.length > 0)) initTooltips()
+  })
+  observer.observe(document.body, { childList: true, subtree: true })
 }
 
 // --- Color mode (Light / Dark / Auto) ---------------------------------------
@@ -134,12 +177,27 @@ function initColorMode() {
 const chartInstances = new Map()
 const chartCategories = new Map()
 
+// A chart may opt into the shared palette by listing custom-property names in
+// `data-apexchart-colors`. Resolving them before render() keeps ApexCharts'
+// default palette from flashing on the first paint.
+function chartColors(el, cs) {
+  const raw = el.getAttribute('data-apexchart-colors')
+  if (!raw) return null
+  const names = raw.split(',').map((name) => name.trim()).filter(Boolean)
+  const colors = names.map((name) => (cs.getPropertyValue(name) || '').trim()).filter(Boolean)
+
+  return colors.length ? colors : null
+}
+
 function initCharts() {
   if (typeof window.ApexCharts === 'undefined') return Promise.resolve()
+  const cs = getComputedStyle(document.documentElement)
   const pending = []
   document.querySelectorAll('[data-apexchart]').forEach((el) => {
     if (el.dataset.apexchartReady) return
     const config = parseConfig(el, 'data-apexchart-config')
+    const colors = chartColors(el, cs)
+    if (colors) config.colors = colors
     el.dataset.apexchartReady = 'true'
     try {
       const chart = new window.ApexCharts(el, config)
@@ -165,11 +223,11 @@ function refreshChartTheme() {
   if (!chartInstances.size) return
   const cs = getComputedStyle(document.documentElement)
   const tok = (name, fallback) => (cs.getPropertyValue(name) || fallback).trim()
-  const muted = tok('--bs-secondary-color', tok('--color-text-muted', '#64748b'))
-  const border = tok('--color-border', '#e2e8f0')
+  const muted = tok('--chart-muted', tok('--bs-secondary-color', tok('--color-text-muted')))
+  const border = tok('--color-border', tok('--bs-border-color'))
   chartInstances.forEach((chart, el) => {
     const categories = chartCategories.get(el)
-    chart.updateOptions({
+    const options = {
       chart: { foreColor: muted },
       grid: { borderColor: border },
       xaxis: Object.assign(
@@ -177,7 +235,10 @@ function refreshChartTheme() {
         categories ? { categories } : {}
       ),
       yaxis: { labels: { style: { colors: muted } } },
-    }, false, false)
+    }
+    const colors = chartColors(el, cs)
+    if (colors) options.colors = colors
+    chart.updateOptions(options, false, false)
   })
 }
 
@@ -673,6 +734,8 @@ whenReady(() => {
   initSidebarScrollbars()
 
   initColorMode()
+  initTooltips()
+  watchDynamicTooltips()
   initCharts().then(() => {
     refreshChartTheme()
     document.dispatchEvent(new CustomEvent('adminlte:charts-ready'))

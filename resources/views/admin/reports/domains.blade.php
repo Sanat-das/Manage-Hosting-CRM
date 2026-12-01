@@ -26,9 +26,11 @@
 
     <x-adminlte-card icon="bi bi-pie-chart" title="Domain Status Distribution">
         <table class="table table-sm">
-            @foreach ($byStatus as $s => $c)
+            @forelse ($byStatus as $s => $c)
                 <tr><td class="text-capitalize">{{ $s }}</td><td class="text-end fw-bold">{{ $c }}</td></tr>
-            @endforeach
+            @empty
+                <x-ui.empty-table-row colSpan="2" title="No domains." />
+            @endforelse
         </table>
     </x-adminlte-card>
 @stop

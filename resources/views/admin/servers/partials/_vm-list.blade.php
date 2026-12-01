@@ -90,7 +90,7 @@
      data-action-template="{{ $moduleActionUrl }}"
      data-service-template="{{ $serviceShowUrl }}">
     <span class="small fw-semibold text-nowrap">VM actions</span>
-    <span class="small text-muted" style="font-size:var(--text-xs);" data-vm-toolbar-target>Select a VM below to enable actions.</span>
+    <span class="small text-muted" data-vm-toolbar-target>Select a VM below to enable actions.</span>
 
     @can('hosting.edit')
         <form method="POST" action="{{ route('admin.hosting.module-action', ['hostingAccount' => '__ACCOUNT_ID__']) }}" class="d-inline-flex" data-vm-action-form data-vm-action="start">
@@ -229,11 +229,11 @@
                     </td>
                     <td>
                         @if($rowHostMatch)
-                            <span class="badge text-bg-{{ $rowTheme }}" style="font-size:var(--text-xs);">{{ $r['liveState'] ?? '—' }}</span>
+                            <span class="badge text-bg-{{ $rowTheme }}">{{ $r['liveState'] ?? '—' }}</span>
                         @elseif($rowHostPresence === 'absent')
                             <span class="badge text-bg-secondary border fw-normal">{{ $rowAbsentLabel }}</span>
                         @else
-                            <span class="badge text-bg-warning" style="font-size:var(--text-xs);"><i class="bi bi-exclamation-triangle me-1"></i>not found on host</span>
+                            <span class="badge text-bg-warning"><i class="bi bi-exclamation-triangle me-1"></i>not found on host</span>
                         @endif
                     </td>
                     <td class="text-muted small text-nowrap">{{ $rowHostMatch ? ($r['liveUptime'] ?: '—') : '—' }}</td>
@@ -249,8 +249,8 @@
                 </tr>
                 <tr id="{{ $rowDetailId }}" data-vm-detail hidden>
                     <td colspan="8" class="p-0">
-                        <div class="p-3" style="border-top:1px solid var(--color-border); background:var(--color-bg-subtle);">
-                            <div class="text-muted text-uppercase fw-semibold mb-2" style="font-size:var(--text-xs); letter-spacing:var(--tracking-wide, 0.02em);">VM configuration</div>
+                        <div class="p-3 bg-body-tertiary border-top">
+                            <div class="text-muted text-uppercase fw-semibold mb-2">VM configuration</div>
                             <dl class="row g-2 mb-0 small">
                                 <dt class="col-6 col-sm-3 text-muted">VMId</dt>
                                 <dd class="col-6 col-sm-3 mb-0 font-monospace text-break">{{ $rowExternalId ?? $rowExternalIdShort ?? '—' }}</dd>
@@ -261,7 +261,7 @@
                                 <dt class="col-6 col-sm-3 text-muted">Live state</dt>
                                 <dd class="col-6 col-sm-3 mb-0">
                                     @if($rowHostMatch)
-                                        <span class="badge text-bg-{{ $rowTheme }}" style="font-size:var(--text-xs);">{{ $r['liveState'] ?? '—' }}</span>
+                                        <span class="badge text-bg-{{ $rowTheme }}">{{ $r['liveState'] ?? '—' }}</span>
                                     @else
                                         <span class="text-muted">—</span>
                                     @endif
@@ -328,7 +328,7 @@
 @if(! $liveUnavailable)
     @if(count($unmatchedLive) > 0)
         <details class="mt-3">
-            <summary class="small text-muted" style="cursor:pointer; font-size:var(--text-sm);">On host, not provisioned ({{ count($unmatchedLive) }})</summary>
+            <summary class="small text-muted" style="cursor:pointer;">On host, not provisioned ({{ count($unmatchedLive) }})</summary>
             <div class="table-responsive mt-2">
                 <table class="table table-sm align-middle mb-0">
                     <caption class="visually-hidden">Host virtual machines with no matching provisioned record</caption>
@@ -364,13 +364,13 @@
                                         <span class="text-muted">—</span>
                                     @endif
                                 </td>
-                                <td><span class="badge text-bg-{{ $lvTheme }}" style="font-size:var(--text-xs);">{{ $lv['state'] ?? '—' }}</span></td>
+                                <td><span class="badge text-bg-{{ $lvTheme }}">{{ $lv['state'] ?? '—' }}</span></td>
                                 <td class="text-muted small text-nowrap">{{ $lv['uptime'] ?? '—' }}</td>
                                 <td class="small text-nowrap">{{ ($lvCpu !== null && $lvCpu !== '') ? $lvCpu.'%' : '—' }}@if($lvVcpu !== null && $lvVcpu !== '')<span class="text-muted"> · {{ $lvVcpu }} vCPU</span>@endif</td>
                                 <td class="small text-nowrap">{{ ($lvMemAssigned !== null && $lvMemAssigned !== '') ? \App\ViewModels\Admin\ServerDetailViewModel::fmtBytes($lvMemAssigned) : '—' }}@if($lvMemDemand !== null && $lvMemDemand !== '' && $lvMemDemand != $lvMemAssigned)<span class="text-muted"> · demand {{ \App\ViewModels\Admin\ServerDetailViewModel::fmtBytes($lvMemDemand) }}</span>@endif</td>
                                 <td class="text-muted small">{{ $lv['switchName'] ?: '—' }}</td>
                                 @if($isProxmox)
-                                    <td>@if($lvNode !== '')<span class="badge text-bg-secondary border fw-normal" style="font-size:var(--text-xs);">{{ $lvNode }}</span>@else<span class="text-muted">—</span>@endif</td>
+                                    <td>@if($lvNode !== '')<span class="badge text-bg-secondary border fw-normal">{{ $lvNode }}</span>@else<span class="text-muted">—</span>@endif</td>
                                 @endif
                                 @if($canDestroyUnmatched)
                                     <td class="text-end">

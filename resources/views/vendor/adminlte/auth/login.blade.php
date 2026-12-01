@@ -1,4 +1,4 @@
-@extends('adminlte::auth.auth-master', ['authType' => 'login'])
+@extends('adminlte::auth.auth-master', ['authType' => 'login', 'title' => 'Sign in — HostVexa'])
 
 @section('auth_body')
     <p class="login-box-msg">{{ __('adminlte.sign_in_to_start_session') }}</p>
@@ -6,16 +6,18 @@
     <form action="{{ route('login') }}" method="post">
         @csrf
 
+        <label class="form-label" for="email">{{ __('adminlte.email') }}</label>
         <div class="input-group mb-3">
-            <input type="email" name="email" value="{{ old('email') }}"
+            <input type="email" id="email" name="email" value="{{ old('email') }}"
                    class="form-control @error('email') is-invalid @enderror"
                    placeholder="{{ __('adminlte.email') }}" required autofocus>
             <div class="input-group-text"><span class="bi bi-envelope"></span></div>
             @error('email')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
         </div>
 
+        <label class="form-label" for="password">{{ __('adminlte.password') }}</label>
         <div class="input-group mb-3" data-password-field>
-            <input type="password" name="password" data-password-input
+            <input type="password" id="password" name="password" data-password-input
                    class="form-control @error('password') is-invalid @enderror"
                    placeholder="{{ __('adminlte.password') }}" required>
             <div class="input-group-text"><span class="bi bi-lock-fill"></span></div>

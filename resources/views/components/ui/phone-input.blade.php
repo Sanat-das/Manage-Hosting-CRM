@@ -79,10 +79,10 @@
 <div class="mb-3" id="phone-field-{{ $id }}">
     <label for="{{ $id }}_number" class="form-label">
         {{ $label }}
-        @if($required)<span class="text-danger">*</span>@endif
+        @if($required)<span class="mh-required" aria-hidden="true">*</span><span class="required-indicator sr-only"> (required)</span>@endif
     </label>
     <div class="input-group phone-input-group @if($error) has-validation @endif" style="flex-wrap: nowrap;">
-        <select id="{{ $id }}_code" name="{{ $name }}_code" class="form-select phone-code-select" style="max-width: 140px; flex: 0 0 140px; background-color: var(--bs-body-bg); color: var(--bs-body-color); cursor: pointer; border-top-right-radius: 0; border-bottom-right-radius: 0;" aria-label="Country code">
+        <select id="{{ $id }}_code" name="{{ $name }}_code" class="form-select phone-code-select" style="max-width: 140px; flex: 0 0 140px; cursor: pointer; border-top-right-radius: 0; border-bottom-right-radius: 0;" aria-label="Country code" @if($error) aria-invalid="true" aria-describedby="{{ $id }}-error" @endif>
             @foreach($countries as $c)
                 <option value="{{ $c['dial'] }}" @selected($selectedDial === $c['dial']) data-flag="{{ $c['flag'] }}">
                     {{ $c['flag'] }} {{ $c['name'] }}@if($c['native']) ({{ $c['native'] }})@endif {{ $c['dial'] }}
@@ -94,7 +94,7 @@
     </div>
     {{-- hidden combined value submitted as {{ $name }} for backend compatibility --}}
     <input type="hidden" name="{{ $name }}" id="{{ $id }}_hidden" value="{{ trim($selectedDial.' '.$numberPart) }}">
-    <div class="form-text" style="font-size: 0.8em;">Select country flag and enter number without leading 0.</div>
+    <div class="form-text">Select country flag and enter number without leading 0.</div>
 </div>
 
 @once

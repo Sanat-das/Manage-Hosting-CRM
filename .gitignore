@@ -98,4 +98,5 @@ tests/Dusk/ScratchCartProbeTest.php
 tests/Feature/Client/ScratchDecimalCartTest.php
 /qa-visual-slice2.js
 /storage/qa-visual-slice2/
+/storage/qa-visual-regression/
 

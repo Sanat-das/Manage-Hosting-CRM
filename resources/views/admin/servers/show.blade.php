@@ -426,10 +426,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!ok && data.error && !errorAlert) {
                 // append error under header
             }
-            if (window.toastr) {
-                if (ok) toastr.success(message);
-                else toastr.error(message);
-            }
+            window.HostVexaNotify?.({ type: ok ? 'success' : 'error', message: message });
             // Reload after short delay to refresh Essential Information metrics without manual reload
             setTimeout(() => window.location.reload(), 1200);
         } catch (e) {

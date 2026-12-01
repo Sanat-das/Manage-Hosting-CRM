@@ -193,13 +193,14 @@
 @push('js')
     <script>
         document.addEventListener('DOMContentLoaded', function () {
-            // Tooltips
-            document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => new bootstrap.Tooltip(el));
-            // Toast demo
+            // Tooltips are initialised centrally in adminlte.js.
+            // Toast demo — uses the shared stack, not a page-local Bootstrap instance.
             const btn = document.getElementById('generalToastBtn');
-            const toastEl = document.getElementById('generalToast');
-            if (btn && toastEl) {
-                btn.addEventListener('click', () => bootstrap.Toast.getOrCreateInstance(toastEl).show());
+            if (btn) {
+                btn.addEventListener('click', () => window.HostVexaNotify?.({
+                    type: 'info',
+                    message: 'Hello, this is a toast notification!',
+                }));
             }
         });
     </script>

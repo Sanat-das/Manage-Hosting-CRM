@@ -14,6 +14,7 @@
     @endcan
 
     <x-adminlte-card icon="bi bi-people" title="All Customers">
+        <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
             <thead>
                 <tr><th>Customer</th><th>Invoices</th><th>Tickets</th><th>Domains</th><th>Hosting</th></tr>
@@ -35,6 +36,7 @@
                 @endforelse
             </tbody>
         </table>
+        </div>
         {{ $customers->links() }}
     </x-adminlte-card>
 @stop

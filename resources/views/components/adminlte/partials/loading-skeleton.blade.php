@@ -23,7 +23,7 @@
                         $width = $c === 0 ? '5rem' : ($c === $columns - 1 ? '6rem' : '100%');
                         $height = $c === 0 ? '0.85rem' : '0.8rem';
                     @endphp
-                    <span class="mh-skeleton__line flex-fill" style="height: {{ $height }}; max-width: {{ $c === $columns - 1 ? '6rem' : '100%' }}; width: {{ $width }}; border-radius: var(--radius-sm);"></span>
+                    <span class="mh-skeleton__line flex-fill" style="height: {{ $height }}; max-width: {{ $c === $columns - 1 ? '6rem' : '100%' }}; width: {{ $width }};"></span>
                 @endfor
             </div>
             @if ($r < $rows - 1)
@@ -36,14 +36,14 @@
         <span class="visually-hidden">Loading...</span>
         <div class="d-flex flex-column" style="gap: var(--space-3);">
             @for ($r = 0; $r < $rows; $r++)
-                <div class="card mh-skeleton__card" style="border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); border: 1px solid var(--bs-border-color); overflow: hidden;">
+                <div class="card mh-skeleton__card" style="border: 1px solid var(--bs-border-color); overflow: hidden;">
                     <div class="card-body d-flex flex-column" style="gap: var(--space-3); padding: var(--space-4);">
-                        <span class="mh-skeleton__line" style="height: 1rem; width: 38%; border-radius: var(--radius-sm);"></span>
-                        <span class="mh-skeleton__line" style="height: 0.8rem; width: 92%; border-radius: var(--radius-sm);"></span>
-                        <span class="mh-skeleton__line" style="height: 0.8rem; width: 72%; border-radius: var(--radius-sm);"></span>
+                        <span class="mh-skeleton__line" style="height: 1rem; width: 38%;"></span>
+                        <span class="mh-skeleton__line" style="height: 0.8rem; width: 92%;"></span>
+                        <span class="mh-skeleton__line" style="height: 0.8rem; width: 72%;"></span>
                         <div class="d-flex" style="gap: var(--space-2); margin-top: var(--space-1);">
-                            <span class="mh-skeleton__line" style="height: 1.6rem; width: 5.5rem; border-radius: var(--radius-md);"></span>
-                            <span class="mh-skeleton__line" style="height: 1.6rem; width: 5.5rem; border-radius: var(--radius-md);"></span>
+                            <span class="mh-skeleton__line" style="height: 1.6rem; width: 5.5rem;"></span>
+                            <span class="mh-skeleton__line" style="height: 1.6rem; width: 5.5rem;"></span>
                         </div>
                     </div>
                 </div>
@@ -59,10 +59,10 @@
                 <div class="d-flex align-items-center" style="gap: var(--space-3); padding-block: var(--space-3);">
                     <span class="mh-skeleton__avatar flex-shrink-0 rounded-circle" style="width: 2.25rem; height: 2.25rem;"></span>
                     <div class="flex-fill d-flex flex-column" style="gap: var(--space-2);">
-                        <span class="mh-skeleton__line" style="height: 0.85rem; width: 42%; border-radius: var(--radius-sm);"></span>
-                        <span class="mh-skeleton__line" style="height: 0.7rem; width: 68%; border-radius: var(--radius-sm);"></span>
+                        <span class="mh-skeleton__line" style="height: 0.85rem; width: 42%;"></span>
+                        <span class="mh-skeleton__line" style="height: 0.7rem; width: 68%;"></span>
                     </div>
-                    <span class="mh-skeleton__line flex-shrink-0 d-none d-sm-inline-block" style="height: 0.75rem; width: 4.5rem; border-radius: var(--radius-sm);"></span>
+                    <span class="mh-skeleton__line flex-shrink-0 d-none d-sm-inline-block" style="height: 0.75rem; width: 4.5rem;"></span>
                 </div>
                 @if ($r < $rows - 1)
                     <div class="mh-skeleton__divider" style="height: 1px; background: var(--bs-border-color); opacity: 0.6;"></div>

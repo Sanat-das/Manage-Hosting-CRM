@@ -37,7 +37,7 @@
     }
     $rtl = $rtl ?? config('adminlte.layout_rtl', false);
 @endphp
-<title>{{ $title }}</title>
+<title>@yield('title', $title)</title>
 
 @hasSection('adminlte_css')
     @yield('adminlte_css')
@@ -55,8 +55,9 @@
 <script>window.__REVERB__ = @json($_reverb)</script>
 @endif
 
-{{-- Compiled AdminLTE + Bootstrap from Vite pipeline — branding.css last so :root wins --}}
-@vite(['resources/css/app.css', 'resources/css/adminlte.css', 'resources/css/branding.css', 'resources/js/adminlte.js', 'resources/js/echo.js'])
+{{-- Compiled AdminLTE + Bootstrap from Vite pipeline. ui-system.css is the
+     final cascade layer; DB branding is injected after it and still wins. --}}
+@vite(['resources/css/app.css', 'resources/css/adminlte.css', 'resources/css/branding.css', 'resources/css/ui-system.css', 'resources/js/adminlte.js', 'resources/js/ui-feedback.js', 'resources/js/echo.js'])
 
 @php
     $__passwordFieldAsset = null;

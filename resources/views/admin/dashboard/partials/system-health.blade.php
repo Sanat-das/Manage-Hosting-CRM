@@ -12,26 +12,26 @@
 
 <x-adminlte-card icon="bi bi-heart-pulse" title="System health">
     <x-slot:tools>
-        <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-2" data-widget-toggle title="Hide widget" aria-pressed="false" style="border-radius: var(--radius-md); font-size: var(--text-xs);"><i class="bi bi-eye"></i><span class="visually-hidden">Hide widget</span></button>
+        <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-2" data-widget-toggle title="Hide widget" aria-pressed="false"><i class="bi bi-eye" aria-hidden="true"></i><span class="visually-hidden">Hide widget</span></button>
         @can('cron.view')
-            <a href="{{ route('admin.cron.index') }}" class="btn btn-sm btn-outline-secondary py-1 px-2" style="border-radius: var(--radius-md); font-size: var(--text-xs); font-weight: 500;">View all</a>
+            <a href="{{ route('admin.cron.index') }}" class="btn btn-sm btn-outline-secondary py-1 px-2">View all</a>
         @endcan
     </x-slot:tools>
 
     @if ($nominal)
-        <div class="d-flex flex-wrap align-items-center gap-2" style="font-size: var(--text-sm);">
-            <i class="bi bi-check-circle-fill flex-shrink-0" aria-hidden="true" style="color: var(--color-success);"></i>
-            <span class="fw-medium" style="color: var(--color-text);">All systems nominal</span>
-            <span class="text-muted" style="font-size: var(--text-xs);">Scheduler ticking, no failed jobs, queue empty.</span>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <i class="bi bi-check-circle-fill text-success flex-shrink-0" aria-hidden="true"></i>
+            <span class="fw-medium">All systems nominal</span>
+            <span class="text-muted small">Scheduler ticking, no failed jobs, queue empty.</span>
         </div>
     @else
-        <div class="d-flex flex-column" style="gap: var(--space-4);">
+        <div class="d-flex flex-column gap-3">
             {{-- Scheduler heartbeat — the OS-level cron entry, not the tasks themselves --}}
             <div class="d-flex align-items-start justify-content-between gap-2">
-                <div class="d-flex flex-column" style="gap: var(--space-1);">
-                    <span class="fw-medium" style="font-size: var(--text-sm); color: var(--color-text);">Scheduler</span>
+                <div class="d-flex flex-column gap-1">
+                    <span class="fw-medium">Scheduler</span>
                     @if ($health->lastTickAt !== null)
-                        <span class="text-muted" style="font-size: var(--text-xs);">
+                        <span class="text-muted small">
                             @if ($health->schedulerHealthy)
                                 Last tick {{ $health->lastTickAt->diffForHumans() }}
                             @else
@@ -39,8 +39,8 @@
                             @endif
                         </span>
                     @else
-                        <span style="color: var(--color-text-faint); font-size: var(--text-xs);">—</span>
-                        <span class="text-muted" style="font-size: var(--text-xs);"><code style="background: var(--color-bg-subtle); padding: 0.1rem 0.3rem; border-radius: var(--radius-sm); border: 1px solid var(--color-border);">schedule:run</code> has never completed on this installation.</span>
+                        <span class="text-muted small">—</span>
+                        <span class="text-muted small"><code>schedule:run</code> has never completed on this installation.</span>
                     @endif
                 </div>
                 @if ($health->schedulerHealthy)
@@ -52,10 +52,10 @@
 
             {{-- Failed jobs — crashed queue work, invisible until a customer complains --}}
             <div class="d-flex align-items-start justify-content-between gap-2">
-                <div class="d-flex flex-column" style="gap: var(--space-1);">
-                    <span class="fw-medium" style="font-size: var(--text-sm); color: var(--color-text);">Failed jobs</span>
+                <div class="d-flex flex-column gap-1">
+                    <span class="fw-medium">Failed jobs</span>
                     @if ($health->failedJobsCount > 0)
-                        <span class="text-muted" style="font-size: var(--text-xs);">
+                        <span class="text-muted small">
                             @if ($health->lastFailedAt !== null)
                                 Most recent {{ $health->lastFailedAt->diffForHumans() }}
                             @else
@@ -63,7 +63,7 @@
                             @endif
                         </span>
                     @else
-                        <span class="text-muted" style="font-size: var(--text-xs);">No failures recorded</span>
+                        <span class="text-muted small">No failures recorded</span>
                     @endif
                 </div>
                 @if ($health->failedJobsCount > 0)
@@ -75,11 +75,11 @@
 
             {{-- Queue depth — pending work in the default connection and in the emails queue --}}
             <div class="d-flex align-items-start justify-content-between gap-2">
-                <div class="d-flex flex-column" style="gap: var(--space-1);">
-                    <span class="fw-medium" style="font-size: var(--text-sm); color: var(--color-text);">Queue depth</span>
-                    <span class="text-muted" style="font-size: var(--text-xs);">
+                <div class="d-flex flex-column gap-1">
+                    <span class="fw-medium">Queue depth</span>
+                    <span class="text-muted small">
                         @if ($health->emailsQueueDepth > 0)
-                            <span style="color: var(--color-warning);">{{ $health->emailsQueueDepth }} in the emails queue</span>
+                            <span class="text-warning">{{ $health->emailsQueueDepth }} in the emails queue</span>
                         @else
                             Emails queue empty
                         @endif
@@ -94,11 +94,11 @@
 
             {{-- Last scheduled run — the most recent row in cron_task_runs --}}
             <div class="d-flex align-items-start justify-content-between gap-2">
-                <div class="d-flex flex-column" style="gap: var(--space-1); min-width: 0;">
-                    <span class="fw-medium" style="font-size: var(--text-sm); color: var(--color-text);">Last scheduled run</span>
+                <div class="d-flex flex-column gap-1 min-w-0">
+                    <span class="fw-medium">Last scheduled run</span>
                     @if ($health->lastRun !== null)
-                        <code class="text-break" style="font-size: var(--text-xs); color: var(--color-text); background: var(--color-bg-subtle); padding: 0.12rem 0.32rem; border-radius: var(--radius-sm); border: 1px solid var(--color-border); overflow-wrap: anywhere;">{{ $health->lastRun->task_key }}</code>
-                        <span class="text-muted" style="font-size: var(--text-xs);">
+                        <code class="text-break">{{ $health->lastRun->task_key }}</code>
+                        <span class="text-muted small">
                             @if ($health->lastRun->status === App\Models\CronTaskRun::STATUS_RUNNING)
                                 Started {{ $health->lastRun->started_at?->diffForHumans() }}
                             @else
@@ -106,11 +106,11 @@
                             @endif
                         </span>
                         @if ($health->lastFailedRunKey !== null && $health->lastFailedRunKey !== $health->lastRun->task_key)
-                            <span class="text-muted" style="font-size: var(--text-xs);">Most recent failure: <code style="font-size: var(--text-xs);">{{ $health->lastFailedRunKey }}</code></span>
+                            <span class="text-muted small">Most recent failure: <code>{{ $health->lastFailedRunKey }}</code></span>
                         @endif
                     @else
-                        <span style="color: var(--color-text-faint); font-size: var(--text-xs);">—</span>
-                        <span class="text-muted" style="font-size: var(--text-xs);">No run recorded yet</span>
+                        <span class="text-muted small">—</span>
+                        <span class="text-muted small">No run recorded yet</span>
                     @endif
                 </div>
                 @if ($health->lastRun !== null)

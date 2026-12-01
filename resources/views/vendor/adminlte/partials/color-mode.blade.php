@@ -2,7 +2,7 @@
      adminlte.js via the resources/js/adminlte.js stub. --}}
 <li class="nav-item dropdown">
     <a class="nav-link" href="#" id="bd-theme" aria-label="Toggle color scheme"
-       data-bs-toggle="dropdown" aria-expanded="false">
+       data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
         <i class="bi bi-sun-fill" data-lte-theme-icon="light" aria-hidden="true"></i>
         <i class="bi bi-moon-fill d-none" data-lte-theme-icon="dark" aria-hidden="true"></i>
         <i class="bi bi-circle-half d-none" data-lte-theme-icon="auto" aria-hidden="true"></i>

@@ -17,16 +17,16 @@
             <div class="col-md-3">
                 <div class="mt-4">
                     <div class="form-check">
-                        <input class="form-check-input" type="checkbox" name="premium" value="1" @checked(old('premium'))>
-                        <label class="form-check-label">Premium TLD</label>
+                        <input class="form-check-input" type="checkbox" id="premium" name="premium" value="1" @checked(old('premium'))>
+                        <label class="form-check-label" for="premium">Premium TLD</label>
                     </div>
                 </div>
             </div>
             <div class="col-md-3">
                 <div class="mt-4">
                     <div class="form-check">
-                        <input class="form-check-input" type="checkbox" name="enabled" value="1" @checked(old('enabled', true))>
-                        <label class="form-check-label">Enabled</label>
+                        <input class="form-check-input" type="checkbox" id="enabled" name="enabled" value="1" @checked(old('enabled', true))>
+                        <label class="form-check-label" for="enabled">Enabled</label>
                     </div>
                 </div>
             </div>
@@ -42,8 +42,8 @@
                         @endforeach
                     </x-adminlte-select>
                 </div>
-                <div class="col-md-4"><x-adminlte-input name="terms[{{ $i }}][register_price]" label="{{ $i === 0 ? 'Term Register Price' : '' }}" type="number" step="0.01" min="0" value="{{ old("terms.$i.register_price", '0') }}" /></div>
-                <div class="col-md-4"><x-adminlte-input name="terms[{{ $i }}][renew_price]" label="{{ $i === 0 ? 'Term Renew Price' : '' }}" type="number" step="0.01" min="0" value="{{ old("terms.$i.renew_price", '0') }}" /></div>
+                <div class="col-md-4"><x-adminlte-input name="terms[{{ $i }}][register_price]" label="{{ $i === 0 ? 'Term Register Price' : '' }}" type="number" step="0.01" min="0" value="{{ old('terms.'.$i.'.register_price', '0') }}" /></div>
+                <div class="col-md-4"><x-adminlte-input name="terms[{{ $i }}][renew_price]" label="{{ $i === 0 ? 'Term Renew Price' : '' }}" type="number" step="0.01" min="0" value="{{ old('terms.'.$i.'.renew_price', '0') }}" /></div>
             </div>
         @endfor
     </x-adminlte.partials.form-card>

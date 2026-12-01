@@ -42,7 +42,7 @@
 
         @if ($section !== null && $section !== $prevSection)
             <div class="col-12 @if (!$loop->first) mt-2 @endif">
-                <h6 class="text-uppercase text-muted fw-semibold border-bottom pb-2 mb-1" style="font-size:.75rem; letter-spacing:.06em;">{{ $section }}</h6>
+                <h6 class="text-uppercase text-muted fw-semibold border-bottom pb-2 mb-1" style="font-size: var(--text-xs); letter-spacing: var(--tracking-wide);">{{ $section }}</h6>
             </div>
             @php $prevSection = $section; @endphp
         @endif

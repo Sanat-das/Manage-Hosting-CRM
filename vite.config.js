@@ -10,7 +10,12 @@ export default defineConfig({
                 'resources/css/app.css',
                 'resources/css/adminlte.css',
                 'resources/js/adminlte.js',
+                // One toast stack, tooltips and chart theming for every page.
+                'resources/js/ui-feedback.js',
                 'resources/css/branding.css',
+                // Final cascade layer: normalises Bootstrap/AdminLTE primitives
+                // for every module. Loaded after branding, before DB overrides.
+                'resources/css/ui-system.css',
                 // A separate entry, not an import inside adminlte.js: the client
                 // portal loads it too, and pusher-js stays out of the main bundle.
                 'resources/js/echo.js',
@@ -25,6 +30,9 @@ export default defineConfig({
                 // runs on a bespoke layout with no Bootstrap and no AdminLTE
                 // bundle, yet needs the same password controls.
                 'resources/js/password-field.js',
+                // Installer has no Bootstrap bundle; its token-backed palette
+                // is a standalone entry loaded only by install/layout.blade.php.
+                'resources/css/installer.css',
             ],
             refresh: true,
             fonts: [

@@ -54,7 +54,7 @@
         </div>
         <div class="col-lg-6">
             <x-adminlte-card icon="bi bi-code-slash" title="Body">
-                <div style="white-space: pre-wrap; background: var(--color-bg-subtle, var(--bs-tertiary-bg)); padding: 1rem; border-radius: var(--radius-md); max-height: 400px; overflow-y: auto; border: 1px solid var(--color-border);">{{ $log->body ?? '—' }}</div>
+                <div class="p-3 bg-body-tertiary border rounded" style="white-space: pre-wrap; max-height: 400px; overflow-y: auto;">{{ $log->body ?? '—' }}</div>
             </x-adminlte-card>
         </div>
     </div>

@@ -216,7 +216,7 @@
                 <div class="card-body">
                     <div class="d-flex justify-content-between align-items-center border-bottom mb-3">
                         <p class="text-success fs-2">
-                            <i class="bi bi-arrow-repeat" style="font-size: 32px;" aria-hidden="true"></i>
+                            <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
                         </p>
                         <p class="d-flex flex-column text-end">
                             <span class="fw-bold">
@@ -228,7 +228,7 @@
                     {{-- /.d-flex --}}
                     <div class="d-flex justify-content-between align-items-center border-bottom mb-3">
                         <p class="text-info fs-2">
-                            <i class="bi bi-cart3" style="font-size: 32px;" aria-hidden="true"></i>
+                            <i class="bi bi-cart3" aria-hidden="true"></i>
                         </p>
                         <p class="d-flex flex-column text-end">
                             <span class="fw-bold">
@@ -240,7 +240,7 @@
                     {{-- /.d-flex --}}
                     <div class="d-flex justify-content-between align-items-center mb-0">
                         <p class="text-danger fs-2">
-                            <i class="bi bi-people" style="font-size: 32px;" aria-hidden="true"></i>
+                            <i class="bi bi-people" aria-hidden="true"></i>
                         </p>
                         <p class="d-flex flex-column text-end">
                             <span class="fw-bold">

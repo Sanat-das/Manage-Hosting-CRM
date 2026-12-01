@@ -14,13 +14,13 @@
 .et-editor-tabs > button[data-tab]{border:1px solid transparent; border-bottom:0; background:transparent; padding:.4rem .75rem; border-radius:.4rem .4rem 0 0; font-size:.85rem; font-weight:600; color:var(--bs-secondary-color);}
 .et-editor-tabs > button[data-tab].active{background:var(--bs-body-bg); border-color:var(--bs-border-color); color:var(--bs-body-color);}
 .et-var-chip{display:inline-flex; align-items:center; gap:.25rem; padding:.2rem .5rem; font-size:.78rem; border:1px solid var(--bs-border-color); border-radius:999px; background:var(--bs-tertiary-bg); cursor:pointer; user-select:none;}
-.et-var-chip:hover{background:var(--bs-primary); color:var(--color-neutral-0); border-color:var(--bs-primary);}
+.et-var-chip:hover{background:var(--bs-primary); color:var(--color-on-primary); border-color:var(--bs-primary);}
 .et-preview-frame{width:100%; min-height:420px; border:0; background:#fff; transition:width .2s;} /* email canvas is white by design — clients have no dark mode */
 /* Code toolbar */
 .et-code-toolbar{display:flex; flex-wrap:wrap; align-items:center; gap:.3rem; padding:.45rem .5rem; border-bottom:1px solid var(--bs-border-color); background:var(--bs-body-bg);}
 .et-code-toolbar .tb{border:1px solid var(--bs-border-color); background:var(--bs-tertiary-bg); border-radius:.35rem; padding:.22rem .55rem; font-size:.78rem; line-height:1.3; color:var(--bs-body-color); cursor:pointer; white-space:nowrap;}
 .et-code-toolbar .tb:hover{background:var(--bs-secondary-bg);}
-.et-code-toolbar .tb.on{background:var(--bs-primary); color:var(--color-neutral-0); border-color:var(--bs-primary);}
+.et-code-toolbar .tb.on{background:var(--bs-primary); color:var(--color-on-primary); border-color:var(--bs-primary);}
 .et-code-toolbar .sep{width:1px; height:20px; background:var(--bs-border-color); margin:0 .2rem;}
 /* CodeMirror */
 .CodeMirror{height:480px; font-family:ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; font-size:13px; line-height:1.6;}
@@ -37,7 +37,8 @@
 #autosaveBadge{display:none; font-size:.75rem; padding:.2rem .55rem; border-radius:999px; background:var(--bs-warning-bg-subtle); color:var(--bs-warning-text); border:1px solid var(--bs-warning-border-subtle);}
 /* Viewport toggle */
 .vp-btn{border:1px solid var(--bs-border-color); background:var(--bs-tertiary-bg); border-radius:.35rem; padding:.18rem .5rem; font-size:.78rem; cursor:pointer;}
-.vp-btn.active{background:var(--bs-primary); color:var(--color-neutral-0); border-color:var(--bs-primary);}
+.vp-btn.active{background:var(--bs-primary); color:var(--color-on-primary); border-color:var(--bs-primary);}
+.et-var-chip code, .et-code-toolbar .tb.on code, .vp-btn.active code{color:inherit;}
 /* Status bar */
 .et-statusbar{display:flex; flex-wrap:wrap; align-items:center; gap:.75rem; padding:.35rem .6rem; border-top:1px solid var(--bs-border-color); background:var(--bs-tertiary-bg); font-size:.75rem; color:var(--bs-secondary-color);}
 .et-statusbar .ok{color:var(--color-success);} .et-statusbar .bad{color:var(--color-danger);}
@@ -276,7 +277,6 @@
                     <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button></div>
         </div></div>
     </div>
-    <button type="button" id="varCheckTrigger" class="d-none" data-bs-toggle="modal" data-bs-target="#varCheckModal"></button>
     <button type="button" id="varCheckTrigger" class="d-none" data-bs-toggle="modal" data-bs-target="#varCheckModal"></button>
 
     <div class="modal fade" id="varsHelpModal" tabindex="-1"><div class="modal-dialog modal-lg"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">All variables</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body" style="max-height:70vh; overflow:auto;">

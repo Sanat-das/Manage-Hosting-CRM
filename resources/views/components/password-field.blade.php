@@ -53,7 +53,7 @@
      @if ($confirm) data-password-confirm="{{ $confirm }}" @endif
      @if ($length !== 16) data-password-length="{{ $length }}" @endif>
     @if ($label !== null)
-        <label for="{{ $fieldId }}" class="form-label">{{ $label }}@if ($required) <span class="mh-required" aria-hidden="true">*</span><span class="visually-hidden"> (required)</span>@endif</label>
+        <label for="{{ $fieldId }}" class="form-label">{{ $label }}@if ($required) <span class="mh-required" aria-hidden="true">*</span><span class="required-indicator sr-only"> (required)</span>@endif</label>
     @endif
 
     <div class="input-group">

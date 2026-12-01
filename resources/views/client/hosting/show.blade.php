@@ -512,21 +512,13 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function toastSuccess(msg) {
-        if (window.toastr && typeof window.toastr.success === 'function') {
-            try { window.toastr.success(msg); } catch (e) {}
-        }
+        window.HostVexaNotify?.({ type: 'success', message: msg });
     }
     function toastError(msg) {
-        if (window.toastr && typeof window.toastr.error === 'function') {
-            try { window.toastr.error(msg); } catch (e) {}
-        }
+        window.HostVexaNotify?.({ type: 'error', message: msg });
     }
     function toastWarning(msg) {
-        if (window.toastr && typeof window.toastr.warning === 'function') {
-            try { window.toastr.warning(msg); } catch (e) {}
-        } else {
-            toastSuccess(msg);
-        }
+        window.HostVexaNotify?.({ type: 'warning', message: msg });
     }
 
     function vmStateLabel(vm) {

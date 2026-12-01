@@ -18,9 +18,9 @@
 @if ($active)
     <div class="alert alert-{{ $active['theme'] }} alert-dismissible fade show mh-flash-alert d-flex align-items-start gap-2"
          role="alert"
-         style="border-radius: var(--radius-md); box-shadow: var(--shadow-sm); border-left: 3px solid {{ $active['token'] }}; animation: mh-flash-in var(--duration-base) var(--ease-out);">
+         style="border-left: 3px solid {{ $active['token'] }}; animation: mh-flash-in var(--duration-base) var(--ease-out);">
         <i class="{{ $active['icon'] }} flex-shrink-0" style="font-size: 1rem; margin-top: 0.1rem; opacity: 0.95;" aria-hidden="true"></i>
-        <div class="flex-fill" style="font-size: var(--text-sm); line-height: var(--leading-normal);">
+        <div class="flex-fill">
             {{ $activeMessage }}
         </div>
         <button type="button" class="btn-close flex-shrink-0" data-bs-dismiss="alert" aria-label="Close"></button>
@@ -30,10 +30,10 @@
 @if ($errors->any())
     <div class="alert alert-danger alert-dismissible fade show mh-flash-alert d-flex align-items-start gap-2"
          role="alert"
-         style="border-radius: var(--radius-md); box-shadow: var(--shadow-sm); border-left: 3px solid var(--color-danger); animation: mh-flash-in var(--duration-base) var(--ease-out);">
+         style="border-left: 3px solid var(--color-danger); animation: mh-flash-in var(--duration-base) var(--ease-out);">
         <i class="bi bi-exclamation-triangle-fill flex-shrink-0" style="font-size: 1rem; margin-top: 0.1rem;" aria-hidden="true"></i>
         <div class="flex-fill">
-            <ul class="mb-0 ps-3" style="font-size: var(--text-sm); line-height: var(--leading-normal);">
+            <ul class="mb-0 ps-3">
                 @foreach ($errors->all() as $e)
                     <li>{{ $e }}</li>
                 @endforeach

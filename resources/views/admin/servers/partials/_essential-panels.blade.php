@@ -170,66 +170,66 @@
     {{-- One panel: two columns for connection/census, device + IP leases below.
          The show-page card supplies the visible title; keep the name for a11y. --}}
     <div class="col-12">
-        <div class="border rounded-3 h-100" style="border-color:var(--color-border); border-radius:var(--radius-lg); background:var(--color-surface);">
-            <h2 class="visually-hidden" style="font-size:var(--text-sm);">Essential Information</h2>
+        <div class="border rounded-3 h-100">
+            <h2 class="visually-hidden">Essential Information</h2>
             <div class="d-flex flex-wrap align-items-center justify-content-between gap-2" style="padding:var(--space-2) var(--space-3); border-bottom:1px solid var(--color-border);">
-                <span class="text-muted" style="font-size:var(--text-xs); text-transform:uppercase;">
+                <span class="text-muted" style="text-transform:uppercase;">
                     @if ($server->last_checked_at)Last checked {{ $server->last_checked_at }}@else Never checked @endif
                 </span>
                 @if ($isStale)
-                    <button type="button" class="btn btn-sm btn-outline-warning py-0" data-retest-proxy="retestBtn" style="font-size:var(--text-xs);">Re-test</button>
+                    <button type="button" class="btn btn-sm btn-outline-warning py-0" data-retest-proxy="retestBtn">Re-test</button>
                 @endif
             </div>
             <div class="row g-3" style="padding:var(--space-3);">
                 {{-- LEFT — Host & connection. --}}
                 <div class="col-12 col-md-6" data-card="host">
-                    <div class="fw-semibold mb-2" style="font-size:var(--text-sm);">Host &amp; connection</div>
-                    <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);">
+                    <div class="fw-semibold mb-2">Host &amp; connection</div>
+                    <div class="d-flex justify-content-between gap-2">
                         <span class="text-muted">Hostname</span>
                         <span class="fw-semibold text-truncate">{{ $hostname ?: $server->ip_address }}</span>
                     </div>
                     @if (! empty($vm?->hostOS))
-                        <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);">
+                        <div class="d-flex justify-content-between gap-2">
                             <span class="text-muted">Operating system</span>
                             <span class="fw-semibold text-end">{{ $vm->hostOS }}</span>
                         </div>
                     @endif
                     @if (! empty($vm?->osBuild))
-                        <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);">
+                        <div class="d-flex justify-content-between gap-2">
                             <span class="text-muted">Build</span>
                             <span class="fw-semibold text-end">{{ $vm->osBuild }}</span>
                         </div>
                     @endif
                     @if (! empty($vm?->hypervVersion))
-                        <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);">
+                        <div class="d-flex justify-content-between gap-2">
                             <span class="text-muted">Hyper-V version</span>
                             <span class="fw-semibold text-end">{{ $vm->hypervVersion }}</span>
                         </div>
                     @endif
                     @if ($isHyperv || $isProxmox)
-                        <div class="d-flex flex-wrap align-items-center gap-1 mt-2 pt-2" style="border-top:1px solid var(--color-border); font-size:var(--text-xs);" data-transport="strip">
+                        <div class="d-flex flex-wrap align-items-center gap-1 mt-2 pt-2" style="border-top:1px solid var(--color-border);" data-transport="strip">
                             <span class="text-muted" style="text-transform:uppercase;">Transport</span>
                             <code>{{ $vm?->transportHost }}:{{ $vm?->transportPort }}</code>
                             @if ($vm?->metaUseSsl !== null)
                                 @if ($vm?->metaUseSsl)
-                                    <span class="badge text-bg-success" style="font-size:var(--text-xs);">SSL</span>
+                                    <span class="badge text-bg-success">SSL</span>
                                     @if ($vm?->metaVerifyTls === false)
-                                        <span class="badge text-bg-warning" style="font-size:var(--text-xs);">Verify TLS off</span>
+                                        <span class="badge text-bg-warning">Verify TLS off</span>
                                     @endif
                                 @else
-                                    <span class="badge text-bg-secondary" style="font-size:var(--text-xs);">No SSL</span>
+                                    <span class="badge text-bg-secondary">No SSL</span>
                                 @endif
                             @endif
                             @if ($isProxmox)
-                                <span class="badge text-bg-info" style="font-size:var(--text-xs);">{{ $proxmoxAuth }}</span>
+                                <span class="badge text-bg-info">{{ $proxmoxAuth }}</span>
                                 @if (($vm?->metaVerifyTls ?? null) === false && $vm?->metaUseSsl === null)
-                                    <span class="badge text-bg-warning" style="font-size:var(--text-xs);">Verify TLS off</span>
+                                    <span class="badge text-bg-warning">Verify TLS off</span>
                                 @endif
                             @endif
                         </div>
                     @endif
                     @if ($vm?->latency !== null)
-                        <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);">
+                        <div class="d-flex justify-content-between gap-2">
                             <span class="text-muted">Last poll latency</span>
                             <span class="fw-semibold">{{ $vm->latency }} ms</span>
                         </div>
@@ -241,7 +241,7 @@
                             $cvName = trim((string) ($compactVolume['name'] ?? $compactVolume['Name'] ?? 'C'));
                             $cvPct = $cvTotal > 0 ? min(100, round($cvUsed / $cvTotal * 100)) : null;
                         @endphp
-                        <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);">
+                        <div class="d-flex justify-content-between gap-2">
                             <span class="text-muted">Volume {{ $cvName }}:</span>
                             <span class="fw-semibold text-end">{{ \App\ViewModels\Admin\ServerDetailViewModel::fmtBytes($cvUsed) }} of {{ \App\ViewModels\Admin\ServerDetailViewModel::fmtBytes($cvTotal) }}@if ($cvPct !== null)<span class="fw-normal text-muted"> · {{ $cvPct }}%</span>@endif</span>
                         </div>
@@ -257,42 +257,42 @@
                 </div>
                 {{-- RIGHT — Fleet census, provisioning, hidden compatibility hooks. --}}
                 <div class="col-12 col-md-6" data-card="available">
-                    <div class="fw-semibold mb-2" style="font-size:var(--text-sm);">Fleet census</div>
+                    <div class="fw-semibold mb-2">Fleet census</div>
                     @if (($isHyperv || $isProxmox) && ! $hasVmCounts)
-                        <div class="text-muted mb-2" style="font-size:var(--text-xs);" data-available="limited-badge">Limited data — re-test to load VM counts.</div>
+                        <div class="text-muted mb-2" data-available="limited-badge">Limited data — re-test to load VM counts.</div>
                     @endif
-                    <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);"><span class="text-muted">Remote</span><span class="fw-semibold" data-census="remote">{{ $remoteDisplay }}</span></div>
-                    <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);"><span class="text-muted">Local ledger</span><span class="fw-semibold" data-census="local">{{ $localTotal ?? '—' }}</span></div>
-                    <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);"><span class="text-muted">Provisioned VMs</span><span class="fw-semibold" data-census="provisioned">{{ $provisionedTotal ?? '—' }}</span></div>
-                    <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);"><span class="text-muted">Scheduler load</span><span class="fw-semibold" data-census="load">{{ $schedulerLoad ?? '—' }}</span></div>
-                    <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);"><span class="text-muted">Cap</span><span class="fw-semibold" data-census="cap">{{ $capDisplay }}</span></div>
+                    <div class="d-flex justify-content-between gap-2"><span class="text-muted">Remote</span><span class="fw-semibold" data-census="remote">{{ $remoteDisplay }}</span></div>
+                    <div class="d-flex justify-content-between gap-2"><span class="text-muted">Local ledger</span><span class="fw-semibold" data-census="local">{{ $localTotal ?? '—' }}</span></div>
+                    <div class="d-flex justify-content-between gap-2"><span class="text-muted">Provisioned VMs</span><span class="fw-semibold" data-census="provisioned">{{ $provisionedTotal ?? '—' }}</span></div>
+                    <div class="d-flex justify-content-between gap-2"><span class="text-muted">Scheduler load</span><span class="fw-semibold" data-census="load">{{ $schedulerLoad ?? '—' }}</span></div>
+                    <div class="d-flex justify-content-between gap-2"><span class="text-muted">Cap</span><span class="fw-semibold" data-census="cap">{{ $capDisplay }}</span></div>
                     @if ($hasDrift)
                         <div class="mt-2" data-census="drift-badge">
-                            <span class="badge text-bg-warning" style="font-size:var(--text-xs); font-weight:500;">Remote differs from ledger — last poll {{ $vm?->censusCheckedAtHuman ?? $censusCheckedAt ?? 'never' }}</span>
+                            <span class="badge text-bg-warning" style="font-weight:500;">Remote differs from ledger — last poll {{ $vm?->censusCheckedAtHuman ?? $censusCheckedAt ?? 'never' }}</span>
                         </div>
                     @else
-                        <div class="mt-2"><span class="badge text-bg-success" style="font-size:var(--text-xs); font-weight:500;">In sync</span></div>
+                        <div class="mt-2"><span class="badge text-bg-success" style="font-weight:500;">In sync</span></div>
                     @endif
                     @if ($compactSwitches !== [] || $compactTemplates !== [])
                         <div class="mt-2 pt-2" style="border-top:1px solid var(--color-border);">
-                            <div class="text-muted mb-1" style="font-size:var(--text-xs); text-transform:uppercase;">Provisioning</div>
+                            <div class="text-muted mb-1" style="text-transform:uppercase;">Provisioning</div>
                             @if ($compactSwitches !== [])
-                                <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);">
+                                <div class="d-flex justify-content-between gap-2">
                                     <span class="text-muted">Switch</span>
                                     <span class="text-end">
                                         @foreach (array_slice($compactSwitches, 0, 4) as $sw)
-                                            <span class="badge text-bg-secondary fw-normal" style="font-size:var(--text-xs);">{{ $sw['name'] }}</span>
+                                            <span class="badge text-bg-secondary fw-normal">{{ $sw['name'] }}</span>
                                         @endforeach
                                         @if (count($compactSwitches) > 4)<span class="text-muted">+{{ count($compactSwitches) - 4 }}</span>@endif
                                     </span>
                                 </div>
                             @endif
                             @if ($compactTemplates !== [])
-                                <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);">
+                                <div class="d-flex justify-content-between gap-2">
                                     <span class="text-muted">Template</span>
                                     <span class="text-end">
                                         @foreach ($compactTemplates as $tpl)
-                                            <span class="badge text-bg-info fw-normal" style="font-size:var(--text-xs);">{{ $tpl['label'] }}@if ($tpl['default']) (default)@endif</span>
+                                            <span class="badge text-bg-info fw-normal">{{ $tpl['label'] }}@if ($tpl['default']) (default)@endif</span>
                                         @endforeach
                                     </span>
                                 </div>
@@ -307,36 +307,36 @@
                 </div>
                 {{-- Full-width: inverse relations (device → inventory items, morph-owned IP leases). --}}
                 <div class="col-12 pt-3" style="border-top:1px solid var(--color-border);">
-                    <div class="fw-semibold mb-2" style="font-size:var(--text-sm);">Device &amp; IP leases</div>
+                    <div class="fw-semibold mb-2">Device &amp; IP leases</div>
                     <div class="row g-3">
                         <div class="col-12 col-md-6">
                             @if ($compactDevice)
-                                <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);">
+                                <div class="d-flex justify-content-between gap-2">
                                     <span class="text-muted">Asset tag</span>
                                     <span class="fw-semibold"><a href="{{ route('admin.devices.show', $compactDevice) }}">{{ $compactDevice->asset_tag }}</a></span>
                                 </div>
-                                <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);">
+                                <div class="d-flex justify-content-between gap-2">
                                     <span class="text-muted">Model</span>
                                     <span class="fw-semibold text-end">{{ $compactDevice->model ?? '—' }}</span>
                                 </div>
                                 @if ($compactDevice->relationLoaded('inventoryItems'))
-                                    <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);">
+                                    <div class="d-flex justify-content-between gap-2">
                                         <span class="text-muted">Inventory items</span>
                                         <span class="fw-semibold">{{ $compactDevice->inventoryItems->count() }}</span>
                                     </div>
                                 @endif
                             @elseif ($server->device_id !== null)
-                                <div class="text-muted" style="font-size:var(--text-xs);">Linked device #{{ $server->device_id }} was deleted.</div>
+                                <div class="text-muted">Linked device #{{ $server->device_id }} was deleted.</div>
                             @else
-                                <div class="text-muted" style="font-size:var(--text-xs);">No device linked to this server.</div>
+                                <div class="text-muted">No device linked to this server.</div>
                             @endif
                         </div>
                         <div class="col-12 col-md-6">
                             @if ($compactIps->isEmpty())
-                                <div class="text-muted" style="font-size:var(--text-xs);">No IP leases assigned to this server.</div>
+                                <div class="text-muted">No IP leases assigned to this server.</div>
                             @else
                                 <div class="table-responsive">
-                                    <table class="table table-sm table-borderless align-middle mb-0" style="font-size:var(--text-xs);">
+                                    <table class="table table-sm table-borderless align-middle mb-0">
                                         <thead><tr><th>IP address</th><th>Type</th><th>Subnet</th><th>VLAN</th><th>Last seen</th></tr></thead>
                                         <tbody>
                                             @foreach ($compactIps as $ip)
@@ -361,36 +361,36 @@
 @else
     {{-- Card 1 — Host: hostname + ip + version + latency + single Transport strip. --}}
     <div class="{{ $panelColClass }}">
-        <div class="border rounded-3 p-3 h-100" data-card="host" style="border-radius:var(--radius-lg); background: var(--bs-body-bg);">
-            <div class="text-muted small mb-1" style="font-size:var(--text-xs); letter-spacing:0.02em; text-transform:uppercase;">Host</div>
-            <div class="fw-semibold text-truncate" style="font-size:var(--text-sm);">{{ $hostname ?: $server->ip_address }}</div>
-            <div class="d-flex justify-content-between gap-2 mt-1" style="font-size:var(--text-xs);">
+        <div class="border rounded-3 p-3 h-100" data-card="host" style="background: var(--bs-body-bg);">
+            <div class="text-muted small mb-1" style="letter-spacing:0.02em; text-transform:uppercase;">Host</div>
+            <div class="fw-semibold text-truncate">{{ $hostname ?: $server->ip_address }}</div>
+            <div class="d-flex justify-content-between gap-2 mt-1">
                 <span class="text-muted">Version</span>
                 <span class="fw-semibold">{{ $version !== '' ? $version : '—' }}</span>
             </div>
-            <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);">
+            <div class="d-flex justify-content-between gap-2">
                 <span class="text-muted">Latency</span>
                 <span class="fw-semibold">{{ $latency !== null ? $latency.' ms' : '—' }}</span>
             </div>
             @if ($isHyperv || $isProxmox)
                 <div class="d-flex flex-wrap align-items-center gap-1 mt-2 pt-2 border-top small" data-transport="strip">
-                    <span class="text-muted" style="font-size:var(--text-xs); text-transform:uppercase;">Transport</span>
-                    <code style="font-size:var(--text-xs);">{{ $vm?->transportHost }}:{{ $vm?->transportPort }}</code>
+                    <span class="text-muted" style="text-transform:uppercase;">Transport</span>
+                    <code>{{ $vm?->transportHost }}:{{ $vm?->transportPort }}</code>
                     {{-- One security badge: without SSL, a TLS-verify flag says nothing new. --}}
                     @if ($vm?->metaUseSsl !== null)
                         @if ($vm?->metaUseSsl)
-                            <span class="badge text-bg-success" style="font-size:var(--text-xs);">SSL</span>
+                            <span class="badge text-bg-success">SSL</span>
                             @if ($vm?->metaVerifyTls === false)
-                                <span class="badge text-bg-warning" style="font-size:var(--text-xs);">Verify TLS off</span>
+                                <span class="badge text-bg-warning">Verify TLS off</span>
                             @endif
                         @else
-                            <span class="badge text-bg-secondary" style="font-size:var(--text-xs);">No SSL</span>
+                            <span class="badge text-bg-secondary">No SSL</span>
                         @endif
                     @endif
                     @if ($isProxmox)
-                        <span class="badge text-bg-info" style="font-size:var(--text-xs);">{{ $proxmoxAuth }}</span>
+                        <span class="badge text-bg-info">{{ $proxmoxAuth }}</span>
                         @if (($vm?->metaVerifyTls ?? null) === false)
-                            <span class="badge text-bg-warning" style="font-size:var(--text-xs);">Verify TLS off</span>
+                            <span class="badge text-bg-warning">Verify TLS off</span>
                         @endif
                     @endif
                 </div>
@@ -399,34 +399,34 @@
     </div>
     {{-- Card 2 — Uptime: uptimeDisplay + bootTime, else labeled SNMP, else frozen empty. --}}
     <div class="{{ $panelColClass }}">
-        <div class="border rounded-3 p-3 h-100" data-card="uptime" style="border-radius:var(--radius-lg); background: var(--bs-body-bg);">
-            <div class="text-muted small mb-1" style="font-size:var(--text-xs); letter-spacing:0.02em; text-transform:uppercase;">Uptime</div>
+        <div class="border rounded-3 p-3 h-100" data-card="uptime" style="background: var(--bs-body-bg);">
+            <div class="text-muted small mb-1" style="letter-spacing:0.02em; text-transform:uppercase;">Uptime</div>
             @if ($panelUptimeDisplay)
-                <div class="fw-semibold" style="font-size:var(--text-sm);">{{ $panelUptimeDisplay }}</div>
+                <div class="fw-semibold">{{ $panelUptimeDisplay }}</div>
                 @if ($panelBootTime)
-                    <div class="text-muted small" style="font-size:var(--text-xs);">{{ $isProxmox ? 'Oldest boot' : 'Booted' }} {{ $panelBootTime }}</div>
+                    <div class="text-muted small">{{ $isProxmox ? 'Oldest boot' : 'Booted' }} {{ $panelBootTime }}</div>
                 @endif
                 @if ($isProxmox)
-                    <div class="text-muted small" style="font-size:var(--text-xs);">Cluster up (longest node)</div>
+                    <div class="text-muted small">Cluster up (longest node)</div>
                 @endif
             @elseif ($panelBootTime)
-                <div class="fw-semibold" style="font-size:var(--text-sm);">Booted {{ $panelBootTime }}</div>
+                <div class="fw-semibold">Booted {{ $panelBootTime }}</div>
             @elseif ($snmpUptime)
-                <div class="fw-semibold" style="font-size:var(--text-sm);">{{ $snmpUptime }}</div>
-                <div class="text-muted small" style="font-size:var(--text-xs);">SNMP · {{ $snmpSource }} · {{ $snmpCollectedAt }}</div>
+                <div class="fw-semibold">{{ $snmpUptime }}</div>
+                <div class="text-muted small">SNMP · {{ $snmpSource }} · {{ $snmpCollectedAt }}</div>
             @elseif ($isProxmox)
-                <div class="fw-semibold" style="font-size:var(--text-sm);">—</div>
-                <div class="text-muted small" style="font-size:var(--text-xs);">No remote data</div>
+                <div class="fw-semibold">—</div>
+                <div class="text-muted small">No remote data</div>
             @else
-                <div class="fw-semibold" style="font-size:var(--text-sm);">—</div>
-                <div class="text-muted small" style="font-size:var(--text-xs);">No data yet — Re-test</div>
+                <div class="fw-semibold">—</div>
+                <div class="text-muted small">No data yet — Re-test</div>
             @endif
         </div>
     </div>
     {{-- Card 3 — Available: live telemetry + entitlement pools + census, separately labeled. --}}
     <div class="{{ $panelColClass }}">
-        <div class="border rounded-3 p-3 h-100" data-card="available" style="border-radius:var(--radius-lg); background: var(--bs-body-bg);">
-            <div class="text-muted small mb-1" style="font-size:var(--text-xs); letter-spacing:0.02em; text-transform:uppercase;">Available</div>
+        <div class="border rounded-3 p-3 h-100" data-card="available" style="background: var(--bs-body-bg);">
+            <div class="text-muted small mb-1" style="letter-spacing:0.02em; text-transform:uppercase;">Available</div>
             @if ($isStale)
                 <div class="alert alert-warning py-1 px-2 mb-2 small" data-available="stale-badge">
                     <i class="bi bi-clock-history me-1"></i>
@@ -446,7 +446,7 @@
                     <i class="bi bi-exclamation-triangle me-1"></i>Limited data — re-test to load VM counts.
                 </div>
             @endif
-            <div class="text-muted small mt-1" style="font-size:var(--text-xs); text-transform:uppercase;">Live</div>
+            <div class="text-muted small mt-1" style="text-transform:uppercase;">Live</div>
             @unless ($overviewCompact)
             @if ($ramTotal !== null)
                 <div class="d-flex justify-content-between gap-2 small mt-1" data-available="live-ram">
@@ -489,7 +489,7 @@
                                 $vFree = (int) ($vol['free'] ?? $vol['Free'] ?? 0);
                                 $vPct = $vTotal > 0 ? min(100, round($vUsed / $vTotal * 100)) : null;
                             @endphp
-                            <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);">
+                            <div class="d-flex justify-content-between gap-2">
                                 <span class="text-muted">{{ $vName }}:</span>
                                 <span class="fw-semibold">@if($vPct !== null){{ $vPct }}%@endif<span class="fw-normal text-muted"> · {{ \App\ViewModels\Admin\ServerDetailViewModel::fmtBytes($vFree) }} free</span></span>
                             </div>
@@ -513,53 +513,53 @@
             @endif
             @endunless
             @if ($snmpCpu !== null || $snmpMem !== null || $snmpDisks !== null)
-                <div class="text-muted small mt-1" style="font-size:var(--text-xs);">SNMP · {{ $snmpSource }} · {{ $snmpCollectedAt }}</div>
+                <div class="text-muted small mt-1">SNMP · {{ $snmpSource }} · {{ $snmpCollectedAt }}</div>
                 @if ($snmpCpu !== null)
-                    <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);"><span class="text-muted">SNMP CPU</span><span class="fw-semibold">{{ $snmpCpu }}%</span></div>
+                    <div class="d-flex justify-content-between gap-2"><span class="text-muted">SNMP CPU</span><span class="fw-semibold">{{ $snmpCpu }}%</span></div>
                 @endif
                 @if ($snmpMem !== null)
-                    <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);"><span class="text-muted">SNMP memory</span><span class="fw-semibold">{{ $snmpMem }}%</span></div>
+                    <div class="d-flex justify-content-between gap-2"><span class="text-muted">SNMP memory</span><span class="fw-semibold">{{ $snmpMem }}%</span></div>
                 @endif
                 @if ($snmpDisks !== null)
-                    <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);"><span class="text-muted">SNMP disk</span><span class="fw-semibold">{{ $snmpDisks }}%</span></div>
+                    <div class="d-flex justify-content-between gap-2"><span class="text-muted">SNMP disk</span><span class="fw-semibold">{{ $snmpDisks }}%</span></div>
                 @endif
             @endif
             @if (! $hasLive)
-                <div class="fw-semibold" style="font-size:var(--text-sm);">—</div>
+                <div class="fw-semibold">—</div>
             @endif
             @if (! empty($poolAvailability))
-                <div class="text-muted small mt-2" style="font-size:var(--text-xs); text-transform:uppercase;">Entitlement pools</div>
+                <div class="text-muted small mt-2" style="text-transform:uppercase;">Entitlement pools</div>
                 @foreach ($poolAvailability as $pool)
-                    <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);">
+                    <div class="d-flex justify-content-between gap-2">
                         <span class="text-muted">{{ $pool['pool_type'] }}@if(trim((string) ($pool['unit'] ?? '')) !== '') ({{ $pool['unit'] }})@endif</span>
                         <span class="fw-semibold">{{ $pool['display'] }} available</span>
                     </div>
                 @endforeach
             @endif
-            <div class="text-muted small mt-2" style="font-size:var(--text-xs); text-transform:uppercase;">Census</div>
-            <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);">
+            <div class="text-muted small mt-2" style="text-transform:uppercase;">Census</div>
+            <div class="d-flex justify-content-between gap-2">
                 <span class="text-muted">Remote</span>
                 <span class="fw-semibold" data-census="remote">{{ $remoteDisplay }}</span>
             </div>
-            <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);">
+            <div class="d-flex justify-content-between gap-2">
                 <span class="text-muted">Local ledger</span>
                 <span class="fw-semibold" data-census="local">{{ $localTotal ?? '—' }}</span>
             </div>
-            <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);">
+            <div class="d-flex justify-content-between gap-2">
                 <span class="text-muted">Provisioned VMs</span>
                 <span class="fw-semibold" data-census="provisioned">{{ $provisionedTotal ?? '—' }}</span>
             </div>
-            <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);">
+            <div class="d-flex justify-content-between gap-2">
                 <span class="text-muted">Scheduler load</span>
                 <span class="fw-semibold" data-census="load">{{ $schedulerLoad ?? '—' }}</span>
             </div>
-            <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);">
+            <div class="d-flex justify-content-between gap-2">
                 <span class="text-muted">Cap</span>
                 <span class="fw-semibold" data-census="cap">{{ $capDisplay }}</span>
             </div>
             @if ($hasDrift)
                 <div class="mt-2" data-census="drift-badge">
-                    <span class="badge text-bg-warning" style="font-size:var(--text-xs); font-weight:500;">Remote differs from ledger — last poll {{ $vm?->censusCheckedAtHuman ?? $censusCheckedAt ?? 'never' }}</span>
+                    <span class="badge text-bg-warning" style="font-weight:500;">Remote differs from ledger — last poll {{ $vm?->censusCheckedAtHuman ?? $censusCheckedAt ?? 'never' }}</span>
                 </div>
             @endif
         </div>
@@ -568,24 +568,24 @@
          Zero-value rows are dropped (a 0 B quota is a missing setting, not usage) and a
          labeled block disappears with them; both empty means one honest sentence. --}}
     <div class="{{ $panelColClass }}">
-        <div class="border rounded-3 p-3 h-100" data-card="consumption" style="border-radius:var(--radius-lg); background: var(--bs-body-bg);">
-            <div class="text-muted small mb-1" style="font-size:var(--text-xs); letter-spacing:0.02em; text-transform:uppercase;">Consumption</div>
+        <div class="border rounded-3 p-3 h-100" data-card="consumption" style="background: var(--bs-body-bg);">
+            <div class="text-muted small mb-1" style="letter-spacing:0.02em; text-transform:uppercase;">Consumption</div>
             @if ($meteredRows === [] && $legacyRows === [])
-                <div class="fw-semibold" style="font-size:var(--text-xs);">No usage recorded</div>
+                <div class="fw-semibold">No usage recorded</div>
             @else
                 @if ($meteredRows !== [])
-                    <div class="text-muted small mt-1" style="font-size:var(--text-xs); text-transform:uppercase;">Metered</div>
+                    <div class="text-muted small mt-1" style="text-transform:uppercase;">Metered</div>
                     @foreach ($meteredRows as $row)
-                        <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);">
+                        <div class="d-flex justify-content-between gap-2">
                             <span class="text-muted">{{ $row['label'] }}</span>
                             <span class="fw-semibold">{{ $row['display'] }}</span>
                         </div>
                     @endforeach
                 @endif
                 @if ($legacyRows !== [])
-                    <div class="text-muted small mt-2" style="font-size:var(--text-xs); text-transform:uppercase;">Legacy quota</div>
+                    <div class="text-muted small mt-2" style="text-transform:uppercase;">Legacy quota</div>
                     @foreach ($legacyRows as $row)
-                        <div class="d-flex justify-content-between gap-2" style="font-size:var(--text-xs);">
+                        <div class="d-flex justify-content-between gap-2">
                             <span class="text-muted">{{ $row['label'] }}</span>
                             <span class="fw-semibold">{{ $row['display'] }}</span>
                         </div>

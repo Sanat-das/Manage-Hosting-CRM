@@ -65,6 +65,7 @@
 [data-bs-theme="dark"] {
     --bs-body-bg: var(--color-bg);
     --bs-body-color: var(--color-text);
+    --bs-secondary-color: var(--color-text-muted);
     --bs-border-color: var(--color-border);
     --bs-link-color: var(--color-primary);
     --bs-link-hover-color: var(--color-primary-hover);

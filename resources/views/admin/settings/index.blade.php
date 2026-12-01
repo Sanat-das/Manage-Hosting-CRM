@@ -198,10 +198,10 @@
                     {{-- Save --}}
                     <hr class="my-2">
                     <button type="submit" form="settings-form" id="save-all-btn" name="save_all" value="1"
-                            class="btn btn-primary w-100 mb-2">
+                            class="btn btn-primary btn-sm w-100 mb-2">
                         <i class="bi bi-check-lg me-1"></i> Save All Settings
                     </button>
-                    <small id="save-all-concurrency-note" class="text-muted d-block text-center" style="font-size:0.75rem;">
+                    <small id="save-all-concurrency-note" class="text-muted d-block text-center" style="font-size:var(--text-xs);">
                         <i class="bi bi-people me-1"></i> Changes save immediately — coordinate with team when editing at the same time
                     </small>
                 </div>
@@ -384,7 +384,7 @@
                                     <i class="bi bi-trash me-1"></i>Remove current logo — revert to default
                                 </label>
                             </div>
-                            <small class="text-muted d-block mt-1" style="font-size:0.72rem;">If checked, the stored file is deleted from <code>storage/app/public/branding</code> on Save. Uploading a new file takes priority over this checkbox.</small>
+                            <small class="text-muted d-block mt-1" style="font-size:var(--text-xs);">If checked, the stored file is deleted from <code>storage/app/public/branding</code> on Save. Uploading a new file takes priority over this checkbox.</small>
                         </div>
                         <div class="col-md-6">
                             <label for="branding_favicon" class="form-label">Favicon</label>
@@ -418,7 +418,7 @@
                                     <i class="bi bi-trash me-1"></i>Remove current favicon — revert to default
                                 </label>
                             </div>
-                            <small class="text-muted d-block mt-1" style="font-size:0.72rem;">Deletes the stored favicon on Save. New upload wins over remove.</small>
+                            <small class="text-muted d-block mt-1" style="font-size:var(--text-xs);">Deletes the stored favicon on Save. New upload wins over remove.</small>
                         </div>
                     </div>
                     <div class="row">
@@ -770,10 +770,10 @@
                     {{-- Live invoice header preview — mirrors InvoiceEmailService handling --}}
                     <div class="mt-3 p-3 border rounded-3" id="company-preview" style="background: var(--bs-tertiary-bg);">
                         <div class="d-flex justify-content-between align-items-center mb-2">
-                            <small class="text-uppercase fw-semibold text-muted" style="letter-spacing:0.06em;font-size:0.7rem;">Invoice header preview</small>
-                            <small class="text-muted" style="font-size:0.7rem;"><i class="bi bi-eye me-1"></i>How it looks on invoices</small>
+                            <small class="text-uppercase fw-semibold text-muted" style="letter-spacing:var(--tracking-wide);font-size:var(--text-xs);">Invoice header preview</small>
+                            <small class="text-muted" style="font-size:var(--text-xs);"><i class="bi bi-eye me-1"></i>How it looks on invoices</small>
                         </div>
-                        <div class="bg-body border rounded p-3 shadow-sm" style="font-size:0.9rem;line-height:1.5;">
+                        <div class="bg-body border rounded p-3 shadow-sm" style="font-size:var(--text-sm);line-height:1.5;">
                             <div class="fw-bold" id="preview_company_name">{{ $settings['company_name'] ?? 'Your Company Name' }}</div>
                             <div class="text-muted small" id="preview_company_address" style="white-space: pre-line;">{{ ($settings['company_address'] ?? '') !== '' ? $settings['company_address'] : (trim(implode(', ', array_filter([$settings['company_address_line1'] ?? null, $settings['company_address_line2'] ?? null, $settings['company_city'] ?? null, $settings['company_state'] ?? null, $settings['company_postcode'] ?? null, $settings['company_country'] ?? null]))) ?: '123 Business Park, Mumbai, Maharashtra — 400001, India') }}</div>
                             <div class="small mt-1 text-muted">
@@ -2487,16 +2487,16 @@
             }
             .settings-nav .nav-link.active {
                 background-color: var(--bs-primary);
-                color: var(--bs-white);
+                color: var(--color-on-primary);
             }
             .settings-nav .nav-link:hover:not(.active) {
                 background-color: var(--bs-tertiary-bg);
             }
             .settings-nav-group-label {
                 display: block;
-                font-size: 0.68rem;
+                font-size: var(--text-xs);
                 font-weight: 600;
-                letter-spacing: 0.07em;
+                letter-spacing: var(--tracking-wide);
                 text-transform: uppercase;
                 color: var(--bs-secondary-color);
                 padding: 0.5rem 0.75rem 0.15rem;
@@ -3368,10 +3368,10 @@
                 }
 
                 // Success toast per tab ("X saved" vs "All settings saved" from controller via AppSettings::keyToSection defense)
-                var toastEl = document.getElementById('settings-save-toast');
-                if (toastEl && window.bootstrap && window.bootstrap.Toast) {
-                    var t = new window.bootstrap.Toast(toastEl, {delay: 3500});
-                    t.show();
+                var settingsToastBody = document.getElementById('settings-save-toast-body');
+                var settingsToastMessage = settingsToastBody ? settingsToastBody.textContent.trim() : '';
+                if (settingsToastMessage) {
+                    window.HostVexaNotify?.({ type: 'success', message: settingsToastMessage, delay: 3500 });
                     setTimeout(function(){
                         var alertEl = document.getElementById('settings-success-alert');
                         if(alertEl) alertEl.style.display='none';

@@ -6,7 +6,7 @@
    layout_dark_mode:null + color_mode_toggle. Hex first, OKLCH override
    provides fallback where unsupported. Enterprise palette: slate neutrals
    + sky primary (#0ea5e9 light / #38bdf8 dark) — HostVexa brand palette
-   is defined in branding.css, which is the canonical source.
+   indigo here is only a fallback; branding.css re-points the primary tokens to the canonical HostVexa sky palette.
    ========================================================================== */
 
 /* ── 1 · COLOR — primary / neutral / semantic ──────────────────────────── */
@@ -79,6 +79,14 @@
     --color-text-faint: var(--color-neutral-500);
     --color-focus-ring: var(--color-primary-500);
     --color-on-primary: #ffffff;
+    /* Chart series — ApexCharts/Chart.js read these via getComputedStyle, so
+       they must be plain colour values rather than component token aliases. */
+    --chart-primary: #0369a1;
+    --chart-success: #047857;
+    --chart-info: #0e7490;
+    --chart-warning: #b45309;
+    --chart-danger: #b91c1c;
+    --chart-muted: #64748b;
 }
 
 /* ── 2 · TYPOGRAPHY ────────────────────────────────────────────────────── */
@@ -137,13 +145,22 @@
     --color-bg-muted: oklch(0.24 0.02 258); --color-surface: oklch(0.20 0.025 258);
     --color-surface-raised: oklch(0.24 0.02 258); --color-border: oklch(0.32 0.02 258);
     --color-border-strong: oklch(0.38 0.02 258); --color-text: oklch(0.96 0.005 258);
-    --color-text-muted: oklch(0.71 0.015 258); --color-text-faint: oklch(0.60 0.02 258);
-    --color-focus-ring: var(--color-primary-400);
+    --color-text-muted: oklch(0.71 0.015 258); --color-text-faint: oklch(0.66 0.02 258);
+    /* branding.css re-points --hostvexa-primary to sky-400 in dark mode, so
+       this is the effective focus colour; declare it explicitly here too so
+       the installer (tokens.css only) gets the same ring. */
+    --color-focus-ring: #38bdf8;
     --color-on-primary: #0f172a;
     --color-success: oklch(0.72 0.13 162); --color-success-subtle: oklch(0.28 0.06 162);
     --color-warning: oklch(0.78 0.13 70); --color-warning-subtle: oklch(0.30 0.06 70);
     --color-danger: oklch(0.66 0.17 25); --color-danger-subtle: oklch(0.28 0.07 25);
     --color-info: oklch(0.70 0.12 237); --color-info-subtle: oklch(0.26 0.06 237);
+    --chart-primary: #38bdf8;
+    --chart-success: #34d399;
+    --chart-info: #22d3ee;
+    --chart-warning: #fbbf24;
+    --chart-danger: #f87171;
+    --chart-muted: #94a3b8;
     --shadow-sm: 0 1px 2px oklch(0 0 0 / 0.30), 0 1px 3px oklch(0 0 0 / 0.35);
     --shadow-md: 0 4px 12px oklch(0 0 0 / 0.35), 0 2px 6px oklch(0 0 0 / 0.30);
     --shadow-lg: 0 12px 28px oklch(0 0 0 / 0.45), 0 4px 10px oklch(0 0 0 / 0.35);

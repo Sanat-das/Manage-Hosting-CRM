@@ -1,4 +1,4 @@
-@extends('adminlte::auth.auth-master', ['authType' => 'login'])
+@extends('adminlte::auth.auth-master', ['authType' => 'login', 'title' => 'Forgot password — HostVexa'])
 
 @section('auth_body')
     <p class="login-box-msg">{{ __('adminlte.you_forgot_password') }}</p>
@@ -10,8 +10,9 @@
     <form action="{{ route('password.email') }}" method="post">
         @csrf
 
+        <label class="form-label" for="email">{{ __('adminlte.email') }}</label>
         <div class="input-group mb-3">
-            <input type="email" name="email" value="{{ old('email') }}"
+            <input type="email" id="email" name="email" value="{{ old('email') }}"
                    class="form-control @error('email') is-invalid @enderror"
                    placeholder="{{ __('adminlte.email') }}" required autofocus>
             <div class="input-group-text"><span class="bi bi-envelope"></span></div>

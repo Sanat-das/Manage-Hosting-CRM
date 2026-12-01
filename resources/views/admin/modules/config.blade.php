@@ -49,7 +49,7 @@
                     @endif
 
                     @if ($section !== null && $section !== $prevSection)
-                        <h6 class="text-uppercase text-muted fw-semibold border-bottom pb-2 mt-3 mb-3" style="font-size:.75rem; letter-spacing:.06em;">{{ $section }}</h6>
+                        <h6 class="text-uppercase text-muted fw-semibold border-bottom pb-2 mt-3 mb-3">{{ $section }}</h6>
                         @php $prevSection = $section; @endphp
                     @endif
 

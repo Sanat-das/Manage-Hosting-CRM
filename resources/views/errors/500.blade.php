@@ -15,9 +15,9 @@
 
     <div class="text-center">
         <div class="mb-3">
-            <i class="bi bi-exclamation-octagon" style="font-size:4rem;color:var(--color-danger);opacity:.9" aria-hidden="true"></i>
+            <i class="bi bi-exclamation-octagon" style="font-size:4rem;opacity:.9" aria-hidden="true"></i>
         </div>
-        <p class="mb-1 fw-bold" style="font-size:4.5rem;line-height:1;letter-spacing:-.03em;color:var(--color-danger)">500</p>
+        <p class="mb-1 fw-bold" style="font-size:4.5rem;line-height:1;letter-spacing:-.03em">500</p>
         <h1 class="h2 mb-2">{{ __('Something went wrong') }}</h1>
         <p class="mb-4 mx-auto" style="max-width:34rem;color:var(--bs-secondary-color)">
             {{ __('The request could not be completed because of a server error. It has been logged — try again in a moment, and contact support if it keeps happening.') }}

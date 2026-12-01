@@ -88,7 +88,7 @@
                                             @foreach ($owner['details'] as $detail)
                                                 <span class="text-muted">— {{ $detail }}</span>
                                             @endforeach
-                                            <i class="bi bi-box-arrow-up-right ms-1" style="font-size:0.75rem"></i>
+                                            <i class="bi bi-box-arrow-up-right ms-1" style="font-size: var(--text-xs)"></i>
                                         </div>
                                     </a>
                                 @else
@@ -110,7 +110,7 @@
                             @if ($ipAddress->device)
                                 <a href="{{ route('admin.devices.show', $ipAddress->device) }}" class="text-decoration-none">
                                     <span class="badge text-bg-secondary"><i class="bi bi-hdd-stack me-1"></i>{{ $ipAddress->device->asset_tag }}</span>
-                                    <i class="bi bi-box-arrow-up-right ms-1" style="font-size:0.75rem"></i>
+                                    <i class="bi bi-box-arrow-up-right ms-1" style="font-size: var(--text-xs)"></i>
                                 </a>
                             @else
                                 —

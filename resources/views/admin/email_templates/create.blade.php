@@ -10,7 +10,8 @@
 .et-editor-tabs button{border:1px solid transparent; border-bottom:0; background:transparent; padding:.4rem .75rem; border-radius:.4rem .4rem 0 0; font-size:.85rem; font-weight:600; color:var(--bs-secondary-color);}
 .et-editor-tabs button.active{background:var(--bs-body-bg); border-color:var(--bs-border-color); color:var(--bs-body-color);}
 .et-var-chip{display:inline-flex; align-items:center; gap:.25rem; padding:.2rem .5rem; font-size:.78rem; border:1px solid var(--bs-border-color); border-radius:999px; background:var(--bs-tertiary-bg); cursor:pointer; user-select:none;}
-.et-var-chip:hover{background:var(--bs-primary); color:var(--color-neutral-0); border-color:var(--bs-primary);}
+.et-var-chip:hover{background:var(--bs-primary); color:var(--color-on-primary); border-color:var(--bs-primary);}
+.et-var-chip code{color:inherit;}
 .et-preview-frame{width:100%; min-height:420px; border:0; background:#fff;} /* email canvas is white by design */
 .et-toolbar{display:flex; flex-wrap:wrap; gap:.35rem; padding:.5rem; border-bottom:1px solid var(--bs-border-color); background:var(--bs-body-bg);}
 .et-toolbar button{border:1px solid var(--bs-border-color); background:var(--bs-tertiary-bg); border-radius:.35rem; padding:.25rem .5rem; font-size:.8rem;}

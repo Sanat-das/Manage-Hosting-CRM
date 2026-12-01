@@ -256,7 +256,7 @@
                                         <div class="small text-muted">Service</div>
                                         <div>#{{ $entry['account']->id }} · {{ $entry['account']->product?->name ?? '—' }}</div>
                                     </div>
-                                    <div class="col-12 col-lg-4">
+                                    <div class="col-12 col-lg-3">
                                         <label class="form-label small mb-1" for="addon-{{ $entry['account']->id }}">Add-on <span class="text-danger" aria-hidden="true">*</span></label>
                                         <select id="addon-{{ $entry['account']->id }}" name="addon_id" class="form-select form-select-sm" required aria-required="true" data-addon-select>
                                             <option value="">Select an add-on…</option>
@@ -286,7 +286,7 @@
                                         @endphp
                                         <div data-addon-total>{{ $initialTotal === null ? '—' : '₹'.number_format($initialTotal, 2) }}</div>
                                     </div>
-                                    <div class="col-12 col-lg-1 text-lg-end">
+                                    <div class="col-12 col-lg-2 text-lg-end">
                                         <button type="submit" class="btn btn-sm btn-primary" aria-label="Buy add-on for service #{{ $entry['account']->id }}">Buy add-on</button>
                                     </div>
                                 </div>

@@ -97,7 +97,7 @@
         </x-adminlte-card>
 
         <x-adminlte-card title="RDP file preview" icon="bi bi-filetype-rdp" class="collapsed-card">
-            <pre class="mb-0 small bg-light p-3 rounded border" style="white-space: pre-wrap; font-family: ui-monospace, SFMono-Regular, monospace;">@if($hasHost)full address:s:{{ $fullAddress }}
+            <pre class="mb-0 small bg-light p-3 rounded border" style="white-space: pre-wrap; font-family: var(--font-mono);">@if($hasHost)full address:s:{{ $fullAddress }}
 @if($rdpConfig?->username)username:s:{{ $rdpConfig->username }}@endif
 @if($rdpConfig?->domain)domain:s:{{ $rdpConfig->domain }}@endif
 @if($rdpConfig?->password_encrypted)password 51:b:01000000… (encrypted, server-user bound)@endif

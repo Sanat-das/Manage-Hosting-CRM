@@ -47,11 +47,11 @@
                     <span class="d-inline-flex align-items-center justify-content-center rounded-2 bg-body-secondary" style="width:28px;height:28px;">
                         <i class="{{ $groupIcons[$groupKey] ?? 'bi bi-grid' }}"></i>
                     </span>
-                    <h5 class="mb-0 fw-semibold" style="font-size:var(--text-base); letter-spacing:var(--tracking-tight);">{{ $groupLabel }}</h5>
+                    <h5 class="mb-0 fw-semibold">{{ $groupLabel }}</h5>
                     <span class="badge text-bg-secondary border fw-normal">{{ count($items) }} {{ Str::plural('type', count($items)) }}</span>
                 </div>
                 @if (! empty($groupDescriptions[$groupKey]))
-                    <p class="text-muted small mb-3" style="font-size:var(--text-sm);">{{ $groupDescriptions[$groupKey] }}</p>
+                    <p class="text-muted small mb-3">{{ $groupDescriptions[$groupKey] }}</p>
                 @endif
 
                 @if (count($items) === 0)
@@ -71,19 +71,19 @@
                                 $icon = $slugIcon[$slug] ?? 'bi bi-box';
                             @endphp
                             <div class="col-12 col-md-6 col-lg-4">
-                                <div class="card h-100 border shadow-sm" style="border-radius:var(--radius-lg);">
+                                <div class="card h-100 border shadow-sm">
                                     <div class="card-body d-flex flex-column p-3 p-md-4" style="gap:12px;">
                                         <div class="d-flex align-items-start gap-3">
-                                            <span class="d-inline-flex align-items-center justify-content-center rounded-3 flex-shrink-0 {{ $comingSoon ? 'bg-body-secondary text-muted' : 'bg-primary text-white' }}" style="width:44px;height:44px; font-size:1.15rem;">
+                                            <span class="d-inline-flex align-items-center justify-content-center rounded-3 flex-shrink-0 {{ $comingSoon ? 'bg-body-secondary text-muted' : 'bg-primary text-white' }}" style="width:44px;height:44px; font-size: var(--text-lg);">
                                                 <i class="{{ $icon }}"></i>
                                             </span>
                                             <div class="flex-grow-1 min-w-0">
-                                                <h6 class="mb-1 fw-semibold text-truncate" style="font-size:var(--text-sm); letter-spacing:var(--tracking-tight);">{{ $label }}</h6>
-                                                <p class="text-muted small mb-0" style="font-size:var(--text-xs); line-height:1.5; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">{{ $desc !== '' ? $desc : 'Slug: '.$slug }}</p>
+                                                <h6 class="mb-1 fw-semibold text-truncate">{{ $label }}</h6>
+                                                <p class="text-muted small mb-0" style="line-height:1.5; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">{{ $desc !== '' ? $desc : 'Slug: '.$slug }}</p>
                                                 <div class="mt-2 d-flex align-items-center gap-2 flex-wrap">
-                                                    <span class="badge rounded-pill {{ $comingSoon ? 'text-bg-secondary' : 'text-bg-primary' }}" style="font-size:var(--text-xs); font-weight:500;">{{ $slug }}</span>
+                                                    <span class="badge rounded-pill {{ $comingSoon ? 'text-bg-secondary' : 'text-bg-primary' }}" style="font-weight:500;">{{ $slug }}</span>
                                                     @if ($comingSoon)
-                                                        <span class="badge rounded-pill text-bg-warning" style="font-size:var(--text-xs);">Coming soon</span>
+                                                        <span class="badge rounded-pill text-bg-warning">Coming soon</span>
                                                     @endif
                                                 </div>
                                             </div>

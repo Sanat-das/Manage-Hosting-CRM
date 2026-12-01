@@ -472,13 +472,6 @@
             </aside>
         </div>
 
-        {{-- Error toasts — hidden until a send fails. --}}
-        <div class="chat-toast d-none" id="chat-toast" data-chat-toast role="alert" aria-live="assertive">
-            <span class="chat-toast__message" data-chat-toast-message></span>
-            <button type="button" class="btn btn-sm btn-outline-light ms-2 d-none" data-chat-retry>Retry</button>
-            <button type="button" class="btn-close btn-close-white ms-2" data-chat-toast-close aria-label="Dismiss"></button>
-        </div>
-
         {{-- Confirmation dialog for archive/delete — hidden until needed. --}}
         <div class="chat-confirm d-none" id="chat-confirm" data-chat-confirm role="dialog" aria-modal="true" aria-labelledby="chat-confirm-title">
             <div class="chat-confirm__backdrop" data-chat-confirm-cancel></div>

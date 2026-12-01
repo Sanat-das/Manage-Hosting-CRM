@@ -108,11 +108,11 @@
                 </td>
                 <td class="text-muted">{{ $server->ip_address }}</td>
                 <td>
-                    <span class="badge text-bg-info rounded-pill" style="font-size:var(--text-xs); font-weight:500;">{{ $displayType }}</span>
+                    <span class="badge text-bg-info rounded-pill">{{ $displayType }}</span>
                     <span class="text-muted small ms-1">{{ $server->server_type ?? $server->panel_type }}</span>
                 </td>
                 <td>
-                    <span class="d-inline-flex align-items-center gap-1 badge rounded-pill text-bg-{{ $connTheme }}" style="font-size:var(--text-xs); font-weight:500;">
+                    <span class="d-inline-flex align-items-center gap-1 badge rounded-pill text-bg-{{ $connTheme }}">
                         <span class="d-inline-block rounded-circle {{ $dotClass }}" style="width:8px;height:8px;"></span>
                         {{ ucfirst($connStatus) }}
                     </span>

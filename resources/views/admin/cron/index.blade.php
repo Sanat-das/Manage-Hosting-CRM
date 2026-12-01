@@ -628,15 +628,7 @@
     @push('js')
     <script>
         document.addEventListener('DOMContentLoaded', function () {
-            // Bootstrap tooltips & popovers (info icons + cron help)
-            try {
-                document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(function (el) {
-                    if (window.bootstrap && bootstrap.Tooltip) new bootstrap.Tooltip(el);
-                });
-                document.querySelectorAll('[data-bs-toggle="popover"]').forEach(function (el) {
-                    if (window.bootstrap && bootstrap.Popover) new bootstrap.Popover(el);
-                });
-            } catch (e) {}
+            // Tooltips & popovers are initialised centrally in adminlte.js.
 
             // Live filter for Scheduled Tasks
             var search = document.getElementById('cron-task-search');

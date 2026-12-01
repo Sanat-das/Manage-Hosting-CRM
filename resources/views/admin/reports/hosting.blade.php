@@ -20,6 +20,7 @@
     </div>
 
     <x-adminlte-card icon="bi bi-hdd-stack" title="All Hosting Accounts">
+        <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
             <thead>
                 <tr><th>Customer</th><th>Product</th><th>Domain</th><th>Server</th><th>Status</th></tr>
@@ -40,6 +41,7 @@
                 @endforelse
             </tbody>
         </table>
+        </div>
         {{ $accounts->links() }}
     </x-adminlte-card>
 @stop

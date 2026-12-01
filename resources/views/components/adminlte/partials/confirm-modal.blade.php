@@ -55,9 +55,9 @@
             <i class="{{ $confirmIcon }}" aria-hidden="true"></i>
         </span>
         <div class="flex-fill" style="padding-top: 0.15rem;">
-            <p class="mb-0" style="font-size: var(--text-sm); line-height: var(--leading-normal); color: var(--color-text);">{{ $message }}</p>
+            <p class="mb-0">{{ $message }}</p>
             @if (trim((string) ($slot ?? '')) !== '')
-                <div class="mt-2 small text-muted" style="font-size: var(--text-sm);">{{ $slot }}</div>
+                <div class="mt-2 small text-muted">{{ $slot }}</div>
             @endif
         </div>
     </div>
@@ -71,15 +71,9 @@
     </form>
 
     <x-slot name="footer">
-        <div class="d-flex gap-2 justify-content-end w-100" style="gap: var(--space-2);">
-            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"
-                    style="border-radius: var(--radius-md); font-weight: 500; transition: all var(--duration-base) var(--ease-default);">
-                {{ $cancelLabel }}
-            </button>
-            <button type="submit" form="{{ $id }}-form" class="btn btn-{{ $confirmTheme }}"
-                    style="border-radius: var(--radius-md); font-weight: 500; transition: all var(--duration-base) var(--ease-default);">
-                {{ $confirmLabel }}
-            </button>
+        <div class="d-flex gap-2 justify-content-end w-100">
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">{{ $cancelLabel }}</button>
+            <button type="submit" form="{{ $id }}-form" class="btn btn-sm btn-{{ $confirmTheme }}">{{ $confirmLabel }}</button>
         </div>
     </x-slot>
 </x-adminlte-modal>

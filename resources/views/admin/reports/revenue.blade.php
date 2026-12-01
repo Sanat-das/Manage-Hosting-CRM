@@ -8,10 +8,10 @@
 
 @section('content')
     <x-adminlte-card icon="bi bi-funnel" title="Filter">
-        <form method="GET" class="d-flex gap-2 align-items-end">
+        <form method="GET" class="d-flex flex-wrap gap-2 align-items-end">
             <x-adminlte-input name="from" type="date" label="From" value="{{ $from }}" />
             <x-adminlte-input name="to" type="date" label="To" value="{{ $to }}" />
-            <button type="submit" class="btn btn-primary"><i class="bi bi-search me-1"></i> Filter</button>
+            <button type="submit" class="btn btn-primary text-nowrap flex-shrink-0"><i class="bi bi-search me-1"></i> Filter</button>
             @can('reports.export')
                 <a href="{{ route('admin.reports.export', ['type' => 'invoices', 'from' => $from, 'to' => $to]) }}" class="btn btn-outline-success"><i class="bi bi-download me-1"></i> Export CSV</a>
             @endcan

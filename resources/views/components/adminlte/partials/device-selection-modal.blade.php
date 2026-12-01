@@ -230,7 +230,7 @@
                         var value = String(text == null ? '' : text);
                         if (value === '') return '';
                         var colors = tone || neutralTone;
-                        return '<span class="badge ms-1" style="font-size:var(--text-xs);font-weight:var(--font-weight-medium);background:'
+                        return '<span class="badge ms-1" style="background:'
                             + colors.bg + ';color:' + colors.fg + ';border:1px solid ' + colors.border + ';">' + esc(value) + '</span>';
                     }
 

@@ -393,7 +393,7 @@ final class AdminDashboardWidgetsTest extends TestCase
             ->assertOk()
             ->getContent();
 
-        $viewAll = '<a href="'.route('admin.activity-log.index').'" class="btn btn-sm btn-outline-secondary py-1 px-2" style="border-radius: var(--radius-md); font-size: var(--text-xs);">View all</a>';
+        $viewAll = '<a href="'.route('admin.activity-log.index').'" class="btn btn-sm btn-outline-secondary py-1 px-2">View all</a>';
 
         $this->assertStringContainsString(
             $viewAll,
@@ -404,7 +404,7 @@ final class AdminDashboardWidgetsTest extends TestCase
 
     public function test_overdue_renewals_view_all_is_gated_by_hosting_view(): void
     {
-        $viewAll = '<a href="'.e(route('admin.hosting.index', ['direction' => 'asc', 'sort' => 'due_date'])).'" class="btn btn-sm btn-outline-secondary py-1 px-2" style="border-radius: var(--radius-md); font-size: var(--text-xs);">View all</a>';
+        $viewAll = '<a href="'.e(route('admin.hosting.index', ['direction' => 'asc', 'sort' => 'due_date'])).'" class="btn btn-sm btn-outline-secondary py-1 px-2">View all</a>';
 
         // Marketing holds reports.view but not hosting.view — the old gate
         // overshowed the link to a user who cannot open the target page.

@@ -29,7 +29,7 @@
     <x-adminlte-card>
         <div class="d-flex flex-wrap align-items-center gap-3">
             <div class="d-flex align-items-center justify-content-center rounded-circle bg-primary text-white"
-                 style="width: 56px; height: 56px; font-size: 1.25rem; flex-shrink: 0;">
+                 style="width: 56px; height: 56px; font-size: var(--text-xl); flex-shrink: 0;">
                 <i class="bi bi-arrow-up-right-circle"></i>
             </div>
             <div class="flex-grow-1">

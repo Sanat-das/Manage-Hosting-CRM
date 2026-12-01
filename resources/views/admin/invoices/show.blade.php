@@ -51,7 +51,7 @@
                         <span class="badge {{ $isOverdue ? 'text-bg-danger' : 'text-bg-secondary' }}">Due {{ $invoice->due_date->format('M j, Y') }}</span>
                     @endif
                 </div>
-                <div class="text-muted mt-1 d-flex flex-wrap align-items-center gap-2" style="font-size: var(--text-sm, 0.875rem);">
+                <div class="text-muted mt-1 d-flex flex-wrap align-items-center gap-2">
                     @if ($invoice->customer)
                         <span>
                             <i class="bi bi-person me-1"></i>

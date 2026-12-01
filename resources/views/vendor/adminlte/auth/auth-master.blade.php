@@ -38,7 +38,7 @@
                         <span class="d-inline-flex align-items-center gap-2 fw-bold" style="font-family:var(--hostvexa-font, 'Instrument Sans', system-ui);font-size:1.65rem;letter-spacing:-.03em;color:var(--hostvexa-navy,#0F172A);line-height:1"><i class="bi bi-hdd-rack"></i> {{ $_authAppName }}</span>
                     @endif
                     @if($_authTagline !== '')
-                        <small class="text-muted" style="font-size:.72rem;letter-spacing:.08em;text-transform:uppercase">{{ $_authTagline }}</small>
+                        <small class="text-muted" style="text-transform:uppercase">{{ $_authTagline }}</small>
                     @endif
                 </a>
             </div>

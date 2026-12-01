@@ -72,7 +72,7 @@
 
             @if ($ownerId === null)
                 <div class="mb-3">
-                    <label class="form-label" for="{{ $id }}-owner">Assign to <span class="text-danger">*</span></label>
+                    <label class="form-label" for="{{ $id }}-owner">Assign to <span class="mh-required" aria-hidden="true">*</span><span class="required-indicator sr-only"> (required)</span></label>
                     <select id="{{ $id }}-owner" class="form-select form-select-sm" data-ip-owner-select required>
                         <option value="">Choose an owner…</option>
                         @foreach ($ownerOptions as $option)
@@ -147,7 +147,7 @@
                            style="max-width: 5rem;" title="Number of IPs to pull" aria-label="Number of IPs to pull"
                            data-ip-pull-count>
                     <button type="submit" class="btn btn-primary btn-sm" data-ip-pull-submit>
-                        <i class="bi bi-lightning me-1"></i> Pull Next Available
+                        <i class="bi bi-lightning me-1" aria-hidden="true"></i> Pull Next Available
                     </button>
                 </div>
             </form>
@@ -157,7 +157,7 @@
             <div class="d-flex gap-2 justify-content-end w-100 flex-wrap">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
                 <button type="submit" form="{{ $formId }}" class="btn btn-primary" data-ip-assign-submit disabled>
-                    <i class="bi bi-link-45deg me-1"></i> Assign selected
+                    <i class="bi bi-link-45deg me-1" aria-hidden="true"></i> Assign selected
                 </button>
             </div>
         </x-slot>
@@ -285,7 +285,7 @@
                     };
 
                     function badge(text, tone) {
-                        return '<span class="badge ms-1" style="font-size:var(--text-xs);font-weight:var(--font-weight-medium);background:'
+                        return '<span class="badge ms-1" style="font-weight:var(--font-weight-medium);background:'
                             + tone.bg + ';color:' + tone.fg + ';border:1px solid ' + tone.border + ';">' + esc(text) + '</span>';
                     }
 

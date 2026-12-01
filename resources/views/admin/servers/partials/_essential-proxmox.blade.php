@@ -41,17 +41,17 @@
     @if ($clusterName !== '' || $nodeCount !== null || $quorate !== null)
         <div class="col-md-4">
             <div class="border rounded-3 p-3 h-100" data-proxmox="cluster">
-                <div class="text-muted small mb-1" style="font-size:var(--text-xs); text-transform:uppercase;">Cluster</div>
+                <div class="text-muted small mb-1" style="text-transform:uppercase;">Cluster</div>
                 <div class="fw-medium small">{{ $clusterName !== '' ? $clusterName : '—' }}</div>
-                @if ($nodeCount !== null)<div class="text-muted small" style="font-size:var(--text-xs);">{{ $nodeCount }} {{ $nodeCount === 1 ? 'node' : 'nodes' }}</div>@endif
-                @if ($quorate !== null)<div class="text-muted small" style="font-size:var(--text-xs);">Quorum {{ $quorate ? 'quorate' : 'not quorate' }}</div>@endif
+                @if ($nodeCount !== null)<div class="text-muted small">{{ $nodeCount }} {{ $nodeCount === 1 ? 'node' : 'nodes' }}</div>@endif
+                @if ($quorate !== null)<div class="text-muted small">Quorum {{ $quorate ? 'quorate' : 'not quorate' }}</div>@endif
             </div>
         </div>
     @endif
     @if ($clusterNodes !== [])
         <div class="col-md-4">
             <div class="border rounded-3 p-3 h-100" data-proxmox="nodes">
-                <div class="text-muted small mb-1" style="font-size:var(--text-xs); text-transform:uppercase;">Nodes ({{ count($clusterNodes) }})</div>
+                <div class="text-muted small mb-1" style="text-transform:uppercase;">Nodes ({{ count($clusterNodes) }})</div>
                 <div class="d-flex flex-wrap gap-1" id="proxmoxNodes">
                     @foreach ($clusterNodes as $i => $nd)
                         @php
@@ -65,11 +65,11 @@
                                 ? (\App\ViewModels\Admin\ServerDetailViewModel::fmtUptime($ndUptimeRaw) ?? trim($ndUptimeRaw))
                                 : '';
                         @endphp
-                        <span class="badge text-bg-secondary border fw-normal proxmox-node {{ $i >= 8 ? 'd-none' : '' }}" style="font-size:var(--text-xs);" @if($ndIp !== '') title="{{ $ndIp }}" @endif><span class="d-inline-block rounded-circle me-1 align-middle {{ $ndOnline ? 'bg-success' : 'bg-secondary' }}" style="width:8px;height:8px;"></span>{{ $ndName }}@if($ndUptime !== '')<span class="text-muted"> · {{ $ndUptime }}</span>@endif</span>
+                        <span class="badge text-bg-secondary border fw-normal proxmox-node {{ $i >= 8 ? 'd-none' : '' }}" @if($ndIp !== '') title="{{ $ndIp }}" @endif><span class="d-inline-block rounded-circle me-1 align-middle {{ $ndOnline ? 'bg-success' : 'bg-secondary' }}" style="width:8px;height:8px;"></span>{{ $ndName }}@if($ndUptime !== '')<span class="text-muted"> · {{ $ndUptime }}</span>@endif</span>
                     @endforeach
                 </div>
                 @if (count($clusterNodes) > 8)
-                    <button type="button" class="btn btn-link btn-sm p-0 mt-1" style="font-size:var(--text-xs);" data-expand-toggle=".proxmox-node" data-label-show="Show all ({{ count($clusterNodes) }})">Show all ({{ count($clusterNodes) }})</button>
+                    <button type="button" class="btn btn-link btn-sm p-0 mt-1" data-expand-toggle=".proxmox-node" data-label-show="Show all ({{ count($clusterNodes) }})">Show all ({{ count($clusterNodes) }})</button>
                 @endif
             </div>
         </div>
@@ -77,7 +77,7 @@
     @if ($storagePools !== [])
         <div class="col-md-4">
             <div class="border rounded-3 p-3 h-100" data-proxmox="storage">
-                <div class="text-muted small mb-1" style="font-size:var(--text-xs); text-transform:uppercase;">Storage ({{ count($storagePools) }})</div>
+                <div class="text-muted small mb-1" style="text-transform:uppercase;">Storage ({{ count($storagePools) }})</div>
                 <div class="d-flex flex-column gap-1" id="proxmoxStorage">
                     @foreach ($storagePools as $i => $pool)
                         @php
@@ -90,14 +90,14 @@
                             $pPct = $pTotal > 0 ? min(100, (int) round($pUsed / $pTotal * 100)) : null;
                             $pContent = trim((string) ($poolArr['content'] ?? ''));
                         @endphp
-                        <div class="d-flex justify-content-between gap-2 proxmox-pool {{ $i >= 8 ? 'd-none' : '' }}" style="font-size:var(--text-xs);" @if($pContent !== '') title="Content: {{ $pContent }}" @endif>
+                        <div class="d-flex justify-content-between gap-2 proxmox-pool {{ $i >= 8 ? 'd-none' : '' }}" @if($pContent !== '') title="Content: {{ $pContent }}" @endif>
                             <span class="text-muted">{{ $pName }}:</span>
                             <span class="fw-semibold">@if($pPct !== null){{ $pPct }}%<span class="fw-normal text-muted"> · </span>@endif<span class="fw-normal text-muted">{{ \App\ViewModels\Admin\ServerDetailViewModel::fmtBytes($pAvail) }} free</span>@if(empty($poolArr['active']))<span class="fw-normal text-muted"> · inactive</span>@endif</span>
                         </div>
                     @endforeach
                 </div>
                 @if (count($storagePools) > 8)
-                    <button type="button" class="btn btn-link btn-sm p-0 mt-1" style="font-size:var(--text-xs);" data-expand-toggle=".proxmox-pool" data-label-show="Show all ({{ count($storagePools) }})">Show all ({{ count($storagePools) }})</button>
+                    <button type="button" class="btn btn-link btn-sm p-0 mt-1" data-expand-toggle=".proxmox-pool" data-label-show="Show all ({{ count($storagePools) }})">Show all ({{ count($storagePools) }})</button>
                 @endif
             </div>
         </div>
@@ -105,7 +105,7 @@
     @if ($showTemplates)
         <div class="col-md-4">
             <div class="border rounded-3 p-3 h-100" data-proxmox="templates">
-                <div class="text-muted small mb-1" style="font-size:var(--text-xs); text-transform:uppercase;">Provisioning {{ count($proxmoxTemplates) > 1 ? 'templates' : 'template' }}</div>
+                <div class="text-muted small mb-1" style="text-transform:uppercase;">Provisioning {{ count($proxmoxTemplates) > 1 ? 'templates' : 'template' }}</div>
                 <div class="d-flex flex-wrap gap-1">
                     @foreach ($proxmoxTemplates as $tmpl)
                         @php
@@ -118,7 +118,7 @@
                             $isMissing = $hasLiveInventory ? ! in_array($tVmid, $liveVmIds, true) : false;
                             $isDefault = $proxmoxDefault !== null && $tVmid === (string) $proxmoxDefault;
                         @endphp
-                        <span class="badge {{ $isDefault ? 'text-bg-primary' : 'text-bg-info' }} fw-normal" style="font-size:var(--text-xs);" @if($differs) title="{{ $tVmid }}" @endif>Template VMID: {{ $tLabel }}@if($differs)<span class="fw-normal"> ({{ $tVmid }})</span>@endif{{ $isDefault ? ' (default)' : '' }}{{ $isMissing ? ' (not on cluster)' : '' }}</span>
+                        <span class="badge {{ $isDefault ? 'text-bg-primary' : 'text-bg-info' }} fw-normal" @if($differs) title="{{ $tVmid }}" @endif>Template VMID: {{ $tLabel }}@if($differs)<span class="fw-normal"> ({{ $tVmid }})</span>@endif{{ $isDefault ? ' (default)' : '' }}{{ $isMissing ? ' (not on cluster)' : '' }}</span>
                     @endforeach
                 </div>
             </div>
