@@ -47,7 +47,7 @@
     "src": "node_modules/bootstrap-icons/font/fonts/bootstrap-icons.woff2"
   },
   "resources/css/adminlte.css": {
-    "file": "assets/adminlte-BDEQP4gv.css",
+    "file": "assets/adminlte-_oLsnmDm.css",
     "name": "adminlte",
     "names": [
       "adminlte.css"
@@ -78,7 +78,7 @@
     "isEntry": true
   },
   "resources/css/chat.css": {
-    "file": "assets/chat-D5OC2bjS.css",
+    "file": "assets/chat-DjisJZ8l.css",
     "name": "chat",
     "names": [
       "chat.css"
@@ -96,7 +96,7 @@
     "isEntry": true
   },
   "resources/css/installer.css": {
-    "file": "assets/installer-BNXlMJxH.css",
+    "file": "assets/installer-B6Fueo8k.css",
     "name": "installer",
     "names": [
       "installer.css"
@@ -105,7 +105,7 @@
     "isEntry": true
   },
   "resources/css/ui-system.css": {
-    "file": "assets/ui-system-DVz3LfLr.css",
+    "file": "assets/ui-system-Amj2KSPN.css",
     "name": "ui-system",
     "names": [
       "ui-system.css"
@@ -114,7 +114,7 @@
     "isEntry": true
   },
   "resources/js/adminlte.js": {
-    "file": "assets/adminlte-BD1Xk0Q3.js",
+    "file": "assets/adminlte-B36gaLFy.js",
     "name": "adminlte",
     "src": "resources/js/adminlte.js",
     "isEntry": true,

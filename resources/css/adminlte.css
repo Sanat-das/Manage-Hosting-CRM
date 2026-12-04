@@ -703,7 +703,7 @@ body.grid-is-resizing {
 /* Small muted label variant inside order lines */
 .form-label.small.text-muted { font-size: var(--text-xs); font-weight: 400; }
 
-/* ── Form controls — tokens, 38px height, focus ring, transition ─── */
+/* ── Form controls — tokens, 38px height, flat focus, transition ─── */
 .form-control,
 .form-select {
     font-family: var(--font-sans);
@@ -721,13 +721,6 @@ body.grid-is-resizing {
 .form-control-sm, .form-select-sm { min-height: 31px; font-size: var(--text-xs); border-radius: var(--radius-sm); }
 .form-control-lg, .form-select-lg { min-height: 44px; font-size: var(--text-base); border-radius: var(--radius-md); }
 .form-control::placeholder { color: var(--bs-secondary-color); opacity: 0.85; }
-.form-control:focus,
-.form-select:focus {
-    border-color: var(--color-primary);
-    box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--color-primary) 16%, transparent);
-    background-color: var(--bs-body-bg);
-    outline: 0;
-}
 .form-control:disabled, .form-select:disabled { background-color: var(--color-bg-muted); opacity: 0.72; }
 textarea.form-control { min-height: 76px; resize: vertical; line-height: var(--leading-relaxed); }
 
@@ -773,7 +766,7 @@ textarea.form-control { min-height: 76px; resize: vertical; line-height: var(--l
     line-height: var(--leading-normal);
 }
 
-/* ── Input group — radius, focus ring via focus-within ──────────── */
+/* ── Input group — radius ─────────────────────────────────────────── */
 .input-group { border-radius: var(--radius-md); }
 .input-group .form-control,
 .input-group .form-select,
@@ -787,11 +780,6 @@ textarea.form-control { min-height: 76px; resize: vertical; line-height: var(--l
     font-size: var(--text-sm);
     border-radius: var(--radius-md);
     transition: border-color var(--duration-fast) var(--ease-default), background var(--duration-fast) var(--ease-default);
-}
-.input-group:focus-within .input-group-text {
-    border-color: var(--color-primary);
-    background: color-mix(in srgb, var(--color-primary) 6%, var(--color-bg-subtle));
-    color: var(--color-primary);
 }
 .input-group .form-control:focus,
 .input-group .form-select:focus { z-index: 3; }
@@ -809,11 +797,6 @@ textarea.form-control { min-height: 76px; resize: vertical; line-height: var(--l
     background-color: var(--color-primary);
     border-color: var(--color-primary);
 }
-.form-check-input:focus {
-    border-color: var(--color-primary);
-    box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--color-primary) 16%, transparent);
-}
-.form-check-input:checked:focus { box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--color-primary) 18%, transparent); }
 .form-check-label { font-size: var(--text-sm); color: var(--color-text); cursor: pointer; line-height: var(--leading-normal); }
 .form-switch .form-check-input { width: 2.2em; height: 1.2em; }
 .form-check { margin-bottom: var(--space-1); }

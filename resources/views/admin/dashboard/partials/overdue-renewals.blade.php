@@ -32,7 +32,7 @@
                         @forelse($widget->hostingOverdue as $account)
                             @php $due = $account->next_due_date ?? $account->order?->next_billing_date; @endphp
                             <tr>
-                                <td class="py-2 fw-semibold">{{ $account->host_name ?: ($account->domain ?: \App\Models\HostingAccount::fallbackHostName($account->id)) }}</td>
+                                <td class="py-2 fw-semibold">{{ $account->host_domain ?: \App\Models\HostingAccount::fallbackHostName($account->id) }}</td>
                                 <td class="py-2" style="max-width: 10rem; overflow-wrap: anywhere;">{{ $account->customer?->full_name ?? '—' }}</td>
                                 <td class="py-2 text-end">
                                     <span class="text-overdue">{{ $due?->format('M j, Y') ?? '—' }}</span>

@@ -26,13 +26,12 @@
         ]"
         :status-value="$status"
         :columns="[
-            ['label' => '#', 'sort' => 'id'],
-            ['label' => 'Host Name', 'sort' => 'host_name'],
-            ['label' => 'Customer', 'sort' => 'customer'],
+            ['label' => 'ID', 'sort' => 'id'],
             ['label' => 'Package', 'sort' => 'package'],
-            ['label' => 'Domain', 'sort' => 'domain'],
-            ['label' => 'Billing Cycle', 'sort' => 'billing_cycle'],
-            ['label' => 'Recurring Amount', 'sort' => 'amount', 'class' => 'text-end'],
+            ['label' => 'Host/Domain', 'sort' => 'host_domain'],
+            ['label' => 'Customer', 'sort' => 'customer'],
+            ['label' => 'Billing', 'sort' => 'billing_cycle'],
+            ['label' => 'Amount', 'sort' => 'amount', 'class' => 'text-end'],
             ['label' => 'Next Due Date', 'sort' => 'due_date', 'class' => 'text-end'],
             ['label' => 'Status', 'sort' => 'status'],
             ['label' => 'Actions', 'class' => 'text-end'],
@@ -49,30 +48,20 @@
 
         @forelse ($accounts as $account)
             <tr>
-                <td class="text-muted">#{{ $account->id }}</td>
+                <td class="text-muted">{{ $account->id }}</td>
                 <td>
-                    <a href="{{ route('admin.hosting.show', $account) }}"><strong>{{ $account->host_name }}</strong></a>
-                </td>
-                <td>
-                    <a href="{{ route('admin.customers.show', $account->customer_id) }}">
-                        <strong>{{ $account->customer?->full_name ?? '—' }}</strong>
-                    </a>
-                    @if ($account->customer?->user?->email)
-                        <div class="text-muted small">{{ $account->customer->user->email }}</div>
-                    @endif
-                </td>
-                <td>
-                    <a href="{{ route('admin.hosting.show', $account) }}">{{ $account->product?->name ?? '—' }}</a>
+                    {{ $account->product?->name ?? '—' }}
                     @if ($account->product?->group?->name)
                         <div class="text-muted small">{{ $account->product->group->name }}</div>
                     @endif
                 </td>
                 <td>
-                    @if($account->domain)
-                        {{ $account->domain }}
-                    @else
-                        <span class="text-muted">—</span>
-                    @endif
+                    <a href="{{ route('admin.hosting.show', $account) }}"><strong>{{ $account->host_domain }}</strong></a>
+                </td>
+                <td>
+                    <a href="{{ route('admin.customers.show', $account->customer_id) }}">
+                        <strong>{{ $account->customer?->full_name ?? '—' }}</strong>
+                    </a>
                 </td>
                 <td>
                     {{ ucfirst(str_replace('_', ' ', $account->order?->billing_cycle ?? $account->product?->billing_cycle ?? '—')) }}
@@ -111,7 +100,7 @@
                 </td>
             </tr>
         @empty
-            <x-ui.empty-table-row colSpan="10" icon="bi bi-hdd-stack" title="No products/services found." message="Try adjusting your search or filters." />
+            <x-ui.empty-table-row colSpan="9" icon="bi bi-hdd-stack" title="No products/services found." message="Try adjusting your search or filters." />
         @endforelse
     </x-adminlte.partials.datatable>
 

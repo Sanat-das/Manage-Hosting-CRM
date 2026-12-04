@@ -20,7 +20,7 @@
         foreach ($hostingAccounts as $ha) {
             $ownerOptions[] = [
                 'value' => 'hosting_account:'.$ha->id,
-                'label' => '#'.$ha->id.' — '.($ha->domain ?? 'no domain').' — '.($ha->customer->user->company ?? ($ha->customer->user->first_name ?? '')).' ('.($ha->product->name ?? '—').')',
+                'label' => '#'.$ha->id.' — '.($ha->host_domain ?? 'no domain').' — '.($ha->customer->user->company ?? ($ha->customer->user->first_name ?? '')).' ('.($ha->product->name ?? '—').')',
             ];
         }
 

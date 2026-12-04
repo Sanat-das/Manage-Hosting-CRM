@@ -175,7 +175,7 @@
                         ? $hostingAccountsByOrder[$rowOrderKey]
                         : null;
                     $rowAccountId = $rowAccount['id'] ?? null;
-                    $rowAccountHost = $rowAccount['host_name'] ?? null;
+                    $rowAccountHost = $rowAccount['host_domain'] ?? null;
 
                     // Detail-only fields: render only what the inventory actually carries.
                     $rowMemDemand = $r['liveMemoryDemand'] ?? null;

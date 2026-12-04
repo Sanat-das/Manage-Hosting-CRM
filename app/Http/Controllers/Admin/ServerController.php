@@ -375,11 +375,11 @@ class ServerController extends Controller
         $hostingAccountsByOrder = HostingAccount::query()
             ->where('server_id', $server->id)
             ->whereNotNull('order_id')
-            ->get(['id', 'order_id', 'host_name'])
+            ->get(['id', 'order_id', 'host_domain'])
             ->mapWithKeys(fn ($hostingAccount) => [
                 (int) $hostingAccount->order_id => [
                     'id' => (int) $hostingAccount->id,
-                    'host_name' => (string) $hostingAccount->host_name,
+                    'host_domain' => (string) $hostingAccount->host_domain,
                 ],
             ])
             ->all();
@@ -1535,13 +1535,13 @@ class ServerController extends Controller
 
         $hostingCount = HostingAccount::where('server_id', $server->id)->count();
         if ($hostingCount > 0) {
-            // host_name is the field these rows actually populate; domain and
-            // username are frequently null, and an unnamed blocker is unfindable.
+            // host_domain is the field these rows actually populate; username is
+            // frequently null, and an unnamed blocker is unfindable.
             $samples = HostingAccount::where('server_id', $server->id)
                 ->limit(3)
-                ->get(['domain', 'host_name', 'username'])
+                ->get(['host_domain', 'username'])
                 ->map(fn (HostingAccount $account): string => (string) (
-                    $account->domain ?: $account->host_name ?: $account->username
+                    $account->host_domain ?: $account->username
                 ))
                 ->all();
 

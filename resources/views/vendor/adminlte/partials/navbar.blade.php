@@ -91,9 +91,8 @@
 
 @once
 <style>
-    /* Navbar — 8px rhythm, token radius, subtle bottom hairline via Bootstrap border */
+    /* Navbar — 8px rhythm, token radius, shared hairline in ui-system.css */
     .app-header {
-        border-bottom: 1px solid var(--bs-border-color);
         gap: var(--space-2);
     }
     .app-header .navbar-nav { gap: var(--space-1); }

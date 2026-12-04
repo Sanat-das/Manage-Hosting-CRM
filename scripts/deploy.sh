@@ -36,6 +36,11 @@ php artisan view:clear
 if [ -f package.json ]; then npm run build || true; fi
 
 # 4) Migrate & seed
+# The deployed code reads hosting_accounts.host_domain; apply that migration
+# explicitly and idempotently first so every rollout picks it up even if the
+# general migration set is skipped or changes. Already-applied migrations are
+# a no-op here (the blanket migrate below will skip it too).
+php artisan migrate --path=/database/migrations/2026_12_02_000001_add_host_domain_to_hosting_accounts_table.php --force
 php artisan migrate --force
 php artisan db:seed --force  # runs DatabaseSeeder: Initial -> Admin -> Dummy (correct order, granular authoritative)
 

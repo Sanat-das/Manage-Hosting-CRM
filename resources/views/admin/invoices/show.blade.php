@@ -81,7 +81,7 @@
                     </a>
                 @endcan
                 @can('invoices.edit')
-                    @if (! in_array($invoice->status, [\App\Models\Invoice::STATUS_PAID, \App\Models\Invoice::STATUS_VOID, \App\Models\Invoice::STATUS_CANCELLED], true))
+                    @if (! in_array($invoice->status, [\App\Models\Invoice::STATUS_VOID, \App\Models\Invoice::STATUS_CANCELLED], true))
                         <form method="POST" action="{{ route('admin.invoices.send', $invoice) }}" class="d-inline">
                             @csrf
                             <button type="submit" class="btn btn-sm btn-outline-primary">

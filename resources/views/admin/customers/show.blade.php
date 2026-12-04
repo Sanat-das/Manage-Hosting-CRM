@@ -156,13 +156,12 @@
                     :status-options="$statusOptions['hosting']"
                     :status-value="$filters['hosting_status']"
                     :sticky-header="true"
-                    :column-toggle="true"
                     :show-checkboxes="auth()->user()?->can('invoices.create') ?? false"
                     :hide-bulk-bar="true"
                     :pagination="$hostingAccounts"
                     :export-url="route('admin.customers.show', ['customer' => $customer, 'tab' => 'hosting'])"
                     export-label="Export CSV"                    :columns="[
-                        ['label' => 'Service', 'sort' => 'id'],
+                        ['label' => 'ID', 'sort' => 'id'],
                         ['label' => 'Product', 'sort' => 'product'],
                         ['label' => 'Server', 'sort' => 'server'],
                         ['label' => 'IP address'],
@@ -195,7 +194,7 @@
                                     $nextBilling = $serviceItem?->next_billing_date
                                         ?? $serviceOrder?->next_billing_date
                                         ?? $account->next_due_date;
-                                    $domainName = $account->domain
+                                    $domainName = $account->host_domain
                                         ?? $serviceItem?->domain_name
                                         ?? $serviceOrder?->domain_name
                                         ?? $serviceOrder?->domain?->name;
@@ -391,7 +390,6 @@
                     :status-options="$statusOptions['orders']"
                     :status-value="$filters['order_status']"
                     :sticky-header="true"
-                    :column-toggle="true"
                     :pagination="$orders"
                     :export-url="route('admin.customers.show', ['customer' => $customer, 'tab' => 'orders'])"
                     export-label="Export CSV"                    :columns="[
@@ -437,7 +435,6 @@
                     :status-options="$statusOptions['invoices']"
                     :status-value="$filters['invoice_status']"
                     :sticky-header="true"
-                    :column-toggle="true"
                     :pagination="$invoices"
                     :export-url="route('admin.customers.show', ['customer' => $customer, 'tab' => 'invoices'])"
                     export-label="Export CSV"                    :columns="[
@@ -474,7 +471,6 @@
                     :status-options="$statusOptions['tickets']"
                     :status-value="$filters['ticket_status']"
                     :sticky-header="true"
-                    :column-toggle="true"
                     :pagination="$tickets"
                     :export-url="route('admin.customers.show', ['customer' => $customer, 'tab' => 'tickets'])"
                     export-label="Export CSV"                    :columns="[
@@ -558,7 +554,6 @@
                     :search-value="$filters['search']"
                     :status-options="[]"
                     :sticky-header="true"
-                    :column-toggle="true"
                     :pagination="$contacts"
                     :export-url="route('admin.customers.show', ['customer' => $customer, 'tab' => 'contacts'])"
                     export-label="Export CSV"                    :columns="[
@@ -788,7 +783,6 @@
                     :status-options="$statusOptions['billing']"
                     :status-value="$filters['wallet_type']"
                     :sticky-header="true"
-                    :column-toggle="true"
                     :pagination="$walletTransactions"
                     :export-url="route('admin.customers.show', ['customer' => $customer, 'tab' => 'billing'])"
                     export-label="Export CSV"                    :columns="[
@@ -827,7 +821,6 @@
                     :search-value="$filters['search']"
                     :status-options="[]"
                     :sticky-header="true"
-                    :column-toggle="true"
                     :pagination="$activity"
                     :export-url="route('admin.customers.show', ['customer' => $customer, 'tab' => 'activity'])"
                     export-label="Export CSV"                    :columns="[

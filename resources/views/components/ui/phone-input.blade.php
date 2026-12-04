@@ -139,13 +139,7 @@ document.addEventListener('DOMContentLoaded', function() {
     font-size: 0.9rem;
 }
 .phone-input-group:focus-within {
-    box-shadow: 0 0 0 0.25rem color-mix(in srgb, var(--color-primary) 25%, transparent);
     border-radius: 0.375rem;
-}
-.phone-input-group:focus-within .form-select,
-.phone-input-group:focus-within .form-control {
-    border-color: color-mix(in srgb, var(--color-primary) 50%, var(--bs-body-bg));
-    box-shadow: none;
 }
 </style>
 @endonce

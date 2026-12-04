@@ -13,7 +13,7 @@
 @section('title', 'Proxmox Console — '.$hostingAccount->username.' — VNC')
 
 @section('content_header')
-    <x-ui.page-header title="Proxmox VE Console" :subtitle="$hostingAccount->username . ($hostingAccount->domain ? ' · ' . $hostingAccount->domain : '') . ' · #' . $hostingAccount->id . ' — VNC via Guacamole'" :breadcrumbs="[
+    <x-ui.page-header title="Proxmox VE Console" :subtitle="$hostingAccount->username . ($hostingAccount->host_domain ? ' · ' . $hostingAccount->host_domain : '') . ' · #' . $hostingAccount->id . ' — VNC via Guacamole'" :breadcrumbs="[
         ['label' => __('adminlte.home'), 'url' => url('/')],
         ['label' => 'Products/Services', 'url' => route('admin.hosting.index')],
         ['label' => '#' . $hostingAccount->id, 'url' => route('admin.hosting.show', $hostingAccount)],

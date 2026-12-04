@@ -248,7 +248,7 @@ class CustomerController extends Controller
 
         if ($detailed) {
             $data['hosting_accounts'] = $customer->hostingAccounts->map(fn ($a) => [
-                'id' => $a->id, 'username' => $a->username, 'domain' => $a->domain, 'status' => $a->status,
+                'id' => $a->id, 'username' => $a->username, 'domain' => $a->host_domain, 'status' => $a->status,
             ]);
             $data['domains'] = $customer->domains->map(fn ($d) => [
                 'id' => $d->id, 'name' => $d->name, 'expiry_date' => $d->expiry_date?->toDateString(), 'status' => $d->status,

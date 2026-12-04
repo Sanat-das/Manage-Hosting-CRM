@@ -11,7 +11,7 @@
 @section('title', 'VM Console — '.$hostingAccount->username.' — Hyper-V')
 
 @section('content_header')
-    <x-ui.page-header title="Hyper-V VM Console" :subtitle="$hostingAccount->username . ($hostingAccount->domain ? ' · ' . $hostingAccount->domain : '') . ' · #' . $hostingAccount->id . ' — VMConnect via Guacamole'" :breadcrumbs="[
+    <x-ui.page-header title="Hyper-V VM Console" :subtitle="$hostingAccount->username . ($hostingAccount->host_domain ? ' · ' . $hostingAccount->host_domain : '') . ' · #' . $hostingAccount->id . ' — VMConnect via Guacamole'" :breadcrumbs="[
         ['label' => __('adminlte.home'), 'url' => url('/')],
         ['label' => 'Products/Services', 'url' => route('admin.hosting.index')],
         ['label' => '#' . $hostingAccount->id, 'url' => route('admin.hosting.show', $hostingAccount)],

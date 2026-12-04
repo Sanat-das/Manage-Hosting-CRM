@@ -146,7 +146,7 @@
             @if ($order->hostingAccount)
                 <x-adminlte-card icon="bi bi-hdd-stack" title="Service" class="mt-3">
                     <div class="mb-2">
-                        <div class="fw-semibold">{{ $order->hostingAccount->domain ?? '—' }}</div>
+                        <div class="fw-semibold">{{ $order->hostingAccount->host_domain ?? '—' }}</div>
                         <x-adminlte.partials.status-badge :status="$order->hostingAccount->status" />
                     </div>
                     <a href="{{ route('client.hosting.show', $order->hostingAccount->id) }}" class="btn btn-outline-secondary w-100">

@@ -55,7 +55,7 @@ final class HostingEmailService
         $vars = array_merge($this->brandingVariables(), [
             'customer_name' => (string) ($account->customer?->full_name ?? ''),
             'service' => (string) ($account->product?->name ?? 'Service'),
-            'domain' => (string) ($account->domain ?? ''),
+            'domain' => (string) ($account->host_domain ?? ''),
             'reason' => $reason,
             'invoice_no' => (string) ($invoiceNo ?? ''),
         ]);

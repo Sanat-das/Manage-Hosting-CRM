@@ -519,13 +519,22 @@ function resetGridWidths(table) {
   const key = table.dataset.gridKey || location.pathname
   writeGridWidths(key, null)
   delete table.dataset.gridCustomised
+
+  // Clear hidden columns so widths can be measured; never touch __check.
+  ownCells(table).forEach((cell) => {
+    if (cell.getAttribute('data-col-index') === '__check') return
+    cell.classList.remove('d-none')
+  })
+
   const colgroup = table.querySelector(':scope > colgroup')
   if (colgroup) colgroup.remove()
   table.classList.remove('grid-resizable')
   table.style.width = ''
   delete table.dataset.gridReady
   table.querySelectorAll('.grid-col-resizer').forEach((el) => el.remove())
+
   initResizableGrids()
+  applyTableHiddenColumns(table)
 }
 
 function initGridResetControls() {
@@ -547,6 +556,144 @@ function initGridScrollableHint() {
     update()
     el.addEventListener('scroll', update, { passive: true })
     window.addEventListener('resize', update)
+  })
+}
+
+const GRID_HIDDEN_COLS_STORE = 'adminlte.gridHiddenCols.v1'
+
+function readGridHiddenCols() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(GRID_HIDDEN_COLS_STORE) || '{}')
+    return raw && typeof raw === 'object' ? raw : {}
+  } catch (e) {
+    return {}
+  }
+}
+
+function writeGridHiddenCols(all) {
+  try {
+    localStorage.setItem(GRID_HIDDEN_COLS_STORE, JSON.stringify(all))
+  } catch (e) {
+  }
+}
+
+function readHiddenColumns(key) {
+  const hidden = readGridHiddenCols()[key]
+  if (!Array.isArray(hidden)) return []
+  return hidden.map((value) => parseInt(value, 10)).filter((value) => !isNaN(value))
+}
+
+function ownRows(table) {
+  return Array.from(table.querySelectorAll('tr')).filter((row) => row.closest('table') === table)
+}
+
+function ownCells(table) {
+  return Array.from(table.querySelectorAll('th, td')).filter((cell) => cell.closest('table') === table)
+}
+
+function ownCols(table) {
+  return Array.from(table.querySelectorAll(':scope > colgroup > col'))
+}
+
+function hasCheckCell(table) {
+  return ownCells(table).some((cell) => cell.getAttribute('data-col-index') === '__check')
+}
+
+function cellsWithIndex(table, idx) {
+  return Array.from(table.querySelectorAll('[data-col-index="' + String(idx) + '"]'))
+    .filter((el) => el.closest('table') === table)
+    .filter((el) => el.getAttribute('data-col-index') !== '__check')
+}
+
+function physicalColumnIndex(table, idx) {
+  const cell = cellsWithIndex(table, idx)[0]
+  if (cell) return cell.cellIndex
+  return idx + (hasCheckCell(table) ? 1 : 0)
+}
+
+function stampTableColumns(table) {
+  ownRows(table).forEach((row) => {
+    let numeric = 0
+    Array.from(row.cells).forEach((cell) => {
+      if (cell.closest('table') !== table) return
+      if (cell.getAttribute('data-col-index') === '__check') return
+      if (!cell.hasAttribute('data-col-index')) {
+        cell.setAttribute('data-col-index', String(numeric))
+      }
+      numeric += 1
+    })
+  })
+}
+
+function setColumnVisible(table, idx, visible) {
+  const n = parseInt(idx, 10)
+  if (isNaN(n)) return
+  stampTableColumns(table)
+  cellsWithIndex(table, n).forEach((el) => el.classList.toggle('d-none', !visible))
+  const col = ownCols(table)[physicalColumnIndex(table, n)]
+  if (col) col.style.display = visible ? '' : 'none'
+  const key = table.dataset.gridKey || ''
+  const hidden = readHiddenColumns(key).filter((value) => value !== n)
+  if (!visible) hidden.push(n)
+  hidden.sort((a, b) => a - b)
+  const all = readGridHiddenCols()
+  all[key] = hidden
+  writeGridHiddenCols(all)
+}
+
+function applyTableHiddenColumns(table) {
+  const key = table.dataset.gridKey || ''
+  stampTableColumns(table)
+  const hidden = readHiddenColumns(key)
+  const cols = ownCols(table)
+  const wrap = document.querySelector('.grid-column-toggle[data-grid-column-toggle-wrap="' + CSS.escape(key) + '"]')
+
+  // Restore visible state first; __check is never hidden.
+  ownCells(table).forEach((cell) => {
+    if (cell.getAttribute('data-col-index') === '__check') return
+    cell.classList.remove('d-none')
+  })
+  cols.forEach((col) => { col.style.display = '' })
+
+  if (wrap) {
+    wrap.querySelectorAll('[data-grid-col-toggle]').forEach((cb) => { cb.checked = true })
+  }
+
+  hidden.forEach((n) => {
+    cellsWithIndex(table, n).forEach((el) => el.classList.add('d-none'))
+    const col = cols[physicalColumnIndex(table, n)]
+    if (col) col.style.display = 'none'
+    if (wrap) {
+      const cb = wrap.querySelector('[data-grid-col-toggle="' + n + '"]')
+      if (cb) cb.checked = false
+    }
+  })
+}
+
+function gridKeyPageSlug() {
+  const slug = (location.pathname || '/').replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '')
+  return slug || 'root'
+}
+
+function universalGridKey(table, index) {
+  const existing = table.getAttribute('data-grid-key')
+  if (existing) return existing
+  const base = 'mh-table-' + gridKeyPageSlug() + '-' + index
+  let key = base
+  let suffix = 1
+  while (document.querySelector('table[data-grid-key="' + CSS.escape(key) + '"]') ||
+    document.querySelector('.grid-column-toggle[data-grid-column-toggle-wrap="' + CSS.escape(key) + '"]')) {
+    key = base + '-' + suffix
+    suffix += 1
+  }
+  return key
+}
+
+function prepareTableGridKeys() {
+  Array.from(document.querySelectorAll('table')).forEach((table, index) => {
+    if (table.getAttribute('data-grid-key')) return
+    if (!ownRows(table).length && !ownCells(table).length) return
+    table.dataset.gridKey = universalGridKey(table, index)
   })
 }
 
@@ -745,6 +892,7 @@ whenReady(() => {
   initSortables()
   initTreeviewA11y()
   initSidebarToggleA11y()
+  prepareTableGridKeys()
   initResizableGrids()
   initGridResetControls()
   initGridScrollableHint()

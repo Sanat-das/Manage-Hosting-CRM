@@ -31,7 +31,7 @@ class ServiceOverdueNotification extends Notification
     public function toDatabase(object $notifiable): DatabaseMessage
     {
         $dueDate = $this->dueDate->toDateString();
-        $hostName = (string) $this->account->host_name;
+        $hostName = (string) $this->account->host_domain;
         $customerName = $this->account->customer?->full_name ?? '';
 
         return new DatabaseMessage([

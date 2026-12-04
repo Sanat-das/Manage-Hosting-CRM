@@ -1,15 +1,15 @@
 @extends('adminlte::page')
 
-{{-- host_name, matching the hosting account page and the SNMP listing.
+{{-- host_domain, matching the hosting account page and the SNMP listing.
      $account is an Eloquent model here, so the accessor supplies the
      HOST-000NN fallback for accounts predating the column. --}}
-@section('title', 'SNMP Monitor · '.$account->host_name)
+@section('title', 'SNMP Monitor · '.$account->host_domain)
 
 @section('content_header')
-    <x-ui.page-header :title="'SNMP Monitor / ' . $account->host_name" :subtitle="'Detailed metrics and health history for ' . $account->host_name" :breadcrumbs="[
+    <x-ui.page-header :title="'SNMP Monitor / ' . $account->host_domain" :subtitle="'Detailed metrics and health history for ' . $account->host_domain" :breadcrumbs="[
         ['label' => __('adminlte.home'), 'url' => url('/admin')],
         ['label' => 'SNMP Monitor', 'url' => $dashboardUrl],
-        ['label' => $account->host_name, 'active' => true],
+        ['label' => $account->host_domain, 'active' => true],
     ]" />
 @stop
 
@@ -247,7 +247,7 @@
             <div class="row align-items-center g-3">
                 <div class="col-md-8">
                     <h5 class="mb-1">
-                        {{-- The AGENT's own name (sysName), not the account's host_name in
+                        {{-- The AGENT's own name (sysName), not the account's host_domain in
                              the page header. Keeping both is deliberate: a mismatch between
                              what the CRM calls a host and what the host calls itself is
                              worth seeing. --}}

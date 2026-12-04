@@ -795,10 +795,10 @@
                                 <div class="d-flex align-items-start justify-content-between gap-2">
                                     <div class="flex-grow-1 min-w-0">
                                         <div class="fw-medium small text-truncate">{{ $hProdName }}</div>
-                                        @if($acct->domain)
-                                            <div class="text-muted small text-truncate"><i class="bi bi-globe me-1"></i>{{ $acct->domain }}</div>
+                                        @if($acct->host_domain)
+                                            <div class="text-muted small text-truncate"><i class="bi bi-globe me-1"></i>{{ $acct->host_domain }}</div>
                                         @endif
-                                        <div class="text-muted" style="font-size: var(--text-xs);">{{ $acct->host_name ?? 'HOST-'.str_pad($acct->id,5,'0',STR_PAD_LEFT) }}@if($acct->server) · {{ $acct->server->name ?? $acct->server->hostname }}@endif</div>
+                                        <div class="text-muted" style="font-size: var(--text-xs);">{{ $acct->host_domain ?? 'HOST-'.str_pad($acct->id,5,'0',STR_PAD_LEFT) }}@if($acct->server) · {{ $acct->server->name ?? $acct->server->hostname }}@endif</div>
                                     </div>
                                     <span class="badge text-bg-{{ $hbadge }} text-capitalize flex-shrink-0">{{ $acct->status ?? 'unknown' }}</span>
                                 </div>
@@ -942,7 +942,6 @@
         <link rel="stylesheet" href="{{ asset('vendor/trix/trix.css') }}">
         <style>
             trix-editor { min-height: 220px; font-size: 0.875rem; line-height: 1.6; border: 1px solid var(--bs-border-color); border-radius: 0.25rem; padding: 0.5rem 0.75rem; background: var(--bs-body-bg); color: var(--bs-body-color); overflow-y: auto; }
-            trix-editor:focus { border-color: var(--bs-primary); outline: 0; box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--color-primary) 25%, transparent); }
             trix-editor.is-invalid { border-color: var(--color-danger); }
             trix-toolbar .trix-button-group { border: 1px solid var(--bs-border-color); border-radius: 0.2rem; background: var(--bs-body-bg); }
             trix-toolbar .trix-button { border-bottom: none; }

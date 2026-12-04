@@ -290,7 +290,7 @@
      data-action-url="{{ route('admin.hosting.module-action', $hostingAccount) }}"
      data-credentials-url="{{ route('admin.hosting.vm-credentials', $hostingAccount) }}"
      data-module-slug="{{ $scSlug }}"
-     data-confirm-expected="{{ $hostingAccount->host_name }}">
+     data-confirm-expected="{{ $hostingAccount->host_domain }}">
 
     {{-- 1 — State ------------------------------------------------------- --}}
     <x-adminlte-card icon="bi bi-info-circle" title="State">
@@ -579,10 +579,10 @@
                             @endforeach
                             <p class="sc-view__title">{{ $scEntry['label'] }}</p>
                             @if (in_array($scViewVerb, ['restart', 'delete'], true))
-                                <p class="sc-view__lead">Type <code>{{ $hostingAccount->host_name }}</code> to confirm this action.</p>
+                                <p class="sc-view__lead">Type <code>{{ $hostingAccount->host_domain }}</code> to confirm this action.</p>
                                 <div class="sc-confirm__row">
                                     <input type="text" class="form-control form-control-sm" data-sc-confirm-input
-                                           placeholder="{{ $hostingAccount->host_name }}" aria-label="Type the host name to confirm"
+                                           placeholder="{{ $hostingAccount->host_domain }}" aria-label="Type the Host/Domain to confirm"
                                            autocomplete="off" spellcheck="false">
                                     <span class="sc-hint mb-0">Matches the host name exactly.</span>
                                 </div>

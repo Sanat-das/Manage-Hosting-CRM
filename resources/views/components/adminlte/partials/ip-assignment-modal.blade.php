@@ -36,16 +36,6 @@
 --}}
 <div class="mh-ip-assignment" data-ip-assignment data-ip-assignment-id="{{ $id }}">
     <style>
-        #{{ $id }} [data-ip-results] :focus-visible,
-        #{{ $id }} [data-ip-search]:focus-visible,
-        #{{ $id }} [data-ip-subnet-filter]:focus-visible,
-        #{{ $id }} [data-ip-vlan-filter]:focus-visible,
-        #{{ $id }} [data-ip-owner-select]:focus-visible,
-        #{{ $id }} [data-ip-pull-count]:focus-visible,
-        #{{ $id }} button:focus-visible {
-            outline: 2px solid var(--color-focus-ring);
-            outline-offset: 2px;
-        }
         #{{ $id }} [data-ip-results] { color: var(--color-text); }
         @media (prefers-reduced-motion: reduce) {
             #{{ $id }} *, #{{ $id }} *::before, #{{ $id }} *::after {

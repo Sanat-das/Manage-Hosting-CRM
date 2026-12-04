@@ -12,15 +12,21 @@ use Illuminate\Support\Str;
 /**
  * HostingAccount — core service record. `username`/`username_prefix`/`panel_account_id`/
  * `disk_quota`/`bandwidth_quota`/`password` (panel password) are legacy and no longer
- * collected through the admin UI. Columns kept nullable for backward compat. `host_name`
+ * collected through the admin UI. Columns kept nullable for backward compat. `host_domain`
  * is the product's identifier across the application (admin/client UI, asset links) —
- * auto-generated on creation when left blank.
+ * auto-generated on creation when left blank; `host_name` is a back-compat alias.
  */
 #[Fillable(['customer_id', 'product_id', 'server_id', 'order_id', 'username',
-    'domain', 'host_name', 'disk_quota', 'disk_used', 'bandwidth_quota', 'bandwidth_used', 'panel_account_id', 'username_prefix',
+    'domain', 'host_name', 'host_domain', 'disk_quota', 'disk_used', 'bandwidth_quota', 'bandwidth_used', 'panel_account_id', 'username_prefix',
     'password', 'status', 'suspended_reason', 'suspended_at', 'next_due_date', 'notes'])]
 class HostingAccount extends Model
 {
+    public const DOMAIN_PATTERN = '/^[a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?(\.[a-zA-Z]{2,})+$/';
+
+    public const HOSTNAME_PATTERN = '/^(?!-)[a-zA-Z0-9-]{1,63}(?<!-)(\.(?!-)[a-zA-Z0-9-]{1,63}(?<!-))*$/';
+
+    public const HOST_OR_DOMAIN_PATTERN = '/^(?:[a-zA-Z0-9](?:[a-zA-Z0-9\-]*[a-zA-Z0-9])?(?:\.[a-zA-Z]{2,})+|(?!-)[a-zA-Z0-9-]{1,63}(?<!-)(?:\.(?!-)[a-zA-Z0-9-]{1,63}(?<!-))*)$/';
+
     protected $casts = [
         'disk_quota' => 'integer',
         'disk_used' => 'integer',
@@ -33,18 +39,26 @@ class HostingAccount extends Model
     protected static function booted(): void
     {
         static::creating(function (self $account) {
-            if (empty($account->getAttributes()['host_name'] ?? null)) {
-                $account->host_name = self::generateHostName();
+            if (empty($account->getAttributes()['host_domain'] ?? null)) {
+                $account->host_domain = self::generateHostDomain();
             }
         });
     }
 
     /**
-     * Display fallback for accounts created before host_name existed.
+     * Display fallback for accounts created before host_domain existed.
+     */
+    public function getHostDomainAttribute(?string $value): string
+    {
+        return $value ?: self::fallbackHostName($this->id);
+    }
+
+    /**
+     * Back-compat alias for host_domain.
      */
     public function getHostNameAttribute(?string $value): string
     {
-        return $value ?: self::fallbackHostName($this->id);
+        return $value ?: $this->host_domain ?: self::fallbackHostName($this->id);
     }
 
     /**
@@ -64,11 +78,11 @@ class HostingAccount extends Model
         return 'HOST-'.str_pad((string) $id, 5, '0', STR_PAD_LEFT);
     }
 
-    private static function generateHostName(): string
+    private static function generateHostDomain(): string
     {
         do {
             $candidate = 'host-'.Str::lower(Str::random(8));
-        } while (self::where('host_name', $candidate)->exists());
+        } while (self::where('host_domain', $candidate)->exists());
 
         return $candidate;
     }

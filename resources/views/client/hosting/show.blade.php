@@ -1,12 +1,12 @@
 @extends('adminlte::page')
 
-@section('title', $account->host_name)
+@section('title', $account->host_domain)
 
 @section('content_header')
-    <x-ui.page-header :title="$account->host_name" :breadcrumbs="[
+    <x-ui.page-header :title="$account->host_domain" :breadcrumbs="[
         ['label' => __('adminlte.home'), 'url' => url('/')],
         ['label' => 'Products/Services', 'url' => route('client.hosting.index')],
-        ['label' => $account->host_name, 'active' => true],
+        ['label' => $account->host_domain, 'active' => true],
     ]" />
 @stop
 
@@ -24,7 +24,7 @@
                         </tr>
                         <tr>
                             <th scope="row" class="text-muted" style="white-space: nowrap;">Host name</th>
-                            <td>{{ $account->host_name }}</td>
+                            <td>{{ $account->host_domain }}</td>
                         </tr>
                         <tr>
                             <th scope="row" class="text-muted" style="white-space: nowrap;">Product</th>
@@ -34,9 +34,9 @@
                             <th scope="row" class="text-muted" style="white-space: nowrap;">Domain</th>
                             <td>
                                 @if ($domainModel ?? null)
-                                    <a href="{{ route('client.domains.show', $domainModel->id) }}">{{ $account->domain }}</a>
+                                    <a href="{{ route('client.domains.show', $domainModel->id) }}">{{ $account->host_domain }}</a>
                                 @else
-                                    {{ $account->domain ?? '—' }}
+                                    {{ $account->host_domain ?? '-' }}
                                 @endif
                             </td>
                         </tr>
@@ -320,14 +320,14 @@
 
             @if ($isCompute)
                 <x-adminlte.partials.confirm-modal id="client-vm-restart-modal" title="Restart VM"
-                    :message="'Reboot this VM? Only a RUNNING VM is rebooted — a stopped VM is refused, never surprise-started. Type ' . $account->host_name . ' to confirm.'"
+                    :message="'Reboot this VM? Only a RUNNING VM is rebooted — a stopped VM is refused, never surprise-started. Type ' . $account->host_domain . ' to confirm.'"
                     :action="route('client.hosting.vm-power', $account)" method="POST"
                     confirm-label="Restart" confirm-theme="warning">
                     <x-slot name="fields">
                         <input type="hidden" name="action" value="restart">
                         <div class="mt-2 text-start">
-                            <label class="form-label small mb-1" for="client-restart-confirm">Type <code>{{ $account->host_name }}</code> to confirm</label>
-                            <input id="client-restart-confirm" name="confirm" aria-label="Type {{ $account->host_name }} to confirm restart" class="form-control form-control-sm" autocomplete="off" required placeholder="{{ $account->host_name }}">
+                            <label class="form-label small mb-1" for="client-restart-confirm">Type <code>{{ $account->host_domain }}</code> to confirm</label>
+                            <input id="client-restart-confirm" name="confirm" aria-label="Type {{ $account->host_domain }} to confirm restart" class="form-control form-control-sm" autocomplete="off" required placeholder="{{ $account->host_domain }}">
                         </div>
                     </x-slot>
                 </x-adminlte.partials.confirm-modal>

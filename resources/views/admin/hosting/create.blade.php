@@ -49,12 +49,8 @@
 
         <div class="row">
             <div class="col-md-6">
-                <x-adminlte-input name="host_name" label="Host name" placeholder="Auto-generated if left blank"
-                                  value="{{ old('host_name') }}" />
-            </div>
-            <div class="col-md-6">
-                <x-adminlte-input name="domain" label="Primary domain" placeholder="e.g. example.com"
-                                  value="{{ old('domain') }}" />
+                <x-adminlte-input name="host_domain" label="Host/Domain" placeholder="e.g. example.com"
+                                  value="{{ old('host_domain') }}" />
             </div>
         </div>
 

@@ -34,8 +34,8 @@ class HostingController extends Controller
             ->with(['customer.user:id,email,first_name,last_name', 'product:id,name,price', 'server:id,name,ip_address'])
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($q) use ($search) {
-                    $q->where('domain', 'like', "%{$search}%")
-                        ->orWhere('host_name', 'like', "%{$search}%")
+                    $q->where('host_domain', 'like', "%{$search}%")
+                        ->orWhere('host_domain', 'like', "%{$search}%")
                         ->orWhere('id', 'like', "%{$search}%")
                         ->orWhereHas('customer.user', function ($u) use ($search) {
                             $u->where('first_name', 'like', "%{$search}%")
@@ -66,7 +66,11 @@ class HostingController extends Controller
 
     public function store(Request $request): JsonResponse
     {
-        $validated = $request->validate($this->rules(customerId: (int) $request->input('customer_id')));
+        if ($request->has('host_domain')) {
+            $request->merge(['host_domain' => trim((string) $request->input('host_domain', ''))]);
+        }
+
+        $validated = $request->validate($this->rules());
 
         $account = HostingAccount::create([
             'customer_id' => $validated['customer_id'],
@@ -74,8 +78,7 @@ class HostingController extends Controller
             'server_id' => $validated['server_id'] ?? null,
             'order_id' => $validated['order_id'] ?? null,
             'username' => $validated['username'] ?? null,
-            'domain' => $validated['domain'] ?? null,
-            'host_name' => $validated['host_name'] ?? null,
+            'host_domain' => $validated['host_domain'] ?? null,
             'disk_quota' => $validated['disk_quota'] ?? 0,
             'disk_used' => 0,
             'bandwidth_quota' => $validated['bandwidth_quota'] ?? 0,
@@ -105,8 +108,12 @@ class HostingController extends Controller
 
     public function update(Request $request, HostingAccount $hostingAccount): JsonResponse
     {
+        if ($request->has('host_domain')) {
+            $request->merge(['host_domain' => trim((string) $request->input('host_domain', ''))]);
+        }
+
         $validated = $request->validate(
-            $this->rules($hostingAccount, (int) $request->input('customer_id', $hostingAccount->customer_id), true)
+            $this->rules(true)
             + ['status' => ['sometimes', Rule::in(HostingService::STATUSES)]]
         );
 
@@ -191,8 +198,9 @@ class HostingController extends Controller
             'server_id' => $account->server_id,
             'order_id' => $account->order_id,
             'username' => $account->username,
-            'domain' => $account->domain,
-            'host_name' => $account->host_name,
+            'host_domain' => $account->host_domain,
+            'domain' => $account->host_domain,
+            'host_name' => $account->host_domain,
             'disk_quota' => (int) $account->disk_quota,
             'disk_used' => (int) $account->disk_used,
             'disk_usage_percent' => $account->diskUsagePercent(),
@@ -235,18 +243,8 @@ class HostingController extends Controller
         return $data;
     }
 
-    private function rules(?HostingAccount $account = null, int $customerId = 0, bool $partial = false): array
+    private function rules(bool $partial = false): array
     {
-        $ignore = $account?->id;
-
-        $domainRules = ['nullable', 'string', 'max:255', 'regex:/^[a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?(\.[a-zA-Z]{2,})+$/'];
-
-        if ($customerId > 0) {
-            $domainRules[] = Rule::unique('hosting_accounts', 'domain')
-                ->where(fn ($q) => $q->where('customer_id', $customerId))
-                ->ignore($ignore);
-        }
-
         $rules = [
             'customer_id' => ['required', 'integer', 'exists:customers,id'],
             'product_id' => ['required', 'integer', 'exists:products,id'],
@@ -254,8 +252,7 @@ class HostingController extends Controller
             'order_id' => ['nullable', 'integer', 'exists:orders,id'],
             // username is legacy/module-managed — optional
             'username' => ['nullable', 'string', 'max:100'],
-            'domain' => $domainRules,
-            'host_name' => ['nullable', 'string', 'max:255', Rule::unique('hosting_accounts', 'host_name')->ignore($ignore)],
+            'host_domain' => ['nullable', 'string', 'max:255', 'not_regex:/\s/', 'regex:'.HostingAccount::HOST_OR_DOMAIN_PATTERN],
             'disk_quota' => ['nullable', 'integer', 'min:0', 'max:4294967295'],
             'bandwidth_quota' => ['nullable', 'integer', 'min:0', 'max:4294967295'],
             'panel_account_id' => ['nullable', 'string', 'max:255'],

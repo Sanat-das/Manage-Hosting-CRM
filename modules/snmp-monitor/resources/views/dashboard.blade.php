@@ -162,7 +162,7 @@
                             @php
                                 $target = $row['t'];
                                 $pollBadges = ['up' => 'success', 'down' => 'danger', 'unknown' => 'secondary'];
-                                // hosting_accounts.host_name — the product's identifier
+                                // hosting_accounts.host_domain — the product's identifier
                                 // across the application, exactly as the hosting account
                                 // page shows it. Deliberately NOT the sysName the agent
                                 // reports: that only exists after a successful poll, so an

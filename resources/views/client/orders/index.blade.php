@@ -36,7 +36,6 @@
         search-placeholder="Search order number, product or domain..."
         :status-options="$statusLabels"
         :status-value="$status ?? ''"
-        :column-toggle="true"
         :columns="[
             ['label' => 'Order #', 'sort' => 'order_number'],
             ['label' => 'Placed', 'sort' => 'created_at'],

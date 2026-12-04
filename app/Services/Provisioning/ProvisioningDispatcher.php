@@ -121,10 +121,10 @@ class ProvisioningDispatcher
         // pass the row does not exist yet and modules fall back to the
         // service username — never blank either way.
         try {
-            $hostName = $order->hostingAccount?->host_name;
+            $hostName = $order->hostingAccount?->host_domain;
 
             if (is_string($hostName) && trim($hostName) !== '') {
-                $mergedBeforeDecrypt['host_name'] = trim($hostName);
+                $mergedBeforeDecrypt['host_name'] = trim((string) $hostName);
             }
         } catch (Throwable) {
             // Hostname is cosmetic — never block provisioning on it.

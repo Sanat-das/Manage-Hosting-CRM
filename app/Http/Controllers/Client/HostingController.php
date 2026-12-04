@@ -77,8 +77,8 @@ class HostingController extends Controller
             ])
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($q) use ($search) {
-                    $q->where('domain', 'like', "%{$search}%")
-                        ->orWhere('host_name', 'like', "%{$search}%")
+                    $q->where('host_domain', 'like', "%{$search}%")
+                        ->orWhere('host_domain', 'like', "%{$search}%")
                         ->orWhereHas('product', fn ($p) => $p->where('name', 'like', "%{$search}%"))
                         ->orWhereHas('server', fn ($s) => $s->where('name', 'like', "%{$search}%"))
                         ->orWhereHas('order', fn ($o) => $o->where('domain_name', 'like', "%{$search}%"));
@@ -89,10 +89,10 @@ class HostingController extends Controller
             })
             ->gridSort([
                 'id' => 'id',
-                'host_name' => 'host_name',
+                'host_name' => 'host_domain',
                 'product' => 'product.name',
                 'server' => 'server.name',
-                'domain' => 'domain',
+                'domain' => 'host_domain',
                 'cycle' => 'order.billing_cycle',
                 'amount' => 'order.total',
                 'next_due' => 'next_due_date',
@@ -220,7 +220,7 @@ class HostingController extends Controller
         $orderInvoice = $this->serviceInvoiceFor($customer, $account);
 
         $domainModel = null;
-        $serviceDomain = trim((string) ($account->domain ?? ''));
+        $serviceDomain = trim((string) ($account->host_domain ?? ''));
 
         if ($serviceDomain !== '') {
             $domainModel = $customer->domains()->where('name', $serviceDomain)->first();
@@ -504,7 +504,7 @@ class HostingController extends Controller
 
         // Typed confirmation for restart: must type the host name exactly — WHY: destructive power action, never rely on modal alone.
         if ($action === 'restart') {
-            $expected = (string) $account->host_name;
+            $expected = (string) $account->host_domain;
             if (trim((string) ($validated['confirm'] ?? '')) !== $expected) {
                 $msg = "Type '{$expected}' to confirm restart. Action cancelled — nothing was touched.";
                 if ($this->wantsJson($request)) {

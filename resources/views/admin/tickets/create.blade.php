@@ -14,7 +14,6 @@
     <link rel="stylesheet" href="{{ asset('vendor/trix/trix.css') }}">
     <style>
         trix-editor { min-height: 220px; font-size: 0.875rem; line-height: 1.6; border: 1px solid var(--bs-border-color); border-radius: 0.25rem; padding: 0.5rem 0.75rem; background: var(--bs-body-bg); color: var(--bs-body-color); overflow-y: auto; }
-        trix-editor:focus { border-color: var(--bs-primary); outline: 0; box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--color-primary) 25%, transparent); }
         trix-editor.is-invalid { border-color: var(--color-danger); }
         trix-toolbar .trix-button-group { border: 1px solid var(--bs-border-color); border-radius: 0.2rem; background: var(--bs-body-bg); }
         trix-toolbar .trix-button { border-bottom: none; }

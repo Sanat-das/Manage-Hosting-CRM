@@ -204,6 +204,7 @@ class HostingSearchProvidersTest extends TestCase
             'username' => $username,
             'domain' => $domain,
             'host_name' => $hostName,
+            'host_domain' => $hostName,
             'status' => 'active',
         ]);
     }

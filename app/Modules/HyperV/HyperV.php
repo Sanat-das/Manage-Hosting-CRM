@@ -723,7 +723,7 @@ final class HyperV extends AbstractComputeModule
     {
         try {
             if ($service->order_id !== null) {
-                $name = HostingAccount::where('order_id', $service->order_id)->value('host_name');
+                $name = HostingAccount::where('order_id', $service->order_id)->value('host_domain');
 
                 if (is_string($name) && trim($name) !== '') {
                     return trim($name);
@@ -733,8 +733,8 @@ final class HyperV extends AbstractComputeModule
             if (is_string($service->service_tag) && preg_match('/^HOST-(\d+)$/', $service->service_tag, $m) === 1) {
                 $account = HostingAccount::find((int) $m[1]);
 
-                if ($account !== null && trim((string) $account->host_name) !== '') {
-                    return trim((string) $account->host_name);
+                if ($account !== null && trim((string) $account->host_domain) !== '') {
+                    return trim((string) $account->host_domain);
                 }
             }
         } catch (\Throwable) {

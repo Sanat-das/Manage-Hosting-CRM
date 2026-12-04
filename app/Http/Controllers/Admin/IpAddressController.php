@@ -472,8 +472,8 @@ class IpAddressController extends Controller
                 'icon' => 'bi bi-globe2 me-1',
                 'route' => 'admin.hosting.show',
                 'with' => ['customer.user:id,first_name,last_name,company', 'product:id,name'],
-                'name' => fn (Model $owner): string => trim((string) ($owner->domain ?? '')) !== ''
-                    ? (string) $owner->domain
+                'name' => fn (Model $owner): string => trim((string) ($owner->host_domain ?? '')) !== ''
+                    ? (string) $owner->host_domain
                     : 'Hosting account #'.$owner->getKey(),
                 'details' => function (Model $owner): array {
                     $details = [];

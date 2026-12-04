@@ -24,7 +24,6 @@
         :status-options="$statuses"
         :status-value="$status"
         :sticky-header="true"
-        :column-toggle="true"
         :export-url="route('admin.invoices.index')"
         export-label="Export CSV"
         :columns="[

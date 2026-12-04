@@ -1,9 +1,9 @@
 @extends('adminlte::page')
 
-@section('title', $hostingAccount->host_name)
+@section('title', $hostingAccount->host_domain)
 
 @section('content_header')
-    <x-ui.page-header title="{{ $hostingAccount->host_name }}" subtitle="View product/service details" :breadcrumbs="[
+    <x-ui.page-header title="{{ $hostingAccount->host_domain }}" subtitle="View product/service details" :breadcrumbs="[
         ['label' => __('adminlte.home'), 'url' => url('/')],
         ['label' => 'Hosting & Services', 'url' => route('admin.hosting.index')],
         ['label' => '#'.$hostingAccount->id, 'active' => true],
@@ -15,7 +15,6 @@
     $tabs = [
         ['id' => 'info', 'label' => 'Info', 'icon' => 'bi bi-info-circle'],
         ['id' => 'billing', 'label' => 'Billing', 'icon' => 'bi bi-credit-card'],
-        ['id' => 'domain', 'label' => 'Domain', 'icon' => 'bi bi-globe'],
         ['id' => 'history', 'label' => 'History', 'icon' => 'bi bi-clock-history', 'badge' => count($audit)],
         ['id' => 'notes', 'label' => 'Notes', 'icon' => 'bi bi-sticky', 'badge' => isset($notes) ? $notes->count() : 0],
     ];
@@ -33,11 +32,11 @@
             </div>
             <div class="flex-grow-1">
                 <div class="d-flex align-items-center flex-wrap gap-2">
-                    <h4 class="mb-0">{{ $hostingAccount->host_name }}</h4>
+                    <h4 class="mb-0">{{ $hostingAccount->host_domain }}</h4>
                     <span class="text-muted">#{{ $hostingAccount->id }}</span>
                     <x-adminlte.partials.status-badge :status="$hostingAccount->status" />
-                    @if ($hostingAccount->domain)
-                        <span class="badge text-bg-info">{{ $hostingAccount->domain }}</span>
+                    @if ($hostingAccount->host_domain)
+                        <span class="badge text-bg-info">{{ $hostingAccount->host_domain }}</span>
                     @endif
                     @if ($hostingAccount->product)
                         <span class="badge text-bg-secondary">{{ $hostingAccount->product->name }}</span>
@@ -124,8 +123,7 @@
                         <table class="table table-sm table-borderless">
                             <tbody>
                                 {{-- Username removed: credentials are module-managed (e.g. Windows Server RDP “Administrator”) --}}
-                                <tr><th class="w-25 text-muted">Host name</th><td>{{ $hostingAccount->host_name }}</td></tr>
-                                <tr><th class="text-muted">Domain</th><td>{{ $hostingAccount->domain ?? '—' }}</td></tr>
+                                <tr><th class="w-25 text-muted">Host/Domain</th><td>{{ $hostingAccount->host_domain }}</td></tr>
                                 <tr>
                                     <th class="text-muted">Customer</th>
                                     <td>
@@ -443,98 +441,6 @@
 
             </div>
 
-            {{-- Domain --}}
-            <div class="tab-pane fade {{ $activeTab === 'domain' ? 'show active' : '' }}" id="domain" role="tabpanel" aria-labelledby="domain-tab">
-                @if ($domain)
-                    <div class="row">
-                        <div class="col-md-6">
-                            <table class="table table-sm table-borderless">
-                                <tbody>
-                                    <tr>
-                                        <th class="w-25 text-muted">Domain</th>
-                                        <td>
-                                            <code>{{ $domain->name }}</code>
-                                            @if ($hostingAccount->domain && $hostingAccount->domain !== $domain->name)
-                                                <span class="text-muted small">(account field: {{ $hostingAccount->domain }})</span>
-                                            @endif
-                                        </td>
-                                    </tr>
-                                    <tr><th class="text-muted">Status</th><td><x-adminlte.partials.status-badge :status="$domain->status" /></td></tr>
-                                    <tr><th class="text-muted">Type</th><td>{{ $domain->type ? ucfirst($domain->type) : '—' }}</td></tr>
-                                    <tr><th class="text-muted">Registrar</th><td>{{ $domain->registrar ?? '—' }}</td></tr>
-                                    <tr><th class="text-muted">Registration date</th><td>{{ $domain->registration_date?->format('M j, Y') ?? '—' }}</td></tr>
-                                    <tr><th class="text-muted">Expiry date</th><td>{{ $domain->expiry_date?->format('M j, Y') ?? '—' }}</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-                        <div class="col-md-6">
-                            <table class="table table-sm table-borderless">
-                                <tbody>
-                                    <tr><th class="w-25 text-muted">Next due date</th><td>{{ $domain->next_due_date?->format('M j, Y') ?? '—' }}</td></tr>
-                                    <tr><th class="text-muted">Recurring amount</th><td>{{ $domain->recurring_amount !== null ? '$'.number_format((float) $domain->recurring_amount, 2) : '—' }}</td></tr>
-                                    <tr><th class="text-muted">Auto renew</th><td>{{ $domain->auto_renew ? 'Yes' : 'No' }}</td></tr>
-                                    <tr><th class="text-muted">Lock status</th><td>{{ $domain->lock_status ? 'Yes' : 'No' }}</td></tr>
-                                    <tr><th class="text-muted">Nameservers</th><td>{{ $domain->nameservers ?? '—' }}</td></tr>
-                                    <tr><th class="text-muted">Privacy enabled</th><td>{{ $domain->privacy_enabled ? 'Yes' : 'No' }}</td></tr>
-                                </tbody>
-                            </table>
-                            <div class="d-flex gap-2">
-                                <a href="http://{{ $domain->name }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary">
-                                    <i class="bi bi-box-arrow-up-right me-1"></i> Visit website
-                                </a>
-                                <a href="{{ route('admin.domains.show', $domain) }}" class="btn btn-sm btn-outline-secondary">
-                                    <i class="bi bi-gear me-1"></i> Manage domain
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                @elseif ($hostingAccount->domain)
-                    <x-adminlte-alert theme="warning" dismissible>
-                        No domain registration record is linked to this account. Only the free-text value
-                        <code>{{ $hostingAccount->domain }}</code> is stored on the account.
-                    </x-adminlte-alert>
-                @else
-                    <p class="text-muted mb-0">No domain is associated with this product/service.</p>
-                @endif
-
-                {{-- SSL monitoring (WHMCS-style) --}}
-                @if ($sslCerts->isNotEmpty())
-                    <div class="mt-3 border rounded p-3">
-                        <h6 class="text-muted mb-2"><i class="bi bi-shield-lock me-1"></i> SSL Certificates</h6>
-                        <div class="table-responsive">
-                            <table class="table table-sm align-middle mb-0">
-                                <thead>
-                                    <tr><th>Domain</th><th>Type</th><th>Status</th><th>Issued</th><th>Expires</th><th></th></tr>
-                                </thead>
-                                <tbody>
-                                    @foreach ($sslCerts as $cert)
-                                        <tr>
-                                            <td><code>{{ $cert->domain_name }}</code></td>
-                                            <td>{{ $cert->certificate_type ? ucfirst(str_replace('_', ' ', $cert->certificate_type)) : '—' }}</td>
-                                            <td>
-                                                <x-adminlte.partials.status-badge :status="$cert->status" />
-                                                @if ($cert->isExpired())
-                                                    <span class="badge text-bg-danger ms-1">Expired</span>
-                                                @elseif ($cert->isExpiringSoon())
-                                                    <span class="badge text-bg-warning ms-1">Expiring soon</span>
-                                                @endif
-                                            </td>
-                                            <td class="text-muted">{{ $cert->issue_date?->format('M j, Y') ?? '—' }}</td>
-                                            <td class="text-muted">{{ $cert->expiry_date?->format('M j, Y') ?? '—' }}</td>
-                                            <td class="text-end">
-                                                <a href="{{ route('admin.ssl.show', $cert) }}" class="btn btn-sm btn-outline-secondary" title="View certificate">
-                                                    <i class="bi bi-eye"></i>
-                                                </a>
-                                            </td>
-                                        </tr>
-                                    @endforeach
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                @endif
-            </div>
-
             {{-- History --}}
             <div class="tab-pane fade {{ $activeTab === 'history' ? 'show active' : '' }}" id="history" role="tabpanel" aria-labelledby="history-tab">
                 <div class="table-responsive">
@@ -667,7 +573,7 @@
             <x-adminlte.partials.confirm-modal
                 id="terminate-hosting-modal"
                 title="Terminate product/service"
-                :message="'Terminate ' . $hostingAccount->host_name . ' (#' . $hostingAccount->id . ')? This sets the status to terminated and cannot be undone.'"
+                :message="'Terminate ' . $hostingAccount->host_domain . ' (#' . $hostingAccount->id . ')? This sets the status to terminated and cannot be undone.'"
                 :action="route('admin.hosting.destroy', $hostingAccount)"
                 confirm-label="Terminate account"
             />

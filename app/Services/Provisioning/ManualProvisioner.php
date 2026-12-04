@@ -217,7 +217,7 @@ class ManualProvisioner
             $config = $this->registry->decryptConfigFor($moduleSlug, $rawConfig);
 
             // Normalize keys to keep original case but ensure host_name added
-            $config['host_name'] = (string) $account->host_name;
+            $config['host_name'] = (string) $account->host_domain;
 
             // Order Configuration Options snapshot wins over the link config:
             // the customer chose concrete resources at order time while the
@@ -517,7 +517,7 @@ class ManualProvisioner
                 'customer_id' => $hostingAccount->customer_id,
                 'order_id' => $hostingAccount->order_id,
                 'server_id' => $hostingAccount->server_id,
-                'domain' => $hostingAccount->domain,
+                'domain' => $hostingAccount->host_domain,
             ],
             [
                 'service_tag' => 'HOST-'.$hostingAccount->id,

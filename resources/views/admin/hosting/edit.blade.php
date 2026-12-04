@@ -1,6 +1,6 @@
 @extends('adminlte::page')
 
-@section('title', 'Edit '.$hostingAccount->host_name)
+@section('title', 'Edit '.$hostingAccount->host_domain)
 
 @php
     $activeTab = (string) request()->query('tab', 'details');
@@ -17,7 +17,7 @@
 @endphp
 
 @section('content_header')
-    <x-ui.page-header title="Edit {{ $hostingAccount->host_name }}" subtitle="Update product/service configuration" :breadcrumbs="[
+    <x-ui.page-header title="Edit {{ $hostingAccount->host_domain }}" subtitle="Update product/service configuration" :breadcrumbs="[
         ['label' => __('adminlte.home'), 'url' => url('/')],
         ['label' => 'Hosting & Services', 'url' => route('admin.hosting.index')],
         ['label' => '#'.$hostingAccount->id, 'url' => route('admin.hosting.show', $hostingAccount)],
@@ -64,12 +64,8 @@
 
                     <div class="row">
                         <div class="col-md-6">
-                            <x-adminlte-input name="host_name" label="Host name" placeholder="Auto-generated if left blank"
-                                              value="{{ old('host_name', $hostingAccount->host_name) }}" />
-                        </div>
-                        <div class="col-md-6">
-                            <x-adminlte-input name="domain" label="Primary domain" placeholder="e.g. example.com"
-                                              value="{{ old('domain', $hostingAccount->domain) }}" />
+                            <x-adminlte-input name="host_domain" label="Host/Domain" placeholder="e.g. example.com"
+                                              value="{{ old('host_domain', $hostingAccount->host_domain) }}" />
                         </div>
                     </div>
 
@@ -255,7 +251,7 @@
                 // when the Details form failed validation — its error fields
                 // live on the Details pane (and we let the Billing tab's own
                 // validation errors surface on the Billing pane instead).
-                @if ($errors->hasAny(['customer_id', 'product_id', 'server_id', 'domain', 'host_name', 'notes']))
+                @if ($errors->hasAny(['customer_id', 'product_id', 'server_id', 'host_domain', 'notes']))
                 var detailsTab = document.querySelector('[data-bs-target="#details"]');
                 if (detailsTab) detailsTab.click();
                 @else

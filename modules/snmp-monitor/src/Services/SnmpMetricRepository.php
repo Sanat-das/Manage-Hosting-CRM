@@ -156,11 +156,11 @@ final class SnmpMetricRepository
                 $search = trim((string) $filters['q']);
                 $like = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\%', '\_'], $search).'%';
                 $query->where(function ($inner) use ($like): void {
-                    // host_name is what the listing actually displays, so it
+                    // host_domain is what the listing actually displays, so it
                     // has to be searchable or the filter misses the value the
                     // operator can see on screen.
                     $inner->where('t.host', 'like', $like)
-                        ->orWhere('ha.host_name', 'like', $like)
+                        ->orWhere('ha.host_domain', 'like', $like)
                         ->orWhere('ha.username', 'like', $like);
                 });
             });
@@ -181,7 +181,7 @@ final class SnmpMetricRepository
             ->orderBy('ha.username')
             ->orderBy('t.host')
             ->when($perPage > 0, fn ($query) => $query->forPage(max(1, $page), $perPage))
-            ->get(['t.*', 'ha.username as account_username', 'ha.host_name as account_host_name', 'p.name as product_name']);
+            ->get(['t.*', 'ha.username as account_username', 'ha.host_domain as account_host_name', 'p.name as product_name']);
 
         return [
             'rows' => $this->mergeLatest($rows),
@@ -231,7 +231,7 @@ final class SnmpMetricRepository
         $all = $base
             ->orderBy('ha.username')
             ->orderBy('t.host')
-            ->get(['t.*', 'ha.username as account_username', 'ha.host_name as account_host_name', 'p.name as product_name']);
+            ->get(['t.*', 'ha.username as account_username', 'ha.host_domain as account_host_name', 'p.name as product_name']);
 
         $allIds = $all->map(fn ($row) => (int) $row->id)->all();
         $allMetrics = $this->latestSampleMetrics($allIds);

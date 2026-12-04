@@ -30,7 +30,7 @@
                     <tr>
                         <td>{{ $a->customer?->full_name ?? '—' }}</td>
                         <td>{{ $a->product?->name ?? '—' }}</td>
-                        <td>{{ $a->domain ?? '—' }}</td>
+                        <td>{{ $a->host_domain ?? '—' }}</td>
                         <td class="text-muted">{{ $a->server?->name ?? '—' }}</td>
                         <td>
                             <x-adminlte.partials.status-badge :status="$a->status" />

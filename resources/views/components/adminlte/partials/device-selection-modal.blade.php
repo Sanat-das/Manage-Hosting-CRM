@@ -37,13 +37,6 @@
 --}}
 <div class="mh-device-selection" data-device-selection data-device-selection-id="{{ $id }}">
     <style>
-        #{{ $id }} [data-device-results] :focus-visible,
-        #{{ $id }} [data-device-search]:focus-visible,
-        #{{ $id }} select:focus-visible,
-        #{{ $id }} button:focus-visible {
-            outline: 2px solid var(--color-focus-ring);
-            outline-offset: 2px;
-        }
         #{{ $id }} [data-device-results] { color: var(--color-text); }
         @media (prefers-reduced-motion: reduce) {
             #{{ $id }} *, #{{ $id }} *::before, #{{ $id }} *::after {

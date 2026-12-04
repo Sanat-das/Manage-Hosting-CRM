@@ -12,7 +12,7 @@
     <x-ui.page-header title="Configure Upgrade" :breadcrumbs="[
         ['label' => __('adminlte.home'), 'url' => url('/')],
         ['label' => 'Products/Services', 'url' => route('client.hosting.index')],
-        ['label' => $order->hostingAccount?->host_name ?? ('Order ' . $order->order_no), 'url' => $backUrl],
+        ['label' => $order->hostingAccount?->host_domain ?? ('Order ' . $order->order_no), 'url' => $backUrl],
         ['label' => 'Upgrade/Downgrade', 'url' => route('client.hosting.upgrade', $order)],
         ['label' => 'Configure', 'active' => true],
     ]" />

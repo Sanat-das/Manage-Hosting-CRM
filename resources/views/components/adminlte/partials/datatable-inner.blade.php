@@ -125,7 +125,7 @@
                data-grid-resizable
                data-grid-key="{{ $gridKey }}"
                @if($stickyHeader) data-sticky-header="true" @endif
-               @if($hasColumnToggle) data-grid-column-toggle="true" @endif
+               @if($hasColumnToggle) data-grid-column-toggle="true" @else data-grid-column-toggle="false" @endif
                @if($showCheckboxes) data-grid-bulk="true" @endif>
             <thead>
                 <tr>

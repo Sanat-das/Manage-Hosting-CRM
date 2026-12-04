@@ -14,7 +14,7 @@
     'gridKey' => null,
     'stickyHeader' => false,
     'showCheckboxes' => false,
-    'columnToggle' => false,
+    'columnToggle' => true,
     'exportUrl' => null,
     'exportLabel' => 'Export CSV',
     'loading' => false,

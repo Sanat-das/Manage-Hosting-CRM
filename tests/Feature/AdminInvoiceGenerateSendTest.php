@@ -25,9 +25,11 @@ use Tests\TestCase;
  *    invoice (e.g. the sent add-on attach invoice) blocks generation until it
  *    is voided or cancelled;
  *  - cancelled/terminated orders cannot be invoiced;
- *  - sending emails the customer from the invoice_created template and flips
- *    a draft to sent only once the email actually dispatched; paid, void and
- *    cancelled invoices can never be emailed.
+ *  - sending emails the customer from the payment_received template for paid
+ *    invoices and invoice_created for every other status; a draft flips to
+ *    sent only once the email actually dispatched; re-sending a paid invoice
+ *    does not change its status; void, cancelled and refunded invoices cannot
+ *    be emailed.
  */
 class AdminInvoiceGenerateSendTest extends TestCase
 {
@@ -267,9 +269,9 @@ class AdminInvoiceGenerateSendTest extends TestCase
         $this->assertSame(1, \DB::table('emails')->count());
     }
 
-    public function test_send_invoice_rejected_for_paid_invoice(): void
+    public function test_send_invoice_allowed_for_paid_invoice(): void
     {
-        $this->makeTemplate('invoice_created', 'Invoice', 'Invoice body');
+        $this->makeTemplate('payment_received', 'Payment received', 'Payment received body');
 
         $admin = $this->adminUser();
         $customer = $this->makeCustomer();
@@ -279,13 +281,71 @@ class AdminInvoiceGenerateSendTest extends TestCase
             'amount' => 100.00,
             'total' => 100.00,
             'status' => Invoice::STATUS_PAID,
-            'paid_at' => now(),
+            'paid_at' => now()->subDay()->startOfSecond(),
+            'paid_amount' => 100.00,
             'due_date' => now()->addDays(7),
         ]);
 
+        $originalPaidAt = $invoice->fresh()->paid_at->toDateTimeString();
+
         $response = $this->actingAs($admin)->post(route('admin.invoices.send', $invoice));
 
+        $response->assertRedirect(route('admin.invoices.show', $invoice));
+        $response->assertSessionHasNoErrors('send');
+
+        $this->assertSame(1, \DB::table('emails')->count());
+        $this->assertDatabaseHas('emails', [
+            'to_email' => $customer->user->email,
+            'template_name' => 'payment_received',
+            'status' => 'sent',
+        ]);
+
+        $invoice->refresh();
+        $this->assertSame(Invoice::STATUS_PAID, $invoice->status);
+        $this->assertSame($originalPaidAt, $invoice->paid_at->toDateTimeString());
+    }
+
+    public function test_send_invoice_allowed_after_recording_payment(): void
+    {
+        $admin = $this->adminUser();
+
+        $paymentsCreate = Permission::firstOrCreate(['name' => 'payments.create'], ['label' => 'Create Payments']);
+        Role::firstOrCreate(['name' => 'admin'], ['label' => 'Administrator'])->permissions()->syncWithoutDetaching([$paymentsCreate->id]);
+
+        $customer = $this->makeCustomer();
+        $invoice = Invoice::create([
+            'customer_id' => $customer->id,
+            'invoice_no' => 'INV-1005',
+            'amount' => 100.00,
+            'total' => 100.00,
+            'status' => Invoice::STATUS_SENT,
+            'due_date' => now()->addDays(7),
+        ]);
+
+        // No receipt template yet: the paid listener cannot emit an email.
+        $this->actingAs($admin)->post(route('admin.invoices.payment', $invoice), [
+            'amount' => 100,
+            'method' => 'bank_transfer',
+        ]);
+
+        $this->assertSame(Invoice::STATUS_PAID, $invoice->fresh()->status);
         $this->assertSame(0, \DB::table('emails')->count());
-        $response->assertSessionHasErrors('send');
+
+        // Activate it only after payment so the manual send is the sole email.
+        $this->makeTemplate('payment_received', 'Payment received', 'Payment received body');
+
+        $response = $this->actingAs($admin)->post(route('admin.invoices.send', $invoice));
+
+        $response->assertRedirect(route('admin.invoices.show', $invoice));
+        $response->assertSessionHasNoErrors('send');
+
+        $this->assertSame(1, \DB::table('emails')->count());
+        $this->assertDatabaseHas('emails', [
+            'to_email' => $customer->user->email,
+            'template_name' => 'payment_received',
+            'status' => 'sent',
+        ]);
+
+        $this->assertSame(Invoice::STATUS_PAID, $invoice->fresh()->status);
     }
 }

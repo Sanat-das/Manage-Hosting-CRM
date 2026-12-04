@@ -241,8 +241,8 @@
                                     <a href="{{ route('admin.hosting.show', $order->hostingAccount) }}" class="text-decoration-none">
                                         <strong>{{ $order->hostingAccount->username }}</strong>
                                     </a>
-                                    @if ($order->hostingAccount->domain)
-                                        <div class="text-muted small">{{ $order->hostingAccount->domain }}</div>
+                                    @if ($order->hostingAccount->host_domain)
+                                        <div class="text-muted small">{{ $order->hostingAccount->host_domain }}</div>
                                     @endif
                                 </div>
                                 <x-adminlte.partials.status-badge :status="$order->hostingAccount->status" />

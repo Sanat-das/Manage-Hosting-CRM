@@ -324,8 +324,8 @@ class CustomerController extends Controller
             ->with(['product', 'server', 'ipAddresses.subnet', 'order.items', 'order.statusHistory', 'order.domain'])
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($q) use ($search) {
-                    $q->where('domain', 'like', "%{$search}%")
-                        ->orWhere('host_name', 'like', "%{$search}%")
+                    $q->where('host_domain', 'like', "%{$search}%")
+                        ->orWhere('host_domain', 'like', "%{$search}%")
                         ->orWhere('id', 'like', "%{$search}%")
                         ->orWhereHas('product', fn ($p) => $p->where('name', 'like', "%{$search}%"))
                         ->orWhereHas('server', fn ($s) => $s->where('name', 'like', "%{$search}%"));
@@ -336,7 +336,7 @@ class CustomerController extends Controller
                 'id' => 'id',
                 'product' => 'product.name',
                 'server' => 'server.name',
-                'domain' => fn ($q, $value) => $q->where('domain', 'like', "%{$value}%"),
+                'host_domain' => fn ($q, $value) => $q->where('host_domain', 'like', "%{$value}%"),
                 'status' => ['status', '='],
             ])
             ->gridSort([
@@ -554,13 +554,13 @@ class CustomerController extends Controller
 
         switch ($tab) {
             case 'hosting':
-                $headers = ['Service #', 'Product', 'Server', 'IP addresses', 'Domain', 'Cycle', 'Amount', 'Next billing', 'Status'];
+                $headers = ['Service #', 'Product', 'Server', 'IP addresses', 'Host/Domain', 'Cycle', 'Amount', 'Next billing', 'Status'];
                 $query = $customer->hostingAccounts()
                     ->with(['product', 'server', 'ipAddresses', 'order.items', 'order.domain'])
                     ->when($search !== '', function ($q) use ($search) {
                         $q->where(function ($w) use ($search) {
-                            $w->where('domain', 'like', "%{$search}%")
-                                ->orWhere('host_name', 'like', "%{$search}%")
+                            $w->where('host_domain', 'like', "%{$search}%")
+                                ->orWhere('host_domain', 'like', "%{$search}%")
                                 ->orWhere('id', 'like', "%{$search}%")
                                 ->orWhereHas('product', fn ($p) => $p->where('name', 'like', "%{$search}%"))
                                 ->orWhereHas('server', fn ($s) => $s->where('name', 'like', "%{$search}%"));
@@ -583,7 +583,7 @@ class CustomerController extends Controller
                             $cycle = $serviceItem?->billing_cycle ?? $serviceOrder?->billing_cycle ?? $account->product?->billing_cycle;
                             $amount = $serviceItem?->total ?? $serviceOrder?->total;
                             $nextBilling = $serviceItem?->next_billing_date ?? $serviceOrder?->next_billing_date ?? $account->next_due_date;
-                            $domainName = $account->domain ?? $serviceItem?->domain_name ?? $serviceOrder?->domain_name ?? $serviceOrder?->domain?->name;
+                            $domainName = $account->host_domain ?? $serviceItem?->domain_name ?? $serviceOrder?->domain_name ?? $serviceOrder?->domain?->name;
                             $ips = $account->ipAddresses->pluck('ip_address')->implode(', ');
 
                             fputcsv($handle, [

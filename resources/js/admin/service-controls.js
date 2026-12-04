@@ -27,7 +27,7 @@ const CREDS_AUTOHIDE_MS = 5000
 const MASKED_PASSWORD = '••••••••'
 const RUNNING_REASON = 'An action is already running — please wait.'
 const NO_CREDENTIALS_REASON = 'No Administrator credentials are stored for this VM.'
-const CONFIRM_MISMATCH = 'Does not match — type the host name exactly as shown, or cancel.'
+const CONFIRM_MISMATCH = 'Does not match — type the Host/Domain exactly as shown, or cancel.'
 const COPIED_LABEL = 'Copied!'
 const WORKING_LABEL = 'Working…'
 const GENERIC_FAILURE = 'Failed to load credentials.'
@@ -96,9 +96,9 @@ export function vmStateLabel(vm) {
 }
 
 /**
- * Exact host-name match used to arm a typed confirmation.
+ * Exact Host/Domain match used to arm a typed confirmation.
  * @param {string} value What the operator typed.
- * @param {string} expected Host name the controller validates against.
+ * @param {string} expected Host/Domain the controller validates against.
  * @returns {boolean}
  */
 export function isConfirmMatch(value, expected) {

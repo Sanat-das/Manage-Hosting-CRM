@@ -408,19 +408,24 @@ class InvoiceController extends Controller
     /**
      * Email the invoice to the customer from the invoice page.
      *
+     * A paid invoice is emailed with the payment_received receipt template
+     * (which attaches the PDF); every other sendable status uses invoice_created.
      * A draft invoice is flipped to 'sent' so the status reflects that the
      * customer has been notified; re-sending an already-sent/overdue invoice
-     * emails again without changing its status. Paid, void and cancelled
-     * invoices cannot be emailed, mirroring the storePayment guard.
+     * emails again without changing its status. Re-sending a paid invoice does
+     * not change its status; void, cancelled and refunded invoices cannot be
+     * emailed.
      */
     public function send(Invoice $invoice): RedirectResponse
     {
-        if (in_array($invoice->status, [Invoice::STATUS_PAID, Invoice::STATUS_VOID, Invoice::STATUS_CANCELLED, Invoice::STATUS_REFUNDED], true)) {
-            return back()->withErrors(['send' => 'A paid, void or cancelled invoice cannot be emailed.']);
+        if (in_array($invoice->status, [Invoice::STATUS_VOID, Invoice::STATUS_CANCELLED, Invoice::STATUS_REFUNDED], true)) {
+            return back()->withErrors(['send' => 'A void, cancelled or refunded invoice cannot be emailed.']);
         }
 
-        if (! $this->invoiceEmails->send($invoice, bypassMatrix: true)) {
-            return back()->withErrors(['send' => 'Invoice email skipped: no active "invoice_created" template or no customer email on file.']);
+        $templateName = $invoice->status === Invoice::STATUS_PAID ? 'payment_received' : 'invoice_created';
+
+        if (! $this->invoiceEmails->send($invoice, $templateName, bypassMatrix: true)) {
+            return back()->withErrors(['send' => 'Invoice email skipped: no active "'.$templateName.'" template or no customer email on file.']);
         }
 
         // Status only flips once the email was actually dispatched, so a

@@ -23,7 +23,7 @@ class UsageSyncCommand extends Command
         foreach ($accounts as $account) {
             // TODO: Session 5 — actual cPanel/panel API integration
             // For now, just log
-            $this->line("  📊 {$account->domain} — disk: {$account->disk_used}/{$account->disk_quota} MB, bw: {$account->bandwidth_used}/{$account->bandwidth_quota} MB");
+            $this->line("  📊 {$account->host_domain} — disk: {$account->disk_used}/{$account->disk_quota} MB, bw: {$account->bandwidth_used}/{$account->bandwidth_quota} MB");
         }
 
         $this->info('Usage sync complete (stub — panel API not yet integrated).');

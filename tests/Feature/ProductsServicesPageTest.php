@@ -43,8 +43,8 @@ class ProductsServicesPageTest extends TestCase
             ->assertOk()
             ->assertSee('Hosting & Services')
             ->assertSee('All Hosting Services')
-            ->assertSee('Billing Cycle')
-            ->assertSee('Recurring Amount')
+            ->assertSee('Billing')
+            ->assertSee('Amount')
             ->assertSee('Next Due Date');
     }
 
@@ -55,8 +55,7 @@ class ProductsServicesPageTest extends TestCase
         $this->actingAsAdmin()
             ->get(route('admin.hosting.index'))
             ->assertOk()
-            ->assertSee($account->host_name)
-            ->assertSee($account->domain);
+            ->assertSee($account->host_domain);
     }
 
     public function test_hosting_package_listing_uses_is_hosting_group_filter(): void
@@ -145,6 +144,7 @@ class ProductsServicesPageTest extends TestCase
             'customer_id' => $customer->id,
             'product_id' => $product->id,
             'host_name' => 'host-testacct1',
+            'host_domain' => 'host-testacct1',
             'domain' => 'example.com',
             'status' => 'active',
         ]);

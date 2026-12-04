@@ -44,7 +44,6 @@
         :status-options="array_map(fn ($card) => $card['label'], $statusCards)"
         :status-value="$status ?? ''"
         :sticky-header="true"
-        :column-toggle="true"
         :columns="[
             ['label' => 'Service', 'sort' => 'id'],
             ['label' => 'Product', 'sort' => 'product'],
@@ -68,7 +67,7 @@
                         $cycle = $info['cycle'] ?? $serviceOrder?->billing_cycle ?? $account->product?->billing_cycle;
                         $amount = $info['amount'] ?? null;
                         $nextBilling = $info['next_billing_date'] ?? $serviceOrder?->next_billing_date ?? $account->next_due_date;
-                        $domainName = $account->domain ?? $serviceItem?->domain_name ?? $serviceOrder?->domain_name;
+                        $domainName = $account->host_domain ?? $serviceItem?->domain_name ?? $serviceOrder?->domain_name;
                         $domainModel = $domainName ? $customerDomains->firstWhere('name', $domainName) : null;
                         $cycleInvoice = $serviceInvoiceByAccount[(int) $account->id] ?? null;
                     @endphp

@@ -20,7 +20,7 @@
         :status-options="['active' => 'Active', 'inactive' => 'Inactive', 'suspended' => 'Suspended']"
         :status-value="$status"
         :columns="[
-            ['label' => '#', 'sort' => 'id'],
+            ['label' => 'ID', 'sort' => 'id'],
             ['label' => 'Name', 'sort' => 'name'],
             ['label' => 'Email', 'sort' => 'email'],
             ['label' => 'Company', 'sort' => 'company'],

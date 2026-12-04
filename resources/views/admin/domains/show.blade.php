@@ -278,10 +278,10 @@
                             <div class="border rounded p-3 d-flex justify-content-between align-items-center">
                                 <div>
                                     <a href="{{ route('admin.hosting.show', $relatedHosting) }}" class="text-decoration-none">
-                                        <strong>#{{ $relatedHosting->id }} — {{ $relatedHosting->host_name }}</strong>
+                                        <strong>#{{ $relatedHosting->id }} — {{ $relatedHosting->host_domain }}</strong>
                                     </a>
-                                    @if ($relatedHosting->domain)
-                                        <div class="text-muted small">{{ $relatedHosting->domain }}</div>
+                                    @if ($relatedHosting->host_domain)
+                                        <div class="text-muted small">{{ $relatedHosting->host_domain }}</div>
                                     @endif
                                 </div>
                                 <x-adminlte.partials.status-badge :status="$relatedHosting->status" />

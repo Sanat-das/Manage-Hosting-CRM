@@ -288,9 +288,9 @@
                                                 @forelse ($hostingList as $account)
                                                     <tr>
                                                         <td>
-                                                            <a href="{{ route('admin.hosting.show', $account) }}"><strong>{{ $account->username ?: $account->host_name }}</strong></a>
-                                                            @if ($account->domain)
-                                                                <div class="text-muted small">{{ $account->domain }}</div>
+                                                            <a href="{{ route('admin.hosting.show', $account) }}"><strong>{{ $account->host_domain }}</strong></a>
+                                                            @if ($account->host_domain)
+                                                                <div class="text-muted small">{{ $account->host_domain }}</div>
                                                             @endif
                                                         </td>
                                                         <td class="text-muted">{{ $account->customer?->full_name ?? '—' }}</td>

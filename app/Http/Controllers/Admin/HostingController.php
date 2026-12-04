@@ -73,9 +73,6 @@ class HostingController extends Controller
 {
     private const PER_PAGE = 20;
 
-    /** Reference domain-name pattern (Modules\Hosting\Domain\HostingAccount). */
-    private const DOMAIN_PATTERN = '/^[a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?(\.[a-zA-Z]{2,})+$/';
-
     /** Cap on the "choose specific IP" list so the edit page stays fast on large pools. */
     private const AVAILABLE_IP_LIMIT = 100;
 
@@ -100,8 +97,7 @@ class HostingController extends Controller
             ->with(['customer.user:id,email,first_name,last_name', 'product:id,name,billing_cycle,price', 'product.group:id,name', 'product.pricing', 'product.moduleLinks', 'server:id,name,ip_address', 'ipAddresses:id,assigned_to_type,assigned_to_id,ip_address,type', 'order:id,next_billing_date,billing_cycle'])
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($q) use ($search) {
-                    $q->where('domain', 'like', "%{$search}%")
-                        ->orWhere('host_name', 'like', "%{$search}%")
+                    $q->orWhere('host_domain', 'like', "%{$search}%")
                         ->orWhere('id', 'like', "%{$search}%")
                         ->orWhereHas('customer.user', function ($u) use ($search) {
                             $u->where('first_name', 'like', "%{$search}%")
@@ -123,10 +119,9 @@ class HostingController extends Controller
             })
             ->gridSort([
                 'id' => 'id',
-                'host_name' => 'host_name',
+                'host_domain' => 'host_domain',
                 'customer' => fn (Builder $q, string $dir) => $q->orderBy(Customer::select('company')->whereColumn('customers.id', 'hosting_accounts.customer_id'), $dir),
                 'package' => 'product.name',
-                'domain' => 'domain',
                 'billing_cycle' => fn (Builder $q, string $dir) => $q->orderBy(Product::select('billing_cycle')->whereColumn('products.id', 'hosting_accounts.product_id'), $dir),
                 'amount' => fn (Builder $q, string $dir) => $q->orderBy(Product::select('price')->whereColumn('products.id', 'hosting_accounts.product_id'), $dir),
                 'due_date' => fn (Builder $q, string $dir) => $q->orderByRaw("COALESCE(next_due_date, (SELECT next_billing_date FROM orders WHERE orders.id = hosting_accounts.order_id)) {$dir}"),
@@ -156,9 +151,11 @@ class HostingController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $validated = $request->validate(
-            $this->rules(customerId: (int) $request->input('customer_id'))
-        );
+        if ($request->has('host_domain')) {
+            $request->merge(['host_domain' => trim((string) $request->input('host_domain', ''))]);
+        }
+
+        $validated = $request->validate($this->rules());
 
         try {
             $account = DB::transaction(function () use ($validated, $request) {
@@ -172,8 +169,7 @@ class HostingController extends Controller
                     'product_id' => $validated['product_id'],
                     'server_id' => $validated['server_id'] ?? null,
                     'username' => $username,
-                    'domain' => $validated['domain'] ?? null,
-                    'host_name' => $validated['host_name'] ?? null,
+                    'host_domain' => $validated['host_domain'] ?? null,
                     'username_prefix' => $validated['username_prefix'] ?? null,
                     'status' => HostingService::STATUS_PENDING,
                 ]);
@@ -254,11 +250,11 @@ class HostingController extends Controller
             );
         }
 
-        if ($hostingAccount->domain) {
+        if ($hostingAccount->host_domain) {
             $sslCerts = $sslCerts->concat(
                 SslCertificate::query()
                     ->where('customer_id', $hostingAccount->customer_id)
-                    ->where('domain_name', $hostingAccount->domain)
+                    ->where('domain_name', $hostingAccount->host_domain)
                     ->get()
             );
         }
@@ -534,12 +530,16 @@ class HostingController extends Controller
 
     public function update(Request $request, HostingAccount $hostingAccount): RedirectResponse
     {
+        if ($request->has('host_domain')) {
+            $request->merge(['host_domain' => trim((string) $request->input('host_domain', ''))]);
+        }
+
         $validated = $request->validate(
-            $this->rules($hostingAccount, (int) $request->input('customer_id', $hostingAccount->customer_id))
+            $this->rules()
             + ['status' => ['sometimes', Rule::in(HostingService::STATUSES)]]
         );
 
-        $originalHostName = $hostingAccount->getRawOriginal('host_name') ?? $hostingAccount->getOriginal('host_name');
+        $originalHostDomain = $hostingAccount->getRawOriginal('host_domain') ?? $hostingAccount->getOriginal('host_domain');
 
         try {
             DB::transaction(function () use ($hostingAccount, $validated, $request) {
@@ -558,7 +558,7 @@ class HostingController extends Controller
 
         $redirect = redirect()->route('admin.hosting.show', $hostingAccount);
 
-        $renameOutcome = $this->syncModuleRenameOnHostNameChange($hostingAccount, $originalHostName);
+        $renameOutcome = $this->syncModuleRenameOnHostDomainChange($hostingAccount, $originalHostDomain);
 
         if ($renameOutcome === null) {
             return $redirect->with('success', "Product/Service #{$hostingAccount->id} updated.");
@@ -571,7 +571,7 @@ class HostingController extends Controller
             );
         }
 
-        // The account keeps the new host_name (the VM GUID linkage makes that
+        // The account keeps the new host_domain (the VM GUID linkage makes that
         // safe) — the failed rename is surfaced loudly next to the success.
         return $redirect
             ->with('success', "Product/Service #{$hostingAccount->id} updated.")
@@ -592,21 +592,21 @@ class HostingController extends Controller
 
     /**
      * Rename the VM on the host after the admin changed the hosting
-     * account's host_name — for every enabled product-module link whose
+     * account's host_domain — for every enabled product-module link whose
      * driver exposes rename().
      *
      * Returns null when there is nothing to do (name unchanged, no enabled
      * link with rename support, or no mirrored ServiceInstance/PanelAccount —
-     * a host_name change on a non-provisioned service still saves cleanly).
+     * a host_domain change on a non-provisioned service still saves cleanly).
      * Otherwise returns ['success' => bool, 'old'/'new'/'message'] and records
      * one `update` provisioning event (action=rename) per renamed module.
      *
      * @return array{success:bool,old:string,new:string,message:string}|null
      */
-    private function syncModuleRenameOnHostNameChange(HostingAccount $hostingAccount, mixed $originalHostName): ?array
+    private function syncModuleRenameOnHostDomainChange(HostingAccount $hostingAccount, mixed $originalHostDomain): ?array
     {
-        $old = trim((string) ($originalHostName ?? ''));
-        $newRaw = $hostingAccount->getAttributes()['host_name'] ?? null;
+        $old = trim((string) ($originalHostDomain ?? ''));
+        $newRaw = $hostingAccount->getAttributes()['host_domain'] ?? null;
         $new = trim((string) ($newRaw ?? ''));
 
         if ($old === '' || $new === '' || $old === $new) {
@@ -1085,7 +1085,7 @@ class HostingController extends Controller
      * every outcome is audited.
      *
      * Production guards: Restart and Delete require typing the account's
-     * host_name (typed confirmation, not a single click); Delete refuses a
+     * host_domain (typed confirmation, not a single click); Delete refuses a
      * Running VM (stop first — never stop-and-delete in one click); the
      * power actions are state-checked on the host (no blind -Force).
      */
@@ -1217,7 +1217,7 @@ class HostingController extends Controller
         // The VM is named after the product's hostname so host and record
         // agree (HyperV::createRemote reads host_name first).
         if ($validated['action'] === 'create') {
-            $config['host_name'] = (string) $hostingAccount->host_name;
+            $config['host_name'] = (string) $hostingAccount->host_domain;
         }
 
         // Hyper-V power verbs + legacy billing verbs (kept for other modules
@@ -1248,9 +1248,9 @@ class HostingController extends Controller
         }
 
         // Typed confirmation for disruptive actions: the operator must type
-        // the visible host_name, not just click through a dialog.
+        // the visible host_domain, not just click through a dialog.
         if (in_array($validated['action'], ['restart', 'delete'], true)) {
-            $expected = (string) $hostingAccount->host_name;
+            $expected = (string) $hostingAccount->host_domain;
             if (trim((string) ($validated['confirm'] ?? '')) !== $expected) {
                 $msg = "Type '{$expected}' to confirm {$validated['action']}. Action cancelled — nothing was touched.";
                 if ($request->expectsJson() || $request->ajax()) {
@@ -1408,9 +1408,9 @@ class HostingController extends Controller
         }
 
         // Typed confirmation for disruptive actions: the operator must type
-        // the visible host_name, not just click through a dialog.
+        // the visible host_domain, not just click through a dialog.
         if (in_array($action, ['restart', 'delete'], true)) {
-            $expected = (string) $hostingAccount->host_name;
+            $expected = (string) $hostingAccount->host_domain;
             if (trim((string) ($validated['confirm'] ?? '')) !== $expected) {
                 $msg = "Type '{$expected}' to confirm {$action}. Action cancelled — nothing was touched.";
                 if ($wantsJson) {
@@ -2164,31 +2164,20 @@ class HostingController extends Controller
     }
 
     /**
-     * Validation rules. The domain must be unique per customer (reference
-     * findByDomainAndCustomer business rule). $customerId is required for the
-     * scoped uniqueness check.
+     * Validation rules. `host_domain` identifies a product on hosting_accounts;
+     * it is not unique — the same value may be used by multiple products — and
+     * is auto-generated when blank.
      */
-    private function rules(?HostingAccount $account = null, int $customerId = 0): array
+    private function rules(): array
     {
-        $ignore = $account?->id;
-
-        $domainRules = ['nullable', 'string', 'max:255', 'regex:'.self::DOMAIN_PATTERN];
-
-        if ($customerId > 0) {
-            $domainRules[] = Rule::unique('hosting_accounts', 'domain')
-                ->where(fn ($q) => $q->where('customer_id', $customerId))
-                ->ignore($ignore);
-        }
-
         return [
             'customer_id' => ['required', 'integer', 'exists:customers,id'],
             'product_id' => ['required', 'integer', 'exists:products,id'],
             'server_id' => ['nullable', 'integer', 'exists:servers,id'],
             // username is legacy/module-managed — optional, no longer required or unique enforced
             'username' => ['nullable', 'string', 'max:100'],
-            'domain' => $domainRules,
-            // host_name is the product's identifier across the app — globally unique, auto-generated when blank
-            'host_name' => ['nullable', 'string', 'max:255', Rule::unique('hosting_accounts', 'host_name')->ignore($ignore)],
+            // host_domain is the product's identifier across the app — not unique; the same value may be used by multiple products; auto-generated when blank
+            'host_domain' => ['nullable', 'string', 'max:255', 'not_regex:/\s/', 'regex:'.HostingAccount::HOST_OR_DOMAIN_PATTERN],
             'username_prefix' => ['nullable', 'string', 'max:50'],
             'notes' => ['nullable', 'string', 'max:5000'],
         ];

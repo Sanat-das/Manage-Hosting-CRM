@@ -37,7 +37,7 @@
                     <tbody>
                         @forelse($renewals->hostingRenewals as $account)
                             <tr>
-                                <td class="py-2 fw-semibold">{{ $account->host_name ?: ($account->domain ?: \App\Models\HostingAccount::fallbackHostName($account->id)) }}</td>
+                                <td class="py-2 fw-semibold">{{ $account->host_domain ?: \App\Models\HostingAccount::fallbackHostName($account->id) }}</td>
                                 <td class="py-2" style="max-width: 10rem; overflow-wrap: anywhere;">{{ $account->customer?->full_name ?? '—' }}</td>
                                 <td class="py-2 text-end">
                                     <span class="{{ $account->next_due_date && $account->next_due_date->diffInDays(now()) <= 7 ? 'text-danger fw-semibold' : '' }}">{{ $account->next_due_date?->format('M j, Y') ?? '—' }}</span>

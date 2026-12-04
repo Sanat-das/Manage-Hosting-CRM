@@ -64,7 +64,17 @@ body {
     text-rendering: optimizeLegibility;
 }
 
-:is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+/* Links read as links through colour and underline, not weight. Applies
+   globally: table links and any <strong>/<b> nested in an anchor. */
+a strong,
+a b,
+strong a,
+b a,
+.table-link {
+    font-weight: var(--font-weight-regular);
+}
+
+:is(a, button, summary, [tabindex]):not(input, select, textarea):focus-visible {
     outline: 2px solid var(--color-focus-ring);
     outline-offset: 2px;
     box-shadow: var(--ui-focus-ring);
@@ -199,12 +209,17 @@ body {
     opacity: 1;
 }
 
+/* Bootstrap's compiled `.form-control:focus` / `.form-select:focus` repaints a
+   blue `border-color:#86b7fe` and `0 0 0 .25rem #0d6efd40` glow. This file loads
+   last, so neutralise those focus-only declarations here; the resting border,
+   background and every non-focus state stay exactly as they were. */
 .form-control:focus,
 .form-select:focus {
     color: var(--color-text);
     background-color: var(--color-surface);
-    border-color: var(--color-primary);
-    box-shadow: var(--ui-focus-ring);
+    border-color: var(--color-border-strong);
+    box-shadow: none;
+    outline: 0;
 }
 
 .form-control:disabled,
@@ -235,9 +250,16 @@ body {
     border-color: var(--bs-primary);
 }
 
+/* Same Bootstrap compensation for checkboxes/radios: their compiled `:focus`
+   sets `#86b7fe` and a blue glow. A checked control keeps its primary border. */
 .form-check-input:focus {
-    border-color: var(--color-primary);
-    box-shadow: var(--ui-focus-ring);
+    border-color: var(--color-border-strong);
+    box-shadow: none;
+    outline: 0;
+}
+
+.form-check-input:checked:focus {
+    border-color: var(--bs-primary);
 }
 
 .input-group-text {
@@ -894,4 +916,15 @@ body {
         box-shadow: none !important;
         border-color: var(--color-border-strong) !important;
     }
+}
+
+.app-header,
+.app-sidebar .sidebar-brand {
+    height: 3.5rem;
+    min-height: 3.5rem;
+    box-sizing: border-box;
+    border-bottom: 1px solid var(--color-border);
+}
+.app-sidebar .sidebar-brand .brand-link {
+    border-bottom: 0;
 }
