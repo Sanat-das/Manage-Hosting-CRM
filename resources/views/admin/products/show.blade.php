@@ -114,6 +114,10 @@
                                         @endif
                                     </td>
                                 </tr>
+                                <tr>
+                                    <th class="text-muted">Type</th>
+                                    <td>{{ $product->product_type ? ($productTypes[$product->product_type] ?? ucwords(str_replace('_', ' ', $product->product_type))) : '—' }}</td>
+                                </tr>
                             </tbody>
                         </table>
                     </div>

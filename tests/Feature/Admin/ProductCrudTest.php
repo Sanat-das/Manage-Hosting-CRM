@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Models\Customer;
+use App\Models\HostingAccount;
 use App\Models\Order;
 use App\Models\Permission;
 use App\Models\Product;
@@ -72,6 +74,7 @@ class ProductCrudTest extends TestCase
             'billing_cycle' => 'monthly',
             'payment_type' => 'recurring',
             'provisioning_module' => 'manual',
+            'product_type' => 'shared_hosting',
             'status' => 'active',
             'gst_type' => 'standard',
             'quantity_behaviour' => 'multiple_services',
@@ -125,6 +128,7 @@ class ProductCrudTest extends TestCase
 
         $this->assertSame('monthly', $product->billing_cycle);
         $this->assertSame('recurring', $product->payment_type);
+        $this->assertSame('shared_hosting', $product->product_type);
         $this->assertSame(5, $product->sort_order);
 
         // The legacy price / setup_fee columns mirror the default cycle.
@@ -416,6 +420,29 @@ class ProductCrudTest extends TestCase
                 'show_in_order' => 0,
             ]);
         }
+    }
+
+    public function test_destroy_archives_product_with_hosting_accounts(): void
+    {
+        $this->actingAsAdmin();
+        $product = $this->makeProduct(['name' => 'Hosted Product']);
+        $customer = Customer::create(['user_id' => User::factory()->create()->id, 'status' => 'active']);
+
+        HostingAccount::create([
+            'customer_id' => $customer->id,
+            'product_id' => $product->id,
+            'host_domain' => 'hosted.example.test',
+            'status' => 'active',
+        ]);
+
+        $this->from(route('admin.products.index'))
+            ->delete(route('admin.products.destroy', $product))
+            ->assertRedirect(route('admin.products.index'))
+            ->assertSessionHas('success');
+
+        // The account outlives the product row, so the product is archived.
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'status' => 'inactive']);
+        $this->assertDatabaseHas('hosting_accounts', ['product_id' => $product->id]);
     }
 
     public function test_destroy_requires_the_delete_permission(): void

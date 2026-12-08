@@ -7,6 +7,7 @@ namespace App\Console\Commands;
 use App\Models\HostingAccount;
 use App\Models\Order;
 use App\Models\ProvisioningEvent;
+use App\Models\ServiceInstance;
 use App\Services\OrderService;
 use App\Services\Provisioning\ProvisioningEventRecorder;
 use App\Support\Logging\AppLog;
@@ -213,7 +214,24 @@ final class ReconcileProvisioningOperationsCommand extends Command
         }
 
         if ($accountId === null) {
-            return true;
+            // The hosting account is only created on the final activation hop,
+            // so a build in flight has a running event linked by service
+            // instance instead. Only a genuinely eventless order is stranded.
+            try {
+                $serviceIds = ServiceInstance::query()->where('order_id', $order->id)->pluck('id');
+
+                if ($serviceIds->isEmpty()) {
+                    return true;
+                }
+
+                return ! ProvisioningEvent::query()
+                    ->where('status', 'running')
+                    ->whereIn('service_instance_id', $serviceIds)
+                    ->when($ignoreEventIds !== [], fn ($query) => $query->whereNotIn('id', $ignoreEventIds))
+                    ->exists();
+            } catch (Throwable) {
+                return false;
+            }
         }
 
         try {

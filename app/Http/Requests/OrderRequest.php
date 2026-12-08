@@ -101,7 +101,7 @@ class OrderRequest extends FormRequest
             // against): ≥2 labels, labels of a–z0–9–, ≤253 chars.
             'lines.*.domain_name' => ['nullable', 'string', 'max:253', 'regex:/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/i'],
             'lines.*.addons' => ['sometimes', 'array', 'max:20'],
-            'lines.*.addons.*.addon_id' => ['required', 'integer', 'exists:product_addons,id'],
+            'lines.*.addons.*.addon_id' => ['required', 'integer', 'distinct', 'exists:product_addons,id'],
             'lines.*.addons.*.quantity' => ['required', 'integer', 'min:1', 'max:'.Order::MAX_QUANTITY],
         ];
 
@@ -143,10 +143,30 @@ class OrderRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function ($validator) {
-            foreach ($this->input('lines', []) as $index => $line) {
+            $lines = (array) $this->input('lines', []);
+            $provisioningLines = [];
+
+            foreach ($lines as $index => $line) {
                 $product = $line['product_id'] ?? null ? Product::query()->find($line['product_id']) : null;
                 if ($product === null) {
                     continue;
+                }
+
+                // One order provisions one service (the first line's product).
+                // Billing every unit/line while delivering one is silent theft.
+                $module = strtolower(trim((string) ($product->provisioning_module ?? '')));
+                $provisions = ! in_array($module, ['', 'manual', 'custom'], true);
+
+                if ($provisions) {
+                    $provisioningLines[] = $index;
+
+                    if (($product->quantity_behaviour ?? 'multiple_services') !== 'scaling'
+                        && (int) ($line['quantity'] ?? 1) > 1) {
+                        $validator->errors()->add(
+                            "lines.$index.quantity",
+                            'Automated provisioning delivers one service per unit: create one order per service, or set the product to Scaling quantity.'
+                        );
+                    }
                 }
 
                 $ladderCycles = $product->pricing()->pluck('billing_cycle')->all();
@@ -197,6 +217,13 @@ class OrderRequest extends FormRequest
                         );
                     }
                 }
+            }
+
+            if ($provisioningLines !== [] && count($lines) > 1) {
+                $validator->errors()->add(
+                    'lines',
+                    'An order provisions one service: create a separate order for each line.'
+                );
             }
         });
     }

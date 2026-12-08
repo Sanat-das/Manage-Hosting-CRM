@@ -67,6 +67,8 @@ final class ServiceControlsDescriptorTest extends TestCase
         $this->assertTrue($capabilities['password_reset']);
         $this->assertTrue($capabilities['vm_state']);
         $this->assertTrue($capabilities['templates']);
+        $this->assertTrue($capabilities['console']);
+        $this->assertSame('admin.rdp-console.vmConsole', $running['tools']['console']['route']);
 
         $enabled = array_values(array_unique(array_merge(
             array_column($running['machine']['enabled'], 'verb'),
@@ -125,10 +127,13 @@ final class ServiceControlsDescriptorTest extends TestCase
 
     public function test_proxmox_exposes_the_same_four_capabilities_as_hyperv(): void
     {
+        $this->registerConsoleRoute('admin.rdp-console.pveConsole');
+        config()->set('rdp-console.secret', str_repeat('s', 32));
         $descriptor = $this->descriptorFor(app(Proxmox::class));
         [$account] = $this->hostingWith('proxmox', withVm: true, vmState: 'Running');
+        $account->server->update(['api_key' => 'token-secret']);
 
-        $result = $descriptor->describe($account, null);
+        $result = $descriptor->describe($account->fresh(), null);
 
         $this->assertSame('proxmox', $result['slug']);
         $this->assertTrue($result['hasModule']);
@@ -137,6 +142,9 @@ final class ServiceControlsDescriptorTest extends TestCase
         $this->assertTrue($result['capabilities']['password_reset']);
         $this->assertTrue($result['capabilities']['vm_state']);
         $this->assertTrue($result['capabilities']['templates']);
+        $this->assertTrue($result['capabilities']['console']);
+        $this->assertSame('admin.rdp-console.pveConsole', $result['tools']['console']['route']);
+        $this->assertNull($result['tools']['console']['reason']);
     }
 
     public function test_proxmox_console_secret_gate_reports_its_reason(): void
@@ -164,11 +172,12 @@ final class ServiceControlsDescriptorTest extends TestCase
         $this->assertTrue($result['capabilities']['restart']);
         $this->assertTrue($result['capabilities']['vm_state']);
         $this->assertFalse($result['capabilities']['password_reset']);
-        $this->assertSame('Password reset is not available for this service.', $this->resetReason($result));
+        $this->assertFalse($result['capabilities']['console']);
+        $this->assertSame('This module does not declare guest password reset.', $this->resetReason($result));
 
         $unavailable = $this->verbByVerb($result['machine']['unavailable']);
         $this->assertArrayHasKey('reset_password', $unavailable);
-        $this->assertSame('Password reset is not available for this service.', $unavailable['reset_password']['reason']);
+        $this->assertSame('This module does not declare guest password reset.', $unavailable['reset_password']['reason']);
         $this->assertArrayNotHasKey('reset_password', $this->verbByVerb($result['machine']['enabled']));
         $this->assertArrayHasKey('restart', $this->verbByVerb($result['machine']['enabled']));
         $this->assertFalse($result['tools']['reset_password']);
@@ -191,8 +200,8 @@ final class ServiceControlsDescriptorTest extends TestCase
         $this->assertFalse($result['tools']['console']['available']);
 
         $unavailable = $this->verbByVerb($result['machine']['unavailable']);
-        $this->assertSame('This module does not support restart.', $unavailable['restart']['reason']);
-        $this->assertSame('Password reset is not available for this service.', $unavailable['reset_password']['reason']);
+        $this->assertSame('This module does not declare restart.', $unavailable['restart']['reason']);
+        $this->assertSame('This module does not declare guest password reset.', $unavailable['reset_password']['reason']);
     }
 
     public function test_no_module_returns_the_closed_shape_without_throwing(): void
@@ -337,12 +346,12 @@ final class ServiceControlsDescriptorTest extends TestCase
         }
 
         $this->assertEqualsCanonicalizing([
-            'activate', 'suspend', 'unsuspend', 'change_package', 'change_password', 'reasons',
+            'activate', 'suspend', 'unsuspend', 'change_package', 'change_password', 'restore', 'reasons',
         ], array_keys($result['account_settings']));
         $this->assertEqualsCanonicalizing([
             'provision', 'suspend', 'unsuspend', 'terminate', 'reasons',
         ], array_keys($result['danger']));
-        $this->assertEqualsCanonicalizing(['console', 'credentials', 'reset_password'], array_keys($result['tools']));
+        $this->assertEqualsCanonicalizing(['console', 'credentials', 'reset_password', 'panel'], array_keys($result['tools']));
         $this->assertEqualsCanonicalizing(['available', 'route', 'reason'], array_keys($result['tools']['console']));
         $this->assertEqualsCanonicalizing(['stored', 'username'], array_keys($result['tools']['credentials']));
         $this->assertEqualsCanonicalizing([
@@ -398,7 +407,7 @@ final class ServiceControlsDescriptorTest extends TestCase
             'max_accounts' => 0,
             'status' => 'active',
         ]);
-        $product = Product::create(['name' => "Plan {$slug}", 'price' => 50]);
+        $product = Product::create(['name' => "Plan {$slug}", 'price' => 50, 'provisioning_module' => $slug]);
         ProductModule::create([
             'product_id' => $product->id,
             'module_slug' => $slug,

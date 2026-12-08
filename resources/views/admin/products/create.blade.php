@@ -110,14 +110,20 @@
                             @endforeach
                         </x-adminlte-select>
                         <div class="form-text">Auto provisions when the order is paid; Manual never touches the host — you build the account/VM from the service page, with the product's template selection.</div>
+                        <x-adminlte-select name="product_type" label="Product type" required>
+                            @foreach ($productTypes as $value => $label)
+                                <option value="{{ $value }}" @selected(old('product_type', 'shared_hosting') === $value)>{{ $label }}</option>
+                            @endforeach
+                        </x-adminlte-select>
                     </div>
                     <div class="col-md-6">
                         <x-adminlte-select name="server_group_id" label="Server group">
                             <option value="">— None —</option>
                             @foreach ($serverGroups as $serverGroup)
-                                <option value="{{ $serverGroup->id }}" @selected((string) old('server_group_id') === (string) $serverGroup->id)>{{ $serverGroup->name }}</option>
+                                <option value="{{ $serverGroup->id }}" data-allowed-type="{{ $serverGroup->allowed_server_type }}" @selected((string) old('server_group_id') === (string) $serverGroup->id)>{{ $serverGroup->name }}</option>
                             @endforeach
                         </x-adminlte-select>
+                        <div class="form-text">Only groups matching the selected module are listed; a group with no server of that type will fail provisioning.</div>
                     </div>
                 </div>
 
@@ -185,4 +191,60 @@
             </div>
         </div>
     </x-adminlte.partials.form-card>
+
+    @push('js')
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                var moduleSelect = document.querySelector('select[name="provisioning_module"]');
+                var typeSelect = document.querySelector('select[name="product_type"]');
+                if (!moduleSelect || !typeSelect) return;
+
+                var typesByModule = @json($productTypesByModule);
+                var labels = @json($productTypes);
+
+                var syncProductTypes = function () {
+                    var slug = String(moduleSelect.value || '').split('|')[0];
+                    var allowed = typesByModule[slug] || [];
+                    var values = allowed.length ? allowed : Object.keys(labels);
+                    var current = typeSelect.value;
+
+                    typeSelect.innerHTML = '';
+                    values.forEach(function (value) {
+                        var option = document.createElement('option');
+                        option.value = value;
+                        option.textContent = labels[value] || value;
+                        typeSelect.appendChild(option);
+                    });
+                    if (values.indexOf(current) !== -1) typeSelect.value = current;
+                };
+
+                moduleSelect.addEventListener('change', syncProductTypes);
+                syncProductTypes();
+
+                // Server groups follow the module: a typed group is only valid
+                // for its own server type (manual/custom need an Any group).
+                var groupSelect = document.querySelector('select[name="server_group_id"]');
+
+                var syncServerGroups = function () {
+                    if (!groupSelect) return;
+
+                    var slug = String(moduleSelect.value || '').split('|')[0].toLowerCase();
+
+                    Array.prototype.forEach.call(groupSelect.options, function (option) {
+                        var allowed = String(option.getAttribute('data-allowed-type') || '').toLowerCase();
+                        var incompatible = allowed !== '' && allowed !== slug;
+                        option.hidden = incompatible;
+                        option.disabled = incompatible;
+                    });
+
+                    if (groupSelect.selectedOptions[0] && groupSelect.selectedOptions[0].disabled) {
+                        groupSelect.value = '';
+                    }
+                };
+
+                moduleSelect.addEventListener('change', syncServerGroups);
+                syncServerGroups();
+            });
+        </script>
+    @endpush
 @stop

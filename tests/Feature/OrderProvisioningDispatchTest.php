@@ -13,6 +13,7 @@ use App\Models\ProductModule;
 use App\Models\ProvisioningEvent;
 use App\Models\ServiceInstance;
 use App\Models\User;
+use App\Modules\Cpanel\Cpanel;
 use App\Services\Modules\ModuleManager;
 use App\Services\OrderService;
 use App\Services\Provisioning\ProvisioningDispatcher;
@@ -36,6 +37,9 @@ class OrderProvisioningDispatchTest extends TestCase
 
     private OrderService $orders;
 
+    /** Config the bound OkModule received on its last provision() call. */
+    public static array $seenConfig = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -45,8 +49,13 @@ class OrderProvisioningDispatchTest extends TestCase
 
     public function test_provisioning_module_runs_and_activates_the_order(): void
     {
+        // The primary slug drives resolution now. Bind its builtin driver to
+        // the fixture so a real provision() runs without contacting a host.
+        $this->app->bind(Cpanel::class, fn () => app(OkModule::class));
+
         $order = $this->makePaidOrder('cpanel');
         $this->linkProvisioningModule($order->product);
+        $this->linkPrimaryCpanel($order->product);
 
         $result = $this->orders->advanceAfterPayment($order);
 
@@ -73,8 +82,13 @@ class OrderProvisioningDispatchTest extends TestCase
 
     public function test_provisioning_failure_lands_the_order_in_failed(): void
     {
+        // Bind the primary slug's driver so the failing provider below is the
+        // one the dispatcher actually invokes.
+        $this->app->bind(Cpanel::class, fn () => app(OkModule::class));
+
         $order = $this->makePaidOrder('cpanel');
         $this->linkProvisioningModule($order->product);
+        $this->linkPrimaryCpanel($order->product);
 
         // Swap the fixture's provider for one that reports failure. resolve()
         // goes through the container, so binding the provider class is enough.
@@ -102,8 +116,13 @@ class OrderProvisioningDispatchTest extends TestCase
 
     public function test_module_exception_is_isolated_and_fails_the_order(): void
     {
+        // Same binding as above: the throwing provider must be the driver the
+        // dispatcher resolves for the primary slug.
+        $this->app->bind(Cpanel::class, fn () => app(OkModule::class));
+
         $order = $this->makePaidOrder('cpanel');
         $this->linkProvisioningModule($order->product);
+        $this->linkPrimaryCpanel($order->product);
 
         $this->app->bind(OkModule::class, fn () => new class extends OkModule
         {
@@ -170,25 +189,97 @@ class OrderProvisioningDispatchTest extends TestCase
         ]);
     }
 
-    public function test_module_resolution_prefers_the_enabled_product_link(): void
+    public function test_module_resolution_uses_the_primary_module_even_when_a_plugin_link_is_enabled(): void
     {
-        // Use a non-builtin provisioning_module so the initial resolve is null;
-        // the enabled plugin link then becomes the preferred driver, and a
-        // disabled link leaves no fallback.
+        // A link carries config for the chosen module; it is not an alternative
+        // provisioning route that can replace the primary slug.
         $dispatcher = app(ProvisioningDispatcher::class);
-        $order = $this->makePaidOrder('custom');
-
-        $this->assertNull($dispatcher->moduleFor($order->product));
-
+        $order = $this->makePaidOrder('cpanel');
         $this->linkProvisioningModule($order->product);
-        $this->assertSame('ok-module', $dispatcher->moduleFor($order->product->fresh()));
 
-        // A disabled link is not a provisioning route.
-        ProductModule::where('product_id', $order->product->id)->update(['enabled' => false]);
-        $this->assertNull($dispatcher->moduleFor($order->product->fresh()));
+        $this->assertSame('cpanel', $dispatcher->moduleFor($order->product->fresh()));
+    }
+
+    public function test_module_resolution_accepts_an_active_plugin_slug_as_the_primary_module(): void
+    {
+        $manager = app(ModuleManager::class);
+        $manager->reconcile();
+        $manager->activate($manager->find('ok-module'));
+
+        $product = Product::create([
+            'name' => 'Plugin Primary',
+            'price' => 100,
+            'provisioning_module' => 'ok-module',
+        ]);
+
+        // No product_module link exists: the primary slug alone is enough.
+        $this->assertSame(0, ProductModule::where('product_id', $product->id)->count());
+        $this->assertSame('ok-module', app(ProvisioningDispatcher::class)->moduleFor($product));
+    }
+
+    public function test_plugin_global_config_merges_under_the_link_config(): void
+    {
+        $order = $this->makePaidOrder('ok-module');
+        $module = $this->linkProvisioningModule($order->product);
+
+        // Global credentials on the Module row; the link was seeded with
+        // defaults, including a blank secret that must not shadow them.
+        $module->update(['config' => ['greeting' => 'global-hi', 'secret' => 'global-secret']]);
+        ProductModule::where('product_id', $order->product->id)->update([
+            'config' => ['greeting' => 'link-hi', 'secret' => ''],
+        ]);
+
+        $this->app->bind(OkModule::class, fn () => new class extends OkModule
+        {
+            public function provision(ServiceInstance $service, array $config): ProvisioningResult
+            {
+                OrderProvisioningDispatchTest::$seenConfig = $config;
+
+                return ProvisioningResult::ok('provisioned');
+            }
+        });
+
+        self::$seenConfig = [];
+        $this->orders->advanceAfterPayment($order);
+
+        $this->assertSame('link-hi', self::$seenConfig['greeting'] ?? null);
+        $this->assertSame('global-secret', self::$seenConfig['secret'] ?? null);
+    }
+
+    public function test_disabling_a_module_link_does_not_change_module_resolution(): void
+    {
+        $dispatcher = app(ProvisioningDispatcher::class);
+        $product = Product::create([
+            'name' => 'Plugin Primary With Link',
+            'price' => 100,
+            'provisioning_module' => 'ok-module',
+        ]);
+        $this->linkProvisioningModule($product);
+
+        $this->assertSame('ok-module', $dispatcher->moduleFor($product->fresh()));
+
+        ProductModule::where('product_id', $product->id)->update(['enabled' => false]);
+
+        $this->assertSame('ok-module', $dispatcher->moduleFor($product->fresh()));
     }
 
     // ─────────────────────────── helpers ───────────────────────────
+
+    /**
+     * cPanel needs a `plan` option before its driver runs. The config lives on
+     * the link for the primary slug — other links are not a route, but they
+     * still carry that slug's configuration.
+     */
+    private function linkPrimaryCpanel(Product $product): void
+    {
+        ProductModule::create([
+            'product_id' => $product->id,
+            'module_slug' => 'cpanel',
+            'enabled' => true,
+            'provisioning_mode' => ProductModule::PROVISIONING_MODE_AUTO,
+            'config' => ['plan' => 'starter'],
+        ]);
+    }
 
     private function linkProvisioningModule(Product $product): Module
     {

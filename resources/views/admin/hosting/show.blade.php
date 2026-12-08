@@ -303,6 +303,49 @@
                     @endforeach
                 @endif
 
+                {{-- SSL certificates for this service's order or primary domain --}}
+                @if ($sslCerts->isNotEmpty())
+                    <div class="row mt-3">
+                        <div class="col-12">
+                            <h6 class="text-muted mb-2"><i class="bi bi-shield-lock me-1"></i> SSL certificates</h6>
+                            <div class="table-responsive">
+                                <table class="table table-sm align-middle mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th>Domain</th>
+                                            <th>Type</th>
+                                            <th>Provider</th>
+                                            <th>Status</th>
+                                            <th>Issued</th>
+                                            <th>Expires</th>
+                                            <th></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach ($sslCerts as $cert)
+                                            <tr>
+                                                <td>{{ $cert->domain_name }}</td>
+                                                <td>{{ ucfirst($cert->certificate_type) }}</td>
+                                                <td>{{ $cert->provider ?: '—' }}</td>
+                                                <td>
+                                                    <span class="badge text-bg-{{ $cert->status === 'active' ? 'success' : ($cert->status === 'pending' ? 'warning' : 'secondary') }}">
+                                                        {{ ucfirst($cert->status) }}
+                                                    </span>
+                                                </td>
+                                                <td>{{ $cert->issue_date?->format('Y-m-d') ?? '—' }}</td>
+                                                <td>{{ $cert->expiry_date?->format('Y-m-d') ?? '—' }}</td>
+                                                <td class="text-end">
+                                                    <a class="btn btn-sm btn-outline-secondary" href="{{ route('admin.ssl.show', $cert) }}">View</a>
+                                                </td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                @endif
+
             </div>
 
             {{-- Billing --}}

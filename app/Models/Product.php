@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['name', 'product_group_id', 'description', 'price', 'billing_cycle', 'payment_type', 'setup_fee', 'provisioning_module', 'server_group_id', 'welcome_email_template_id', 'require_domain', 'quantity_behaviour', 'recurring_cycles_limit', 'auto_terminate_value', 'auto_terminate_unit', 'prorata_enabled', 'prorata_date', 'prorata_charge_next_month', 'require_public_ip', 'require_private_ip', 'show_in_order', 'show_in_affiliate', 'only_admin', 'sort_order', 'status', 'is_bundle', 'gst_enabled', 'gst_rate', 'gst_type', 'cgst_rate', 'sgst_rate', 'igst_rate'])]
+#[Fillable(['name', 'product_type', 'product_group_id', 'description', 'price', 'billing_cycle', 'payment_type', 'setup_fee', 'provisioning_module', 'server_group_id', 'welcome_email_template_id', 'require_domain', 'quantity_behaviour', 'recurring_cycles_limit', 'auto_terminate_value', 'auto_terminate_unit', 'prorata_enabled', 'prorata_date', 'prorata_charge_next_month', 'require_public_ip', 'require_private_ip', 'show_in_order', 'show_in_affiliate', 'only_admin', 'sort_order', 'status', 'is_bundle', 'gst_enabled', 'gst_rate', 'gst_type', 'cgst_rate', 'sgst_rate', 'igst_rate'])]
 class Product extends Model
 {
     protected $casts = [
@@ -37,6 +37,8 @@ class Product extends Model
 
     // PROVISIONING_MODULES removed — canonical list is IntegrationRegistry::slugs() + manual/custom.
     // OrderService still references this const; listed in task report as out-of-scope.
+
+    public const PRODUCT_TYPES = ['shared_hosting', 'reseller_hosting', 'vps', 'dedicated', 'ssl_certificate', 'domain', 'license', 'other'];
 
     /**
      * Billing cycles valid on `product_pricing` rows (8 values).

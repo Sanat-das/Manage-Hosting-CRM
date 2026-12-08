@@ -32,6 +32,11 @@ final class ProvisioningModuleLinker
     {
         $slug = trim((string) $product->provisioning_module);
 
+        // Runs even for manual/custom: switching the Details selection away from
+        // a builtin must not leave that module's link enabled (it would keep
+        // imposing its required option keys while being invisible elsewhere).
+        $this->disableOtherBuiltinLinks($product, $slug);
+
         if ($slug === '' || ! $this->registry->has($slug)) {
             return;
         }
@@ -41,16 +46,6 @@ final class ProvisioningModuleLinker
         }
 
         $mode = in_array($mode, ProductModule::PROVISIONING_MODES, true) ? $mode : null;
-
-        ProductModule::query()
-            ->where('product_id', $product->id)
-            ->where('enabled', true)
-            ->whereIn('module_slug', $this->registry->slugs())
-            ->where('module_slug', '!=', $slug)
-            ->get()
-            ->each(function (ProductModule $link): void {
-                $link->update(['enabled' => false]);
-            });
 
         $link = ProductModule::query()->firstOrNew([
             'product_id' => $product->id,
@@ -88,5 +83,18 @@ final class ProvisioningModuleLinker
             'provisioning_mode' => $mode ?? ProductModule::defaultModeFor($slug),
             'config' => $config,
         ])->save();
+    }
+
+    private function disableOtherBuiltinLinks(Product $product, string $slug): void
+    {
+        ProductModule::query()
+            ->where('product_id', $product->id)
+            ->where('enabled', true)
+            ->whereIn('module_slug', $this->registry->slugs())
+            ->where('module_slug', '!=', $slug)
+            ->get()
+            ->each(function (ProductModule $link): void {
+                $link->update(['enabled' => false]);
+            });
     }
 }

@@ -378,6 +378,29 @@ class AdminInvoiceTest extends TestCase
         $this->assertEqualsWithDelta(100.0, (float) $invoice->paid_amount, 0.001);
     }
 
+    public function test_invoice_refund_rejects_a_partially_paid_invoice(): void
+    {
+        $customer = $this->createCustomerWithUser();
+        $invoice = Invoice::create([
+            'customer_id' => $customer->id,
+            'invoice_no' => 'INV-2026-00009',
+            'amount' => 100.00,
+            'tax' => 0,
+            'total' => 100.00,
+            'status' => Invoice::STATUS_PARTIAL,
+            'paid_amount' => 40.00,
+            'due_date' => now()->addDays(7),
+        ]);
+
+        $response = $this->actingAsInvoiceRefunder()->post("/admin/invoices/{$invoice->id}/refund", [
+            'reason' => 'Half refund',
+        ]);
+
+        $response->assertSessionHasErrors('refund');
+        $this->assertSame(Invoice::STATUS_PARTIAL, $invoice->fresh()->status);
+        $this->assertSame(0, CustomerWallet::where('invoice_id', $invoice->id)->where('type', 'refund')->count());
+    }
+
     public function test_invoice_refund_rejects_unpaid_invoice(): void
     {
         $customer = $this->createCustomerWithUser();

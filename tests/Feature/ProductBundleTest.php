@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Customer;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductBundle;
 use App\Models\ProductPricing;
@@ -33,6 +34,7 @@ class ProductBundleTest extends TestCase
             'billing_cycle' => 'monthly',
             'show_in_order' => true,
             'only_admin' => false,
+            'require_domain' => false,
             'status' => 'active',
         ]);
     }
@@ -123,6 +125,21 @@ class ProductBundleTest extends TestCase
         $this->assertSame(20.0, $quote['discount']);
         $this->assertSame(180.0, $quote['total']);
         $this->assertSame(180.0, $quote['line_items'][0]['total']);
+    }
+
+    public function test_price_for_percent_discount_is_capped_at_the_line(): void
+    {
+        $bundle = $this->makeProduct('Over Discounted Bundle', true);
+        $c = $this->makeProduct('Widget', false, 100);
+        $this->price($c, 100);
+        $this->addComponent($bundle, $c, 1, 'percent', 200, 0);
+
+        $quote = app(ProductBundlePricingService::class)->priceFor($bundle, 'monthly');
+
+        // Never a negative line or bundle total.
+        $this->assertSame(100.0, $quote['discount']);
+        $this->assertSame(0.0, $quote['total']);
+        $this->assertSame(0.0, $quote['line_items'][0]['total']);
     }
 
     public function test_price_for_fixed_discount_subtracts_flat_and_floors_at_zero(): void
@@ -236,6 +253,29 @@ class ProductBundleTest extends TestCase
         $this->assertSame(90.0, (float) $cart[0]['total']);
         $this->assertSame(50.0, (float) $cart[1]['total']);
         $this->assertSame(140.0, round(array_sum(array_column($cart, 'total')), 2));
+    }
+
+    public function test_client_store_bundle_quantity_of_a_single_unit_component_is_not_collapsed(): void
+    {
+        $customer = $this->makeCustomerUser();
+
+        $bundle = $this->makeProduct('Qty Bundle', true);
+        $component = $this->makeProduct('Single Unit Widget', false, 100);
+        $this->price($component, 100);
+        $component->update(['quantity_behaviour' => 'none']);
+        $this->addComponent($bundle, $component, 3, 'percent', 0, 0);
+
+        $this->actingAs($customer->user)->post(route('client.store.cart.add'), [
+            'product_id' => $bundle->id,
+            'billing_cycle' => 'monthly',
+            'quantity' => 1,
+        ]);
+
+        $this->actingAs($customer->user)->post(route('client.store.checkout.post'));
+
+        $item = OrderItem::whereNull('product_addon_id')->sole();
+        $this->assertSame(3, (int) $item->quantity);
+        $this->assertEqualsWithDelta(300.0, (float) $item->total, 0.001);
     }
 
     public function test_client_store_bundle_place_order_creates_component_orders(): void

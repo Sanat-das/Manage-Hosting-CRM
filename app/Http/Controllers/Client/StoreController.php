@@ -97,6 +97,23 @@ class StoreController extends Controller
         $cart = $this->sanitizeCart();
         $product = Product::find($validated['product_id']);
 
+        // A crafted POST must not buy an unpriced cycle at the default price.
+        if ($product !== null) {
+            // 'free' is the payment-type marker, not a customer-selectable cycle.
+            $pricedCycles = $product->pricing()->where('billing_cycle', '!=', 'free')->pluck('billing_cycle')->all();
+
+            if ($pricedCycles !== []
+                && $validated['billing_cycle'] !== 'free'
+                && ! in_array($validated['billing_cycle'], $pricedCycles, true)) {
+                return back()->withErrors(['billing_cycle' => 'The selected billing cycle is not offered for this product.'])->withInput();
+            }
+
+            // The page marks the field required; a crafted POST must not skip it.
+            if ($product->require_domain && trim((string) ($validated['domain'] ?? '')) === '') {
+                return back()->withErrors(['domain' => 'This product requires a domain.'])->withInput();
+            }
+        }
+
         // Server-side defence: an add-on is orderable here only when it is
         // active and scoped to this product (or global). Never trust the form.
         $addonSelections = $this->normalizeAddonSelections($validated['addons'] ?? []);
@@ -312,51 +329,62 @@ class StoreController extends Controller
             $orders = DB::transaction(function () use ($items, $customer) {
                 $created = [];
                 foreach ($items as $item) {
-                    $order = Order::create([
-                        'customer_id' => $customer->id,
-                        'product_id' => $item['product']->id,
-                        'order_number' => $this->orderNumbers->next(),
-                        'billing_cycle' => $item['cycle'],
-                        'quantity' => $item['quantity'],
-                        'total' => $item['total'],
-                        'status' => Order::STATUS_PENDING,
-                        'domain_name' => $item['domain'] ?? null,
-                    ]);
+                    // Provisioning delivers one service per order. A
+                    // multiple-services quantity therefore becomes that many
+                    // one-unit orders; scaling quantity stays one order whose
+                    // price is multiplied.
+                    $units = $this->unitsFor($item);
 
-                    $parentItem = OrderItem::create([
-                        'order_id' => $order->id,
-                        'product_id' => $item['product']->id,
-                        'product_name' => $item['product']->name,
-                        'billing_cycle' => $item['cycle'],
-                        'domain_name' => $item['domain'] ?? null,
-                        'recurring_cycles_limit' => (int) ($item['product']->recurring_cycles_limit ?? 0),
-                        'billing_cycles_count' => (Order::CYCLE_MONTHS[$item['cycle']] ?? 0) > 0 ? 1 : 0,
-                        'quantity' => $item['quantity'],
-                        'unit_price' => $item['unit_price'],
-                        'total' => $item['total'],
-                        'config_options' => $this->snapshot->capture($item['product'], null, $item['options'] ?? [], $item['cycle']),
-                    ]);
+                    for ($unit = 0; $unit < $units; $unit++) {
+                        $quantity = $units > 1 ? 1 : (int) $item['quantity'];
+                        $lineTotal = $units > 1 ? round((float) $item['unit_price'], 2) : (float) $item['total'];
 
-                    // Order-time add-on selections become their own order
-                    // items BEFORE the draft invoice is created below.
-                    $this->addons->materialize($order, $parentItem, $item['addons'] ?? []);
+                        $order = Order::create([
+                            'customer_id' => $customer->id,
+                            'product_id' => $item['product']->id,
+                            'order_number' => $this->orderNumbers->next(),
+                            'billing_cycle' => $item['cycle'],
+                            'quantity' => $quantity,
+                            'total' => $lineTotal,
+                            'status' => Order::STATUS_PENDING,
+                            'domain_name' => $item['domain'] ?? null,
+                        ]);
 
-                    // The add-on rows above are billable lines too: the order
-                    // total is the sum of ALL its rows (relation query, so it
-                    // never depends on a loaded relation).
-                    $order->update(['total' => round((float) $order->items()->sum('total'), 2)]);
+                        $parentItem = OrderItem::create([
+                            'order_id' => $order->id,
+                            'product_id' => $item['product']->id,
+                            'product_name' => $item['product']->name,
+                            'billing_cycle' => $item['cycle'],
+                            'domain_name' => $item['domain'] ?? null,
+                            'recurring_cycles_limit' => (int) ($item['product']->recurring_cycles_limit ?? 0),
+                            'billing_cycles_count' => (Order::CYCLE_MONTHS[$item['cycle']] ?? 0) > 0 ? 1 : 0,
+                            'quantity' => $quantity,
+                            'unit_price' => $item['unit_price'],
+                            'total' => $lineTotal,
+                            'config_options' => $this->snapshot->capture($item['product'], null, $item['options'] ?? [], $item['cycle']),
+                        ]);
 
-                    // Draft invoice via the shared GST engine, same convention
-                    // as the admin order form / admin cart — the customer's
-                    // order is immediately billable.
-                    $order->load('items');
-                    $invoice = $this->billing->createInvoiceForOrder($order);
+                        // Order-time add-on selections become their own order
+                        // items BEFORE the draft invoice is created below.
+                        $this->addons->materialize($order, $parentItem, $item['addons'] ?? []);
 
-                    // Customer-facing trail: the storefront writes the same
-                    // order_created row as the other entry points.
-                    OrderActivityLogger::created($order);
+                        // The add-on rows above are billable lines too: the order
+                        // total is the sum of ALL its rows (relation query, so it
+                        // never depends on a loaded relation).
+                        $order->update(['total' => round((float) $order->items()->sum('total'), 2)]);
 
-                    $created[] = [$order, $invoice];
+                        // Draft invoice via the shared GST engine, same convention
+                        // as the admin order form / admin cart — the customer's
+                        // order is immediately billable.
+                        $order->load('items');
+                        $invoice = $this->billing->createInvoiceForOrder($order);
+
+                        // Customer-facing trail: the storefront writes the same
+                        // order_created row as the other entry points.
+                        OrderActivityLogger::created($order);
+
+                        $created[] = [$order, $invoice];
+                    }
                 }
 
                 return $created;
@@ -443,6 +471,30 @@ class StoreController extends Controller
      * @param  array<int, array<string, mixed>>  $cart
      * @return array<int, array{product: Product, cycle: string, quantity: int, unit_price: float, total: float, domain: ?string, options: array, addons: array, config_options: array}>
      */
+    /**
+     * How many one-service orders a cart line becomes. Scaling quantity is
+     * one service priced per unit; every other behaviour is one order per
+     * unit, because provisioning delivers one service per order.
+     *
+     * @param  array<string, mixed>  $item
+     */
+    private function unitsFor(array $item): int
+    {
+        // Bundle-expanded lines are pinned components of one bundle service:
+        // their quantity is part of that service, not a count of services.
+        if (! empty($item['pinned'])) {
+            return 1;
+        }
+
+        $product = $item['product'] ?? null;
+
+        if ($product !== null && ($product->quantity_behaviour ?? 'multiple_services') === 'scaling') {
+            return 1;
+        }
+
+        return max(1, (int) ($item['quantity'] ?? 1));
+    }
+
     private function resolveCartItems(array $cart): array
     {
         $items = [];
@@ -463,20 +515,13 @@ class StoreController extends Controller
 
             $quantity = max(1, (int) ($entry['quantity'] ?? 1));
 
-            // Single-unit products are always one unit per order — clamp at the
-            // resolution point so placeOrder() can never persist qty > 1 even if
-            // the session cart was tampered with or seeded directly.
-            if ($product->isSingleUnit()) {
-                $quantity = 1;
-            }
-
-            // Bundle-expanded lines carry a precomputed price (T4.4) — use it
-            // verbatim so component lines sum exactly to the bundle price.
+            // Bundle-expanded lines carry a precomputed price (T4.4) and an
+            // explicit quantity/total — use them verbatim so component lines
+            // sum exactly to the bundle price. The single-unit clamp below
+            // would collapse a 3-unit component to 1 and under-bill it.
             if (array_key_exists('unit_price', $entry)) {
                 $unitPrice = (float) $entry['unit_price'];
-                $resolvedTotal = $product->isSingleUnit()
-                    ? round($unitPrice, 2)
-                    : (float) ($entry['total'] ?? $unitPrice);
+                $resolvedTotal = (float) ($entry['total'] ?? round($unitPrice * $quantity, 2));
 
                 $items[] = [
                     'product' => $product,
@@ -484,6 +529,7 @@ class StoreController extends Controller
                     'quantity' => $quantity,
                     'unit_price' => $unitPrice,
                     'total' => $resolvedTotal,
+                    'pinned' => true,
                     'domain' => $entry['domain'] ?? null,
                     'options' => $entry['options'] ?? [],
                     'addons' => $entry['addons'] ?? [],
@@ -493,7 +539,21 @@ class StoreController extends Controller
                 continue;
             }
 
+            // Single-unit products are one unit per order. Pinned bundle lines
+            // returned above, so this never collapses a bundle component.
+            if ($product->isSingleUnit()) {
+                $quantity = 1;
+            }
+
             $pricing = $product->pricing()->where('billing_cycle', $cycle)->first();
+
+            // Stale/tampered cart: never bill the default-cycle price for a
+            // cycle the product does not sell.
+            if ($pricing === null && $product->pricing()->exists()) {
+                $cycle = (string) ($product->billing_cycle ?? 'monthly');
+                $pricing = $product->pricing()->where('billing_cycle', $cycle)->first();
+            }
+
             $unitPrice = (float) ($pricing?->price ?? $product->price ?? 0);
 
             // Lines reaching this branch pinned no price at add time — a cart
@@ -555,7 +615,18 @@ class StoreController extends Controller
 
         usort($normalized, fn (array $a, array $b) => $a['addon_id'] <=> $b['addon_id']);
 
-        return $normalized;
+        // One row per add-on: a duplicated selection would bill the add-on
+        // twice and create two recurring rows for one service.
+        $deduped = [];
+        foreach ($normalized as $selection) {
+            if ($selection['addon_id'] <= 0 || isset($deduped[$selection['addon_id']])) {
+                continue;
+            }
+
+            $deduped[$selection['addon_id']] = $selection;
+        }
+
+        return array_values($deduped);
     }
 
     /**

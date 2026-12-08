@@ -27,6 +27,7 @@
             ['label' => 'Name', 'sort' => 'name'],
             ['label' => 'Price', 'sort' => 'price', 'class' => 'text-end'],
             ['label' => 'Cycle', 'sort' => 'billing_cycle'],
+            ['label' => 'Type'],
             ['label' => 'Orders', 'class' => 'text-end'],
             ['label' => 'Status', 'sort' => 'status'],
             ['label' => 'Actions', 'class' => 'text-end'],
@@ -61,6 +62,7 @@
                 </td>
                 <td class="text-end">₹{{ number_format($product->price, 2) }}</td>
                 <td class="text-muted">{{ $cycleLabels[$product->billing_cycle] ?? $product->billing_cycle }}</td>
+                <td class="text-muted">{{ $product->product_type ? ($productTypes[$product->product_type] ?? ucwords(str_replace('_', ' ', $product->product_type))) : '—' }}</td>
                 <td class="text-end">{{ $product->orders_count }}</td>
                 <td>
                     <x-adminlte.partials.status-badge :status="$product->status" />
@@ -84,7 +86,7 @@
             </tr>
         @empty
             <x-ui.empty-table-row
-                :col-span="6"
+                :col-span="7"
                 icon="bi bi-box"
                 title="No products found"
                 message="Try adjusting your search or filters, or create a new product."

@@ -352,6 +352,12 @@ class InvoiceController extends Controller
             return;
         }
 
+        // Money was taken against this invoice: handing the period back would
+        // bill it a second time while the payment rows remain.
+        if ((float) ($invoice->paid_amount ?? 0) > 0) {
+            return;
+        }
+
         $this->billing->rewindBillingSchedule($invoice);
     }
 
@@ -441,8 +447,10 @@ class InvoiceController extends Controller
 
     public function refund(Request $request, Invoice $invoice): RedirectResponse
     {
-        if (! in_array($invoice->status, [Invoice::STATUS_PAID, Invoice::STATUS_PARTIAL], true)) {
-            return back()->withErrors(['refund' => 'Only paid or partially paid invoices can be refunded.']);
+        // A partial refund would mark the invoice refunded while the unpaid
+        // remainder silently disappears from reminders and reporting.
+        if (! $invoice->isFullyPaid()) {
+            return back()->withErrors(['refund' => 'Only fully paid invoices can be refunded.']);
         }
         $validated = $request->validate([
             'reason' => ['nullable', 'string', 'max:1000'],

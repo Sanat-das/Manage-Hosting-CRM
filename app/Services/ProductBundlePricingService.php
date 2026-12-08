@@ -69,9 +69,11 @@ class ProductBundlePricingService
             $unitPrice = (float) $pricing->price;
             $lineSubtotal = round($unitPrice * $quantity, 2);
 
+            // Both kinds are capped at the line: a 200% discount must not
+            // produce a negative line or bundle total.
             $lineDiscount = $row->discount_type === 'fixed'
                 ? min((float) $row->discount_value, $lineSubtotal)
-                : round($lineSubtotal * ((float) $row->discount_value / 100), 2);
+                : min($lineSubtotal, round($lineSubtotal * ((float) $row->discount_value / 100), 2));
 
             $subtotal += $lineSubtotal;
             $discount += $lineDiscount;

@@ -16,6 +16,7 @@ use App\Models\ProductModule;
 use App\Models\ProvisioningEvent;
 use App\Models\ServiceInstance;
 use App\Models\User;
+use App\Modules\Cpanel\Cpanel;
 use App\Services\HostingService;
 use App\Services\Modules\ModuleManager;
 use App\Services\OrderService;
@@ -188,7 +189,7 @@ class OrderProvisioningQueueTest extends TestCase
         $order = $this->makePaidOrder('cpanel');
         $this->linkProvisioningModule($order->product);
 
-        $this->app->bind(OkModule::class, fn () => new class extends OkModule
+        $this->app->bind(Cpanel::class, fn () => new class extends OkModule
         {
             public function provision(ServiceInstance $service, array $config): ProvisioningResult
             {
@@ -244,12 +245,14 @@ class OrderProvisioningQueueTest extends TestCase
 
         $module = $manager->find('ok-module');
         $manager->activate($module);
+        $this->app->bind(Cpanel::class, fn () => app(OkModule::class));
 
+        // Primary resolution uses provisioning_module; the link carries config.
         ProductModule::create([
             'product_id' => $product->id,
-            'module_slug' => $module->slug,
+            'module_slug' => 'cpanel',
             'enabled' => true,
-            'config' => ['greeting' => 'hi'],
+            'config' => ['plan' => 'starter'],
         ]);
 
         return $module->fresh();
@@ -259,7 +262,7 @@ class OrderProvisioningQueueTest extends TestCase
     {
         $module = $this->linkProvisioningModule($product);
 
-        $this->app->bind(OkModule::class, fn () => new class extends OkModule
+        $this->app->bind(Cpanel::class, fn () => new class extends OkModule
         {
             public function provision(ServiceInstance $service, array $config): ProvisioningResult
             {

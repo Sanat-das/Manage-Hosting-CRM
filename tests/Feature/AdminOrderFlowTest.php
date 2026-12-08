@@ -229,6 +229,42 @@ class AdminOrderFlowTest extends TestCase
         $response->assertSessionHas('success');
     }
 
+    public function test_store_rejects_multiple_units_of_a_provisioning_product(): void
+    {
+        $admin = $this->adminUser();
+        $customer = $this->makeCustomer();
+        $product = $this->makeProduct(['provisioning_module' => 'cpanel']);
+
+        $this->actingAs($admin)->post(route('admin.orders.store'), [
+            'customer_id' => $customer->id,
+            'product_id' => $product->id,
+            'billing_cycle' => 'monthly',
+            'quantity' => 2,
+            'unit_price' => 100,
+            'domain_name' => 'example.com',
+        ])->assertSessionHasErrors('lines.0.quantity');
+
+        $this->assertSame(0, Order::count());
+    }
+
+    public function test_store_rejects_a_provisioning_order_with_more_than_one_line(): void
+    {
+        $admin = $this->adminUser();
+        $customer = $this->makeCustomer();
+        $panel = $this->makeProduct(['provisioning_module' => 'cpanel']);
+        $manual = $this->makeProduct(['name' => 'Design Service', 'provisioning_module' => 'manual']);
+
+        $this->actingAs($admin)->post(route('admin.orders.store'), [
+            'customer_id' => $customer->id,
+            'lines' => [
+                ['product_id' => $panel->id, 'billing_cycle' => 'monthly', 'quantity' => 1, 'unit_price' => 100, 'domain_name' => 'example.com'],
+                ['product_id' => $manual->id, 'billing_cycle' => 'monthly', 'quantity' => 1, 'unit_price' => 50],
+            ],
+        ])->assertSessionHasErrors('lines');
+
+        $this->assertSame(0, Order::count());
+    }
+
     public function test_store_rejects_inactive_product(): void
     {
         $admin = $this->adminUser();

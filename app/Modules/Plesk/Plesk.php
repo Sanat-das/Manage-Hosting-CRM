@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Plesk;
 
 use App\Contracts\Integrations\AbstractPanelModule;
+use App\Contracts\Integrations\Capabilities\PanelAccessProvider;
 use App\Contracts\Integrations\PanelException;
 use App\Contracts\Integrations\PanelProvisionRequest;
 use App\Contracts\Integrations\ServerConnectionResult;
@@ -13,6 +14,7 @@ use App\Contracts\Integrations\TestableServerModule;
 use App\Models\PanelAccount;
 use App\Models\Server;
 use App\Modules\Plesk\Services\PleskClient;
+use App\Support\PanelHost;
 
 /**
  * Plesk provisioning module.
@@ -25,8 +27,20 @@ use App\Modules\Plesk\Services\PleskClient;
  * go through the CLI gateway running the `subscription` utility — see
  * PleskClient::cli().
  */
-final class Plesk extends AbstractPanelModule implements TestableServerModule
+final class Plesk extends AbstractPanelModule implements PanelAccessProvider, TestableServerModule
 {
+    public function panelLabel(): string
+    {
+        return 'Plesk';
+    }
+
+    public function panelUrl(Server $server): ?string
+    {
+        $host = PanelHost::name($server->api_url, $server->ip_address);
+
+        return $host === '' ? null : 'https://'.$host.':8443';
+    }
+
     public function configSchema(): array
     {
         return [

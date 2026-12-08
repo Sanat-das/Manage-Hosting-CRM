@@ -5,15 +5,21 @@ declare(strict_types=1);
 namespace App\Modules\Cpanel;
 
 use App\Contracts\Integrations\AbstractPanelModule;
+use App\Contracts\Integrations\Capabilities\AccountPasswordChanger;
+use App\Contracts\Integrations\Capabilities\PackageChanger;
+use App\Contracts\Integrations\Capabilities\PanelAccessProvider;
 use App\Contracts\Integrations\PanelException;
 use App\Contracts\Integrations\PanelProvisionRequest;
+use App\Contracts\Integrations\ProvisioningResult;
 use App\Contracts\Integrations\ServerConnectionResult;
 use App\Contracts\Integrations\ServerInfoDTO;
 use App\Contracts\Integrations\TestableServerModule;
 use App\Models\PanelAccount;
 use App\Models\Server;
+use App\Models\ServiceInstance;
 use App\Modules\Cpanel\Services\WhmClient;
 use App\Support\Logging\AppLog;
+use App\Support\PanelHost;
 
 /**
  * cPanel/WHM provisioning module.
@@ -30,7 +36,7 @@ use App\Support\Logging\AppLog;
  * All the lifecycle bookkeeping lives in AbstractPanelModule; this class is
  * just the WHM API 1 calls.
  */
-final class Cpanel extends AbstractPanelModule implements TestableServerModule
+final class Cpanel extends AbstractPanelModule implements AccountPasswordChanger, PackageChanger, PanelAccessProvider, TestableServerModule
 {
     public function configSchema(): array
     {
@@ -135,6 +141,104 @@ final class Cpanel extends AbstractPanelModule implements TestableServerModule
                 meta: self::errorMeta($e->getMessage()),
             );
         }
+    }
+
+    public function changePackage(ServiceInstance $service, string $package, array $config): ProvisioningResult
+    {
+        $package = trim($package);
+
+        if ($package === '') {
+            return ProvisioningResult::fail('No package name was supplied for the remote cPanel change.');
+        }
+
+        [$account, $server, $error] = $this->remoteTarget($service);
+
+        if ($error !== null) {
+            return ProvisioningResult::fail($error);
+        }
+
+        try {
+            $this->serverClient($server)->call('changepackage', [
+                'user' => $account->username,
+                'package' => $package,
+            ]);
+        } catch (PanelException $e) {
+            return ProvisioningResult::fail($e->getMessage());
+        }
+
+        $account->update(['plan' => $package]);
+
+        return ProvisioningResult::ok('WHM package changed to '.$package, [
+            'username' => $account->username,
+            'package' => $package,
+        ]);
+    }
+
+    public function changePassword(ServiceInstance $service, string $password, array $config): ProvisioningResult
+    {
+        if (trim($password) === '') {
+            return ProvisioningResult::fail('No password was supplied for the remote cPanel change.');
+        }
+
+        [$account, $server, $error] = $this->remoteTarget($service);
+
+        if ($error !== null) {
+            return ProvisioningResult::fail($error);
+        }
+
+        try {
+            $this->serverClient($server)->call('passwd', [
+                'user' => $account->username,
+                'password' => $password,
+            ]);
+        } catch (PanelException $e) {
+            return ProvisioningResult::fail($e->getMessage());
+        }
+
+        $account->update(['password_encrypted' => $password]);
+
+        return ProvisioningResult::ok('WHM password changed for '.$account->username, [
+            'username' => $account->username,
+        ]);
+    }
+
+    public function panelLabel(): string
+    {
+        return 'WHM';
+    }
+
+    public function panelUrl(Server $server): ?string
+    {
+        $host = PanelHost::name($server->api_url, $server->ip_address);
+
+        return $host === '' ? null : 'https://'.$host.':2087';
+    }
+
+    /**
+     * The recorded panel account and the server that owns it, or the reason
+     * the remote call cannot be made.
+     *
+     * @return array{0: ?PanelAccount, 1: ?Server, 2: ?string}
+     */
+    private function remoteTarget(ServiceInstance $service): array
+    {
+        $account = $this->accountFor($service);
+
+        if ($account === null) {
+            return [null, null, 'No cPanel account is recorded for this service.'];
+        }
+
+        $server = $account->server ?? $service->server;
+
+        if ($server === null) {
+            return [$account, null, 'No server is allocated to this service.'];
+        }
+
+        if (! WhmClient::isConfigured($server)) {
+            return [$account, $server, sprintf('Server "%s" is not configured for cPanel (set api_username and api_key).', $server->name)];
+        }
+
+        return [$account, $server, null];
     }
 
     protected function panel(): string

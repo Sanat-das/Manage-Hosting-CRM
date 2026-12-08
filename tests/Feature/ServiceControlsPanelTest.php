@@ -55,7 +55,7 @@ final class ServiceControlsPanelTest extends TestCase
             $this->assertTrue($root->hasAttribute($attr), "Root must carry {$attr}");
         }
         $this->assertSame('hyperv', $root->getAttribute('data-module-slug'));
-        $this->assertSame($account->host_name, $root->getAttribute('data-confirm-expected'));
+        $this->assertSame($account->host_domain, $root->getAttribute('data-confirm-expected'));
         $this->assertStringContainsString('vm-status', $root->getAttribute('data-status-url'));
         $this->assertStringContainsString('module-action', $root->getAttribute('data-action-url'));
         $this->assertStringContainsString('vm-credentials', $root->getAttribute('data-credentials-url'));
@@ -105,7 +105,7 @@ final class ServiceControlsPanelTest extends TestCase
         $details = $xpath->query('//details[@data-sc-unavailable]');
         $this->assertSame(1, $details->length);
         $this->assertFalse($details->item(0)->hasAttribute('open'), 'The unavailable disclosure must be closed by default.');
-        $this->assertStringContainsString('Password reset is not available for this service.', $html);
+        $this->assertStringContainsString('This module does not declare guest password reset.', $html);
         $this->assertGreaterThan(0, $xpath->query('//*[@data-sc-unavailable]//button[@disabled][contains(., "Reset password")]')->length);
     }
 

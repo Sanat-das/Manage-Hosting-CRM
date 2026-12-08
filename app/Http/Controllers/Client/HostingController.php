@@ -377,6 +377,18 @@ class HostingController extends Controller
 
         $account = $customer->hostingAccounts()->findOrFail($hostingAccount->id);
 
+        // Same gate as vmPower(): a suspended/terminated customer must not be
+        // able to reset the VM administrator password and log in directly.
+        if ($account->status !== HostingService::STATUS_ACTIVE) {
+            $msg = 'This service is not active.';
+
+            if ($this->wantsJson($request)) {
+                return response()->json(['ok' => false, 'message' => $msg], 422);
+            }
+
+            return back()->with('error', $msg);
+        }
+
         $validated = $request->validate([
             'password' => ['required', 'string', 'min:8', 'confirmed'],
             'password_confirmation' => ['required', 'string'],

@@ -65,7 +65,7 @@ class OrderService
      * else (the 'manual' slug) lands the order in 'provisioning' for admin
      * handling. Derived from IntegrationRegistry::slugs() plus 'custom'.
      */
-    public const AUTO_PROVISION_MODULES = ['cpanel', 'plesk', 'directadmin', 'virtualizor', 'hyperv', 'proxmox', 'custom'];
+    public const AUTO_PROVISION_MODULES = ['cpanel', 'plesk', 'directadmin', 'virtualizor', 'hyperv', 'proxmox', 'ssl', 'custom'];
 
     /**
      * @return list<string>

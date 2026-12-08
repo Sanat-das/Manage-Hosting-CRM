@@ -4,7 +4,14 @@ declare(strict_types=1);
 
 namespace App\Services\Modules;
 
+use App\Contracts\Integrations\Capabilities\AccountPasswordChanger;
+use App\Contracts\Integrations\Capabilities\ConsoleProvider;
+use App\Contracts\Integrations\Capabilities\GuestPasswordReset;
+use App\Contracts\Integrations\Capabilities\PackageChanger;
+use App\Contracts\Integrations\Capabilities\PanelAccessProvider;
 use App\Contracts\Integrations\Capabilities\ProvisioningModule;
+use App\Contracts\Integrations\Capabilities\Restartable;
+use App\Contracts\Integrations\Capabilities\VmStatusProvider;
 use App\Contracts\Integrations\TestableServerModule;
 use App\Contracts\Module\ModuleContext;
 use App\Contracts\Module\ModuleContract;
@@ -624,6 +631,13 @@ class ModuleManager
     {
         return [
             'provisioning' => ProvisioningModule::class,
+            'restart' => Restartable::class,
+            'guest_password_reset' => GuestPasswordReset::class,
+            'vm_status' => VmStatusProvider::class,
+            'console' => ConsoleProvider::class,
+            'package_change' => PackageChanger::class,
+            'account_password_change' => AccountPasswordChanger::class,
+            'panel_access' => PanelAccessProvider::class,
         ];
     }
 

@@ -8,6 +8,7 @@ use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
+use App\Models\ProductAddon;
 use App\Models\ProductGroup;
 use App\Models\User;
 use App\Services\OrderNumberService;
@@ -36,6 +37,7 @@ class ClientStoreTest extends TestCase
             'billing_cycle' => 'monthly',
             'show_in_order' => true,
             'only_admin' => false,
+            'require_domain' => false,
             'status' => 'active',
         ]);
     }
@@ -113,6 +115,118 @@ class ClientStoreTest extends TestCase
             ->assertOk()
             ->assertSee('₹200.00')      // 2 × 100
             ->assertSee('Subtotal');
+    }
+
+    public function test_add_to_cart_requires_a_domain_when_the_product_does(): void
+    {
+        $product = $this->makeProduct();
+        $product->update(['require_domain' => true]);
+        $customer = $this->makeCustomerUser();
+
+        $this->actingAs($customer->user)
+            ->post(route('client.store.cart.add'), [
+                'product_id' => $product->id,
+                'billing_cycle' => 'monthly',
+                'quantity' => 1,
+            ])
+            ->assertSessionHasErrors('domain');
+
+        $this->assertEmpty(session('cart'));
+
+        $this->actingAs($customer->user)
+            ->post(route('client.store.cart.add'), [
+                'product_id' => $product->id,
+                'billing_cycle' => 'monthly',
+                'quantity' => 1,
+                'domain' => 'example.test',
+            ])
+            ->assertRedirect(route('client.store.index'));
+
+        $this->assertCount(1, session('cart'));
+    }
+
+    public function test_add_to_cart_rejects_an_unpriced_billing_cycle(): void
+    {
+        $product = $this->makeProduct();
+        $product->pricing()->create(['billing_cycle' => 'monthly', 'price' => 100, 'setup_fee' => 0]);
+        $customer = $this->makeCustomerUser();
+
+        $this->actingAs($customer->user)
+            ->post(route('client.store.cart.add'), [
+                'product_id' => $product->id,
+                'billing_cycle' => 'annual',
+                'quantity' => 1,
+            ])
+            ->assertSessionHasErrors('billing_cycle');
+
+        $this->assertEmpty(session('cart'));
+    }
+
+    public function test_duplicate_addon_selections_are_collapsed_in_the_cart(): void
+    {
+        $product = $this->makeProduct('With Addon', 100.00);
+        $addon = ProductAddon::create([
+            'product_id' => $product->id,
+            'name' => 'Backup',
+            'billing_cycle' => 'monthly',
+            'price' => 10.00,
+            'status' => 'active',
+        ]);
+        $customer = $this->makeCustomerUser();
+
+        $this->actingAs($customer->user)
+            ->post(route('client.store.cart.add'), [
+                'product_id' => $product->id,
+                'billing_cycle' => 'monthly',
+                'quantity' => 1,
+                'addons' => [
+                    ['addon_id' => $addon->id, 'quantity' => 1],
+                    ['addon_id' => $addon->id, 'quantity' => 1],
+                ],
+            ])
+            ->assertRedirect(route('client.store.index'));
+
+        $addons = session('cart')[0]['addons'] ?? [];
+        $this->assertCount(1, $addons);
+        $this->assertSame($addon->id, $addons[0]['addon_id']);
+    }
+
+    public function test_multiple_service_quantity_places_one_order_per_unit(): void
+    {
+        $product = $this->makeProduct('Shared', 100.00);
+        $customer = $this->makeCustomerUser();
+
+        session()->put('cart', [
+            ['product_id' => $product->id, 'billing_cycle' => 'monthly', 'quantity' => 3, 'domain' => null],
+        ]);
+
+        $this->actingAs($customer->user)
+            ->post(route('client.store.checkout.post'))
+            ->assertSessionHas('success');
+
+        $this->assertSame(3, Order::count());
+        $this->assertSame(3, OrderItem::count());
+        $this->assertSame([1, 1, 1], Order::query()->orderBy('id')->pluck('quantity')->all());
+        $this->assertSame(3, Invoice::count());
+    }
+
+    public function test_scaling_quantity_stays_one_order(): void
+    {
+        $product = $this->makeProduct('Scaled', 100.00);
+        $product->update(['quantity_behaviour' => 'scaling']);
+        $customer = $this->makeCustomerUser();
+
+        session()->put('cart', [
+            ['product_id' => $product->id, 'billing_cycle' => 'monthly', 'quantity' => 3, 'domain' => null],
+        ]);
+
+        $this->actingAs($customer->user)
+            ->post(route('client.store.checkout.post'))
+            ->assertSessionHas('success');
+
+        $order = Order::sole();
+        $this->assertSame(3, $order->quantity);
+        $this->assertEqualsWithDelta(300.0, (float) $order->total, 0.001);
     }
 
     public function test_quantity_behaviour_none_locks_product_to_quantity_one_in_cart(): void

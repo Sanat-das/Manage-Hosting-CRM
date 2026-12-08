@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Provisioning;
 
+use App\Contracts\Integrations\Capabilities\VmStatusProvider;
 use App\Models\HostingAccount;
 use App\Models\PanelAccount;
 use App\Models\ProvisioningEvent;
@@ -79,6 +80,13 @@ final class VmStatusPresenter
      * @var array<string, bool>
      */
     private static array $resetCapabilityCache = [];
+
+    /**
+     * Per-slug VM status capability, memoized for the polling render path.
+     *
+     * @var array<string, bool>
+     */
+    private static array $vmStatusCapabilityCache = [];
 
     /**
      * @param  bool  $refresh  bypass the short VM-state cache (the panel's
@@ -353,26 +361,27 @@ final class VmStatusPresenter
         } elseif ($isTerminated) {
             // Terminated mirrors the server gate (ManualProvisioner allows
             // pending/suspended, plus active only for a rebuild): create is
-            // refused in every sub-case, and the reasons name the real exits —
-            // delete the VM record, or restore the account.
-            $msgTerm = 'Service is terminated — restore the account to manage this VM.';
+            // refused in every sub-case, and the reasons name the real exit
+            // (delete the VM record) without promising a restore that does
+            // not exist yet.
+            $msgTerm = 'Service is terminated — VM management is unavailable.';
 
             if (! $vmExists) {
-                $reasons['create'] = 'Service is terminated — restore the account before creating a VM.';
+                $reasons['create'] = 'Service is terminated — a VM cannot be created.';
                 $reasons['delete'] = 'VM is not created on the host yet.';
             } elseif ($vmRunning) {
-                $reasons['create'] = 'Service is terminated — restore the account to rebuild this VM.';
-                $reasons['delete'] = 'Service is terminated — restore the account to delete this VM.';
+                $reasons['create'] = 'Service is terminated — a VM cannot be rebuilt.';
+                $reasons['delete'] = 'Service is terminated — a VM cannot be deleted.';
             } elseif ($vmOff) {
-                $reasons['create'] = 'Service is terminated — delete the VM record to clean up, or restore the account to rebuild.';
+                $reasons['create'] = 'Service is terminated — delete the VM record to clean up.';
                 $can['delete'] = true;
             } else {
-                $reasons['create'] = 'Service is terminated — restore the account to rebuild this VM.';
+                $reasons['create'] = 'Service is terminated — a VM cannot be rebuilt.';
                 $reasons['delete'] = 'VM state is unknown — refresh the page or re-test the connection.';
             }
 
             foreach (['start', 'stop', 'restart', 'reset_password'] as $k) {
-                $reasons[$k] = $k === 'reset_password' ? 'Service is terminated — restore the account to reset the password.' : $msgTerm;
+                $reasons[$k] = $k === 'reset_password' ? 'Service is terminated — the password cannot be reset.' : $msgTerm;
             }
         } elseif (! $vmExists) {
             $can['create'] = true;
@@ -442,10 +451,14 @@ final class VmStatusPresenter
         }
 
         if ($hostingAccount->status === HostingService::STATUS_TERMINATED) {
-            return ['severity' => 'danger', 'text' => 'This service is terminated — VM actions are refused. Restore the account to re-enable them.'];
+            return ['severity' => 'danger', 'text' => 'This service is terminated — VM actions are refused.'];
         }
 
         if (($vm['exists'] ?? null) === false) {
+            if (! $this->supportsVmStatus($this->computeSlugs($hostingAccount)[0] ?? null)) {
+                return ['severity' => null, 'text' => 'This service does not have a virtual machine.'];
+            }
+
             return ['severity' => 'info', 'text' => 'No VM exists on the host yet — create one to get started.'];
         }
 
@@ -482,6 +495,29 @@ final class VmStatusPresenter
         }
 
         return self::$resetCapabilityCache[$slug];
+    }
+
+    /**
+     * Whether the module declares a live VM status provider. Fail-closed.
+     */
+    private static function supportsVmStatus(?string $slug): bool
+    {
+        $slug = strtolower(trim((string) ($slug ?? '')));
+
+        if ($slug === '') {
+            return false;
+        }
+
+        if (! array_key_exists($slug, self::$vmStatusCapabilityCache)) {
+            try {
+                $driver = ComputeDriver::resolve($slug);
+                self::$vmStatusCapabilityCache[$slug] = $driver instanceof VmStatusProvider;
+            } catch (\Throwable) {
+                self::$vmStatusCapabilityCache[$slug] = false;
+            }
+        }
+
+        return self::$vmStatusCapabilityCache[$slug];
     }
 
     /**

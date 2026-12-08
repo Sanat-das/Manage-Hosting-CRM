@@ -60,6 +60,7 @@ final class ProductProvisioningModeTest extends TestCase
             'billing_cycle' => 'monthly',
             'payment_type' => 'recurring',
             'provisioning_module' => 'proxmox|manual',
+            'product_type' => 'vps',
             'status' => 'active',
             'gst_type' => 'standard',
             'quantity_behaviour' => 'multiple_services',
@@ -124,6 +125,28 @@ final class ProductProvisioningModeTest extends TestCase
 
         $link = ProductModule::where('product_id', $product->id)->where('module_slug', 'proxmox')->sole();
         $this->assertSame(ProductModule::PROVISIONING_MODE_MANUAL, $link->provisioning_mode);
+    }
+
+    public function test_switching_to_custom_disables_the_leftover_builtin_link(): void
+    {
+        $this->actingAsAdmin();
+
+        $this->post(route('admin.products.store'), $this->payload([
+            'name' => 'Leftover Plan',
+            'provisioning_module' => 'cpanel|auto',
+            'product_type' => 'shared_hosting',
+        ]))->assertSessionHas('success');
+
+        $product = Product::where('name', 'Leftover Plan')->firstOrFail();
+        $this->assertTrue((bool) ProductModule::where('product_id', $product->id)->where('module_slug', 'cpanel')->sole()->enabled);
+
+        $this->put(route('admin.products.update', $product), $this->payload([
+            'name' => 'Leftover Plan',
+            'provisioning_module' => 'custom',
+            'product_type' => 'other',
+        ]))->assertSessionHas('success');
+
+        $this->assertFalse((bool) ProductModule::where('product_id', $product->id)->where('module_slug', 'cpanel')->sole()->enabled);
     }
 
     public function test_an_invalid_mode_is_rejected(): void

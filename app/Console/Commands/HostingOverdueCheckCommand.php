@@ -111,8 +111,17 @@ class HostingOverdueCheckCommand extends Command
 
             Cache::put($key, now()->toIso8601String(), now()->addDays(400));
 
-            if ($this->shouldSuspend($dueDate, $today)) {
-                $suspended += $this->suspendForNonPayment($hosting, $hostingEmails, $account, $dueDate, $invoice);
+            $suspendKey = "hosting-overdue-suspend:{$account->id}:{$dueDateString}";
+
+            if ($this->shouldSuspend($dueDate, $today) && ! Cache::has($suspendKey)) {
+                $count = $this->suspendForNonPayment($hosting, $hostingEmails, $account, $dueDate, $invoice);
+                $suspended += $count;
+
+                // Only a real suspension silences retries; a failed attempt
+                // runs again next time instead of being cached as done.
+                if ($count > 0) {
+                    Cache::put($suspendKey, now()->toIso8601String(), now()->addDays(400));
+                }
             }
         }
 
@@ -197,7 +206,9 @@ class HostingOverdueCheckCommand extends Command
 
         $graceDays = max(0, (int) AppSettings::get('hosting_suspend_after_days', '7'));
 
-        return $dueDate->addDays($graceDays)->toDateString() <= $today;
+        // copy(): the caller still prints the real due date in the reason and
+        // the suspension email.
+        return $dueDate->copy()->addDays($graceDays)->toDateString() <= $today;
     }
 
     /**

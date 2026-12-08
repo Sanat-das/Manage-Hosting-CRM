@@ -9,6 +9,7 @@ use App\Services\OrderService;
 use App\Services\Provisioning\ProvisioningDispatcher;
 use App\Support\Logging\AppLog;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
@@ -26,7 +27,7 @@ use Throwable;
  * Never throws: a module refusal or a crash still lands the order in the
  * correct terminal status, and failed() only covers a killed worker.
  */
-class RunOrderProvisioning implements ShouldQueue
+class RunOrderProvisioning implements ShouldBeUnique, ShouldQueue
 {
     use Dispatchable;
     use InteractsWithQueue;
@@ -34,9 +35,17 @@ class RunOrderProvisioning implements ShouldQueue
 
     public int $tries = 1;
 
+    /** One build per order may be queued; a second dispatch is dropped. */
+    public int $uniqueFor = 1800;
+
     public bool $failOnTimeout = true;
 
     public int $timeout = 1800;
+
+    public function uniqueId(): string
+    {
+        return (string) $this->orderId;
+    }
 
     public function __construct(public readonly int $orderId)
     {

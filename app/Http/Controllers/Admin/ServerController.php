@@ -27,6 +27,7 @@ use App\Services\Integrations\IntegrationRegistry;
 use App\Services\IpAssignmentService;
 use App\Services\Modules\ModuleManager;
 use App\Services\Provisioning\ProvisioningEventRecorder;
+use App\Services\Provisioning\ServerAllocator;
 use App\Support\Logging\AppLog;
 use App\ViewModels\Admin\ServerDetailViewModel;
 use App\ViewModels\Admin\ServerVmInventoryPresenter;
@@ -347,15 +348,13 @@ class ServerController extends Controller
 
         // Census counts (todo 11): explicit meanings for the drift card.
         // Provisioned VMs = panelAccounts + service_instances rows on this server.
-        // Scheduler load mirrors ServerAllocator::load(): hosting_accounts rows +
-        // live service_instances (pending/provisioning/active/suspended).
+        // Scheduler load comes from ServerAllocator itself so the page and the
+        // allocator can never disagree (each order counted once).
         // Cap renders from $server->max_accounts directly (0 = Unlimited).
         $serviceInstancesTotal = ServiceInstance::where('server_id', $server->id)->count();
         $hostingAccountsTotal = $server->hostingAccounts()->count();
         $provisionedTotal = $panelAccountsTotal + $serviceInstancesTotal;
-        $schedulerLoad = $hostingAccountsTotal + ServiceInstance::where('server_id', $server->id)
-            ->whereIn('status', ['pending', 'provisioning', 'active', 'suspended'])
-            ->count();
+        $schedulerLoad = app(ServerAllocator::class)->loadFor($server);
 
         // ── Aggregates (todo 10): pools-minus-allocations + usage/quotas, read-only ──
         // Entitlement vs metered sources stay labeled, never merged; any failure

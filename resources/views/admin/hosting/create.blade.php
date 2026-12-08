@@ -39,7 +39,7 @@
             <div class="col-md-6">
                 <x-adminlte-select name="product_id" label="Package (product)" required>
                     @foreach ($products as $product)
-                        <option value="{{ $product->id }}" @selected(old('product_id') == $product->id)>
+                        <option value="{{ $product->id }}" data-module="{{ $product->provisioning_module }}" @selected(old('product_id') == $product->id)>
                             {{ $product->name }} — {{ number_format($product->price, 2) }}
                         </option>
                     @endforeach
@@ -59,12 +59,13 @@
                 <x-adminlte-select name="server_id" label="Server (optional)">
                     <option value="">— Unassigned —</option>
                     @foreach ($servers as $server)
-                        <option value="{{ $server->id }}" @selected(old('server_id') == $server->id)>
+                        <option value="{{ $server->id }}" data-server-type="{{ $server->server_type }}" @selected(old('server_id') == $server->id)>
                             {{ $server->name }} ({{ $server->ip_address }})
                         </option>
                     @endforeach
                 </x-adminlte-select>
             </div>
+            @include('admin.hosting.partials._server-type-warning')
         </div>
 
         {{-- username / username_prefix are legacy/module-managed — credentials live in modules --}}

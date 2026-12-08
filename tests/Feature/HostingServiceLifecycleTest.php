@@ -116,6 +116,72 @@ final class HostingServiceLifecycleTest extends TestCase
         return [$account->fresh(), $service->fresh(), $order];
     }
 
+    public function test_edit_keeps_the_accounts_product_selected_when_it_is_outside_hosting_groups(): void
+    {
+        // The product select lists hosting-group products only; this product
+        // has no group. Without an explicit fallback the browser picks the
+        // first option and a save silently reassigns the account.
+        [$account] = $this->accountWithService();
+        $product = $account->product;
+
+        $this->actingAs($this->adminWith(['hosting.view', 'hosting.edit']))
+            ->get(route('admin.hosting.edit', $account))
+            ->assertOk()
+            ->assertSee($product->name)
+            ->assertSee('value="'.$product->id.'" data-module="manual" selected', false);
+    }
+
+    public function test_restore_reopens_a_terminated_account_and_service(): void
+    {
+        [$account, $service] = $this->accountWithService([
+            'status' => 'terminated',
+            'provision_status' => 'terminated',
+            'external_id' => 'REMOTE-1',
+        ]);
+        $account->update(['status' => 'terminated']);
+
+        $this->actingAs($this->adminWith(['hosting.view', 'hosting.edit']))
+            ->post(route('admin.hosting.restore', $account))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertSame('pending', $account->fresh()->status);
+        $this->assertSame('pending', $service->fresh()->status);
+        $this->assertSame('pending', $service->fresh()->provision_status);
+        $this->assertNull($service->fresh()->external_id);
+    }
+
+    public function test_console_offers_restore_only_for_a_terminated_account(): void
+    {
+        [$account] = $this->accountWithService();
+        $admin = $this->adminWith(['hosting.view', 'hosting.edit']);
+
+        $account->update(['status' => 'terminated']);
+
+        $this->actingAs($admin)
+            ->get(route('admin.hosting.edit', $account))
+            ->assertOk()
+            ->assertSee('Restore account');
+
+        $account->update(['status' => 'active']);
+
+        $this->actingAs($admin)
+            ->get(route('admin.hosting.edit', $account))
+            ->assertOk()
+            ->assertDontSee('Restore account');
+    }
+
+    public function test_edit_form_marks_the_original_product_for_change_confirmation(): void
+    {
+        [$account] = $this->accountWithService();
+
+        $this->actingAs($this->adminWith(['hosting.view', 'hosting.edit']))
+            ->get(route('admin.hosting.edit', $account))
+            ->assertOk()
+            ->assertSee('data-hosting-update-form', false)
+            ->assertSee('data-original-product="'.$account->product_id.'"', false);
+    }
+
     public function test_hosting_edit_lifecycle_tab_renders_the_service_lifecycle_card_status_and_move_forms(): void
     {
         [$account] = $this->accountWithService([

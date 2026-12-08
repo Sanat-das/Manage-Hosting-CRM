@@ -7,6 +7,7 @@ use App\Models\Customer;
 use App\Models\HostingAccount;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\ServiceInstance;
 use App\Services\Provisioning\ComputeTemplateCatalog;
 use App\Services\Provisioning\ProvisioningDispatcher;
 use App\Services\Provisioning\ServerAllocator;
@@ -66,6 +67,9 @@ class HostingService
 
     /** Statuses eligible for a package (product) change. */
     public const CAN_CHANGE_PACKAGE_FROM = [self::STATUS_ACTIVE, self::STATUS_SUSPENDED];
+
+    /** Statuses from which a terminated account can be restored for re-provisioning. */
+    public const CAN_RESTORE_FROM = [self::STATUS_TERMINATED];
 
     /**
      * Suspend an account. Reference rule: only active accounts can be
@@ -130,8 +134,8 @@ class HostingService
      */
     public function provisionFromOrder(Order $order): ?HostingAccount
     {
-        if ($order->hostingAccount !== null) {
-            return null; // already provisioned
+        if ($order->hostingAccount()->first() !== null) {
+            return null; // already provisioned (query, not a possibly stale relation)
         }
 
         $product = $order->product;
@@ -170,8 +174,10 @@ class HostingService
             // on. Null stays possible: no group / no server with capacity is
             // not a reason to block activation, and the server can be set by
             // hand afterwards.
-            'server_id' => app(ServerAllocator::class)
-                ->allocate($product, $product->provisioning_module)?->id,
+            // The service instance was allocated first: the hosting row must
+            // mirror it, or load balancing puts one order on two servers.
+            'server_id' => ServiceInstance::query()->where('order_id', $order->id)->value('server_id')
+                ?? app(ServerAllocator::class)->allocate($product, $product->provisioning_module)?->id,
             // username is legacy/module-managed - keep null so modules own credentials
             'username' => null,
             'domain' => $order->domain_name,
@@ -258,6 +264,43 @@ class HostingService
                 'error' => $e->getMessage(),
             ]);
         }
+    }
+
+    /**
+     * Reopen a terminated account for re-provisioning.
+     *
+     * Termination destroyed the remote resource, so this only reopens the
+     * records: the account goes back to pending and its service instance (if
+     * any) back to pending with the stale remote id cleared. The operator then
+     * runs Retry provisioning (or Create VM) from the console.
+     *
+     * @throws RuntimeException when the account is not terminated
+     */
+    public function restore(HostingAccount $account): void
+    {
+        $this->assertStatus($account, self::CAN_RESTORE_FROM, 'restored');
+
+        DB::transaction(function () use ($account): void {
+            $this->mutate($account, 'hosting.restored', "Hosting account #{$account->id} restored for re-provisioning", [
+                'status' => self::STATUS_PENDING,
+                'suspended_reason' => null,
+                'suspended_at' => null,
+            ]);
+
+            $service = ServiceInstance::query()
+                ->when($account->order_id !== null, fn ($query) => $query->where('order_id', $account->order_id))
+                ->when($account->order_id === null, fn ($query) => $query->where('service_tag', 'HOST-'.$account->id))
+                ->first();
+
+            if ($service !== null && in_array($service->status, ['terminated', 'cancelled'], true)) {
+                $service->update([
+                    'status' => 'pending',
+                    'provision_status' => 'pending',
+                    'terminated_at' => null,
+                    'external_id' => null,
+                ]);
+            }
+        });
     }
 
     /**

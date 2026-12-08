@@ -200,6 +200,69 @@ class ProductOptionLinkService
     }
 
     /**
+     * Attach the groups ticked on a product form (group id => payload):
+     * selected only, with customer_editable, input overrides and either
+     * per-cycle unit pricing (continuous) or per-group-value pricing.
+     *
+     * @param  array<string|int, array<string, mixed>>  $optionGroups
+     */
+    public function attachFromPayload(Product $product, array $optionGroups): void
+    {
+        foreach ($optionGroups as $groupId => $payload) {
+            if (! is_array($payload) || ! filter_var($payload['selected'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                continue;
+            }
+
+            $group = ProductOptionGroup::query()->findOrFail((int) $groupId);
+            $link = $this->attachGroup($product, $group, (bool) ($payload['customer_editable'] ?? false));
+
+            $this->saveInputOverrides($link, $payload);
+
+            if (ProductOptionGroup::isContinuousType($group->type)) {
+                $this->saveUnitPricing($link, $payload['unit_pricing'] ?? []);
+            } else {
+                $this->applyGroupValuePricing($link, $payload['pricing'] ?? []);
+            }
+        }
+    }
+
+    /**
+     * Apply per-link payloads (link id => payload). $rawLinks is the raw request
+     * shape, kept for the positional value ids that validated() strips.
+     *
+     * @param  array<string|int, array<string, mixed>>  $optionLinks
+     * @param  array<string|int, array<string, mixed>>  $rawLinks
+     */
+    public function updateFromPayload(Product $product, array $optionLinks, array $rawLinks = []): void
+    {
+        foreach ($optionLinks as $linkId => $payload) {
+            if (! is_array($payload)) {
+                continue;
+            }
+
+            $link = $product->optionLinks()->find((int) $linkId);
+
+            if ($link === null) {
+                continue;
+            }
+
+            $rawValues = $rawLinks[$linkId]['values'] ?? null;
+            $values = $payload['values'] ?? [];
+
+            if (is_array($rawValues)) {
+                foreach ($values as $index => &$value) {
+                    if (isset($rawValues[$index]['id']) && is_numeric($rawValues[$index]['id'])) {
+                        $value['id'] = (int) $rawValues[$index]['id'];
+                    }
+                }
+                unset($value);
+            }
+
+            $this->updateLink($link, array_merge($payload, ['values' => $values]));
+        }
+    }
+
+    /**
      * Apply a per-product option-link update payload: customer_editable, the
      * Min / Max / Step / Placeholder overrides, and then either wholesale unit
      * pricing (continuous groups) or the wholesale values + per-value pricing

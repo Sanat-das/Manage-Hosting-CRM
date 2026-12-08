@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\DirectAdmin;
 
 use App\Contracts\Integrations\AbstractPanelModule;
+use App\Contracts\Integrations\Capabilities\PanelAccessProvider;
 use App\Contracts\Integrations\PanelException;
 use App\Contracts\Integrations\PanelProvisionRequest;
 use App\Contracts\Integrations\ServerConnectionResult;
@@ -13,6 +14,7 @@ use App\Contracts\Integrations\TestableServerModule;
 use App\Models\PanelAccount;
 use App\Models\Server;
 use App\Modules\DirectAdmin\Services\DirectAdminClient;
+use App\Support\PanelHost;
 
 /**
  * DirectAdmin provisioning module.
@@ -25,10 +27,22 @@ use App\Modules\DirectAdmin\Services\DirectAdminClient;
  * a default install, lowercase alphanumeric, starting with a letter. The base
  * class caps at 16, so USERNAME_MAX is narrowed here.
  */
-final class DirectAdmin extends AbstractPanelModule implements TestableServerModule
+final class DirectAdmin extends AbstractPanelModule implements PanelAccessProvider, TestableServerModule
 {
     /** DirectAdmin rejects usernames longer than 10 characters by default. */
     protected const USERNAME_MAX = 10;
+
+    public function panelLabel(): string
+    {
+        return 'DirectAdmin';
+    }
+
+    public function panelUrl(Server $server): ?string
+    {
+        $host = PanelHost::name($server->api_url, $server->ip_address);
+
+        return $host === '' ? null : 'https://'.$host.':2222';
+    }
 
     public function configSchema(): array
     {

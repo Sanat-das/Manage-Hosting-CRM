@@ -14,6 +14,7 @@ use App\Models\ProductModule;
 use App\Models\ProvisioningEvent;
 use App\Models\ServiceInstance;
 use App\Models\User;
+use App\Modules\Cpanel\Cpanel;
 use App\Services\HostingService;
 use App\Services\Modules\ModuleManager;
 use App\Services\OrderService;
@@ -137,7 +138,7 @@ class OrderLifecycleProvisioningTest extends TestCase
     {
         $order = $this->activeProvisionedOrder();
 
-        $this->app->bind(OkModule::class, fn () => new class extends OkModule
+        $this->app->bind(Cpanel::class, fn () => new class extends OkModule
         {
             public function suspend(ServiceInstance $service, array $config): ProvisioningResult
             {
@@ -167,7 +168,7 @@ class OrderLifecycleProvisioningTest extends TestCase
     {
         $order = $this->activeProvisionedOrder();
 
-        $this->app->bind(OkModule::class, fn () => new class extends OkModule
+        $this->app->bind(Cpanel::class, fn () => new class extends OkModule
         {
             public function terminate(ServiceInstance $service, array $config): ProvisioningResult
             {
@@ -283,14 +284,15 @@ class OrderLifecycleProvisioningTest extends TestCase
         $module = $manager->find('ok-module');
         $manager->activate($module);
 
+        // The primary cpanel slug owns resolution; the link only carries config.
         ProductModule::create([
             'product_id' => $product->id,
-            'module_slug' => $module->slug,
+            'module_slug' => 'cpanel',
             'enabled' => true,
-            'config' => ['greeting' => 'hi'],
+            'config' => ['plan' => 'starter'],
         ]);
 
-        $this->app->bind(OkModule::class, fn () => new class extends OkModule
+        $this->app->bind(Cpanel::class, fn () => new class extends OkModule
         {
             public function suspend(ServiceInstance $service, array $config): ProvisioningResult
             {

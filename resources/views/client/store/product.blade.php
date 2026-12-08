@@ -26,7 +26,11 @@
         // a free row for free products) — never a customer-selectable billing
         // cycle. Paid products list their real cycles; free products get no
         // selector at all and submit the product's default cycle instead.
-        $cycleTiers = $product->pricing->reject(fn ($tier) => $tier->billing_cycle === 'free');
+        $cycleTiers = $product->pricing
+            ->reject(fn ($tier) => $tier->billing_cycle === 'free')
+            // Never offer a cycle the order cannot store (e.g. triennial).
+            ->filter(fn ($tier) => in_array($tier->billing_cycle, \App\Models\Order::BILLING_CYCLES, true))
+            ->values();
 
         $optionCycleSuffix = [
             'free' => 'free', 'one_time' => 'once', 'monthly' => 'mo', 'quarterly' => 'qtr',
@@ -175,8 +179,10 @@
 
                     @if ($product->require_domain)
                         <div class="mb-3">
-                            <label class="form-label fw-bold" for="product-domain">Domain</label>
-                            <input type="text" id="product-domain" name="domain" class="form-control" placeholder="example.com" autocomplete="off">
+                            <label class="form-label fw-bold" for="product-domain">Domain <span class="text-danger" aria-hidden="true">*</span></label>
+                            <input type="text" id="product-domain" name="domain" class="form-control" placeholder="example.com" autocomplete="off" required
+                                   aria-describedby="product-domain-help">
+                            <div class="form-text" id="product-domain-help">Required for this product; the service is created for this domain.</div>
                         </div>
                     @endif
 

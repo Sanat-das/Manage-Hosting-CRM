@@ -47,9 +47,7 @@
     @if (! empty($missingRequiredOptionKeys))
         <x-adminlte-alert theme="warning" dismissible>
             <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>
-            <strong>Missing required options for {{ $product->provisioning_module }}:</strong>
-            {{ implode(', ', $missingRequiredOptionKeys) }}.
-            <span class="small">Attach option groups with these keys to satisfy the provisioning module (warning only — checkout will enforce).</span>
+            @include('admin.products.partials._missing-option-warning')
         </x-adminlte-alert>
     @endif
 
@@ -97,7 +95,7 @@
                         aria-controls="edit-pane-options" aria-selected="{{ $activeTab === 'options' ? 'true' : 'false' }}">
                     <i class="bi bi-sliders me-1"></i> Options
                     @if (! empty($missingRequiredOptionKeys))
-                        <span class="badge text-bg-warning ms-1" title="Missing required: {{ implode(', ', $missingRequiredOptionKeys) }}">{{ count($missingRequiredOptionKeys) }} missing</span>
+                        <span class="badge text-bg-warning ms-1" title="Missing required: {{ implode(', ', \App\Services\Provisioning\ModuleRequiredOptions::labelledKeys($missingRequiredOptionKeys)) }}">{{ count($missingRequiredOptionKeys) }} missing</span>
                     @else
                         @if (($product->optionLinks->count() ?? 0) > 0)
                             <span class="badge text-bg-secondary ms-1">{{ $product->optionLinks->count() }}</span>
@@ -164,14 +162,20 @@
                             @endforeach
                         </x-adminlte-select>
                         <div class="form-text">Auto provisions when the order is paid; Manual never touches the host — you build the account/VM from the service page, with the product's template selection.</div>
+                        <x-adminlte-select name="product_type" label="Product type" required>
+                            @foreach ($productTypes as $value => $label)
+                                <option value="{{ $value }}" @selected(old('product_type', $product->product_type ?: 'shared_hosting') === $value)>{{ $label }}</option>
+                            @endforeach
+                        </x-adminlte-select>
                     </div>
                     <div class="col-md-6">
                         <x-adminlte-select name="server_group_id" label="Server group">
                             <option value="">— None —</option>
                             @foreach ($serverGroups as $serverGroup)
-                                <option value="{{ $serverGroup->id }}" @selected((string) old('server_group_id', $product->server_group_id) === (string) $serverGroup->id)>{{ $serverGroup->name }}</option>
+                                <option value="{{ $serverGroup->id }}" data-allowed-type="{{ $serverGroup->allowed_server_type }}" @selected((string) old('server_group_id', $product->server_group_id) === (string) $serverGroup->id)>{{ $serverGroup->name }}</option>
                             @endforeach
                         </x-adminlte-select>
+                        <div class="form-text">Only groups matching the selected module are listed; a group with no server of that type will fail provisioning.</div>
                     </div>
                 </div>
 
@@ -266,7 +270,7 @@
                      via provisioning module + server group). Lives inside the
                      single update form, so actions run via fetch (no nested
                      forms) — same pattern as the option attach picker. --}}
-                @php $linkableModules = $linkableModules ?? []; $registry = $registry ?? app(\App\Services\Integrations\IntegrationRegistry::class); @endphp
+                @php $linkableModules = $linkableModules ?? []; $builtinLinks = $builtinLinks ?? []; $registry = $registry ?? app(\App\Services\Integrations\IntegrationRegistry::class); @endphp
                 @forelse ($linkableModules as $mod)
                     @php
                         $slug = $mod['slug'];
@@ -308,6 +312,63 @@
                 @empty
                     <p class="text-muted mb-0">No modules available.</p>
                 @endforelse
+
+                {{-- Leftover builtin links: the Details tab is the single
+                     selector, so this is read-only. A non-primary link that is
+                     still enabled keeps its required option keys until the next
+                     save (ProvisioningModuleLinker disables it then). --}}
+                @php $leftoverLinks = array_values(array_filter($builtinLinks, fn (array $link): bool => $link['enabled'] && ! $link['isPrimary'])); @endphp
+                @if (! empty($leftoverLinks))
+                    <div class="alert alert-warning py-2 mb-3" role="status">
+                        <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>
+                        The Details tab is the single module selector, but
+                        @foreach ($leftoverLinks as $link)
+                            <strong>{{ $link['name'] }}</strong> ({{ $link['slug'] }}){{ $loop->last ? '' : ', ' }}
+                        @endforeach
+                        is still enabled from an earlier selection. Saving this product disables it and releases its required option keys.
+                    </div>
+                @endif
+
+                {{-- SSL provider configuration (builtin service module, no server).
+                     Shown only while SSL is the Details-tab selection; the link
+                     itself is created and enabled by that selection, so this
+                     card carries configuration only. --}}
+                @php
+                    $sslLink = $product->moduleLinks->firstWhere('module_slug', 'ssl');
+                    $sslSchema = ['fields' => []];
+                    try { $sslSchema = $registry->configSchemaFor('ssl'); } catch (\Throwable $e) {}
+                    $sslCfg = [];
+                    if ($sslLink !== null) {
+                        try { $sslCfg = $registry->decryptConfigFor('ssl', is_array($sslLink->config) ? $sslLink->config : []); } catch (\Throwable $e) {}
+                    }
+                @endphp
+                @if (trim((string) $product->provisioning_module) === 'ssl')
+                    <div class="border rounded p-3 mb-3">
+                        <strong>SSL certificate provider</strong>
+                        <span class="text-muted small ms-1">ssl</span>
+                        <span class="badge text-bg-light border ms-1">builtin</span>
+                        <p class="text-muted small mb-2 mt-1">
+                            No server is required for SSL products. Until a provider and its API credentials
+                            are set, provisioning fails closed and the service stays pending.
+                            At issue time the module also reads the order option keys
+                            <code>certificate_type</code>, <code>csr</code>, <code>san</code> and
+                            <code>approver_email</code> when the product defines them.
+                        </p>
+                        @if ($sslLink?->enabled && ! empty($sslSchema['fields']))
+                            <div class="module-config-fields">
+                                @include('admin.products._module_config_fields', ['schema' => $sslSchema, 'cfg' => $sslCfg])
+                            </div>
+                            <button type="button" class="btn btn-sm btn-primary mt-3 module-config-save"
+                                    data-url="{{ route('admin.products.modules.config', [$product, 'ssl']) }}">
+                                <i class="bi bi-save me-1"></i>Save SSL config
+                            </button>
+                        @else
+                            <p class="text-muted small mb-0">
+                                Save this product once with SSL Certificate Provisioning selected, then configure the provider here.
+                            </p>
+                        @endif
+                    </div>
+                @endif
 
                 {{-- Template restrictions (this product) — shared card, one per module.
                      Each has its own merge-save endpoint; the JS below wires every
@@ -747,6 +808,61 @@
 
                     moduleSelect.addEventListener('change', syncDefaultTemplateCards);
                     syncDefaultTemplateCards();
+                })();
+
+                // The selected module declares which product types are valid.
+                // Manual/custom (and modules with no declared types) keep the
+                // canonical list; the server repeats this check on submit.
+                (function () {
+                    var moduleSelect = document.querySelector('select[name="provisioning_module"]');
+                    var typeSelect = document.querySelector('select[name="product_type"]');
+                    if (!moduleSelect || !typeSelect) return;
+
+                    var typesByModule = @json($productTypesByModule);
+                    var labels = @json($productTypes);
+
+                    var syncProductTypes = function () {
+                        var slug = String(moduleSelect.value || '').split('|')[0];
+                        var allowed = typesByModule[slug] || [];
+                        var values = allowed.length ? allowed : Object.keys(labels);
+                        var current = typeSelect.value;
+
+                        typeSelect.innerHTML = '';
+                        values.forEach(function (value) {
+                            var option = document.createElement('option');
+                            option.value = value;
+                            option.textContent = labels[value] || value;
+                            typeSelect.appendChild(option);
+                        });
+                        if (values.indexOf(current) !== -1) typeSelect.value = current;
+                    };
+
+                    moduleSelect.addEventListener('change', syncProductTypes);
+                    syncProductTypes();
+
+                    // Server groups follow the module: a typed group is only
+                    // valid for its own server type (manual/custom need Any).
+                    var groupSelect = document.querySelector('select[name="server_group_id"]');
+
+                    var syncServerGroups = function () {
+                        if (!groupSelect) return;
+
+                        var slug = String(moduleSelect.value || '').split('|')[0].toLowerCase();
+
+                        Array.prototype.forEach.call(groupSelect.options, function (option) {
+                            var allowed = String(option.getAttribute('data-allowed-type') || '').toLowerCase();
+                            var incompatible = allowed !== '' && allowed !== slug;
+                            option.hidden = incompatible;
+                            option.disabled = incompatible;
+                        });
+
+                        if (groupSelect.selectedOptions[0] && groupSelect.selectedOptions[0].disabled) {
+                            groupSelect.value = '';
+                        }
+                    };
+
+                    moduleSelect.addEventListener('change', syncServerGroups);
+                    syncServerGroups();
                 })();
             });
         </script>

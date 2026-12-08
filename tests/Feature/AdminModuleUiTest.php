@@ -226,13 +226,13 @@ class AdminModuleUiTest extends TestCase
             ->assertSee('Save OK Module config');
     }
 
-    public function test_product_module_sections_list_plugin_modules_only(): void
+    public function test_product_module_sections_list_plugin_modules_and_surface_linked_builtins(): void
     {
         $this->activatedOkModule();
         $product = $this->makeProduct();
 
-        // A builtin provisioning link (e.g. hyperv) must stay hidden even
-        // when the pivot row exists and is enabled.
+        // A builtin provisioning link (e.g. hyperv) is not listed among the
+        // plugin cards, but the Modules tab surfaces it so it can be disabled.
         ProductModule::create([
             'product_id' => $product->id,
             'module_slug' => 'hyperv',
@@ -246,7 +246,10 @@ class AdminModuleUiTest extends TestCase
             ->get(route('admin.products.edit', $product))
             ->assertOk()
             ->assertSee('OK Module')
-            ->assertSee(route('admin.products.modules.toggle', [$product, 'ok-module']), false);
+            ->assertSee(route('admin.products.modules.toggle', [$product, 'ok-module']), false)
+            ->assertSee('still enabled from an earlier selection')
+            ->assertSee('Hyper-V Compute')
+            ->assertDontSee(route('admin.products.modules.toggle', [$product, 'hyperv']), false);
 
         $show = $this->actingAsAdminWith(['products.view'])
             ->get(route('admin.products.show', $product))
@@ -254,9 +257,42 @@ class AdminModuleUiTest extends TestCase
             ->assertSee(route('admin.products.modules.toggle', [$product, 'ok-module']), false);
 
         foreach ($builtinSlugs as $slug) {
-            $edit->assertDontSee(route('admin.products.modules.toggle', [$product, $slug]), false);
+            if ($slug !== 'hyperv') {
+                $edit->assertDontSee(route('admin.products.modules.toggle', [$product, $slug]), false);
+            }
             $show->assertDontSee(route('admin.products.modules.toggle', [$product, $slug]), false);
         }
+    }
+
+    public function test_product_edit_surfaces_enabled_builtin_module_link(): void
+    {
+        $product = $this->makeProduct();
+        $product->update(['provisioning_module' => 'custom']);
+
+        ProductModule::create([
+            'product_id' => $product->id,
+            'module_slug' => 'cpanel',
+            'enabled' => true,
+            'config' => [],
+        ]);
+
+        $this->actingAsAdminWith(['products.edit'])
+            ->get(route('admin.products.edit', $product))
+            ->assertOk()
+            ->assertSee('The Details tab is the single module selector')
+            ->assertSee('cPanel/WHM Provisioning')
+            ->assertSee('still enabled from an earlier selection')
+            ->assertDontSee(route('admin.products.modules.toggle', [$product, 'cpanel']), false);
+    }
+
+    public function test_product_edit_omits_builtin_module_links_section_when_no_builtin_links(): void
+    {
+        $product = $this->makeProduct();
+
+        $this->actingAsAdminWith(['products.edit'])
+            ->get(route('admin.products.edit', $product))
+            ->assertOk()
+            ->assertDontSee('still enabled from an earlier selection');
     }
 
     public function test_update_config_persists_unchecked_checkboxes_as_false(): void
@@ -300,6 +336,7 @@ class AdminModuleUiTest extends TestCase
                 'name' => 'Auto Link VPS',
                 'billing_cycle' => 'monthly',
                 'provisioning_module' => 'hyperv',
+                'product_type' => 'vps',
                 'status' => 'active',
                 'gst_type' => 'standard',
                 'pricing' => ['monthly' => ['price' => '100.00', 'setup_fee' => '0']],
@@ -328,6 +365,7 @@ class AdminModuleUiTest extends TestCase
                 'name' => 'Switching VPS',
                 'billing_cycle' => 'monthly',
                 'provisioning_module' => 'hyperv',
+                'product_type' => 'vps',
                 'status' => 'active',
                 'gst_type' => 'standard',
                 'pricing' => ['monthly' => ['price' => '100.00', 'setup_fee' => '0']],
@@ -348,6 +386,7 @@ class AdminModuleUiTest extends TestCase
                 'name' => 'Switching VPS',
                 'billing_cycle' => 'monthly',
                 'provisioning_module' => 'plesk',
+                'product_type' => 'shared_hosting',
                 'status' => 'active',
                 'gst_type' => 'standard',
                 'pricing' => ['monthly' => ['price' => '100.00', 'setup_fee' => '0']],

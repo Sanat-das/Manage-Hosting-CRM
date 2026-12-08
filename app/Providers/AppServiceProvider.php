@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Models\Device;
 use App\Models\InventoryItem;
 use App\Models\User;
+use App\Modules\Ssl\Services\SslProviderRegistry;
 use App\Observers\DeviceObserver;
 use App\Observers\InventoryItemObserver;
 use App\Services\Installer\InstallerService;
@@ -51,6 +52,10 @@ class AppServiceProvider extends ServiceProvider
         // Per-request log correlation state shared with the logging
         // processors (see App\Support\Logging\RequestContext).
         $this->app->singleton(RequestContext::class);
+
+        // SSL provider drivers register into this registry; a singleton keeps
+        // registrations visible to every consumer in the request.
+        $this->app->singleton(SslProviderRegistry::class);
     }
 
     /**

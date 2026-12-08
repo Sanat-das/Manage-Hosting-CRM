@@ -3,6 +3,7 @@
 namespace App\Services\Billing;
 
 use App\Models\CustomerWallet;
+use App\Models\HostingAccount;
 use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -10,6 +11,7 @@ use App\Models\Product;
 use App\Models\ProductPricing;
 use App\Models\ProductUpgradePath;
 use App\Models\UpgradeRequest;
+use App\Services\HostingService;
 use App\Services\OptionPricingResolver;
 use App\Services\OrderConfigSnapshot;
 use App\Services\OrderNumberService;
@@ -17,6 +19,7 @@ use App\Services\UpgradeEmailService;
 use App\Support\AppSettings;
 use App\Support\Audit\AuditEvent;
 use App\Support\Audit\AuditRecorder;
+use App\Support\Logging\AppLog;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use DomainException;
@@ -368,6 +371,25 @@ class UpgradeRequestService
 
             $item->update($itemData);
             $order->update($orderData);
+
+            // The service row must follow the product the customer now pays
+            // for; otherwise the console and hosting page keep the old plan.
+            // The remote panel package is still an operator action from the
+            // console (WHM change), because this runs in the payment path.
+            $hosting = HostingAccount::query()->where('order_id', $order->id)->first();
+
+            if ($hosting !== null) {
+                try {
+                    app(HostingService::class)->changePackage($hosting, (int) $request->to_product_id);
+                } catch (\Throwable $e) {
+                    AppLog::billing()->warning('Upgrade applied but the hosting package was not updated', [
+                        'order_id' => $order->id,
+                        'hosting_account_id' => $hosting->id,
+                        'to_product_id' => $request->to_product_id,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
+            }
 
             $request->update([
                 'status' => UpgradeRequest::STATUS_APPLIED,

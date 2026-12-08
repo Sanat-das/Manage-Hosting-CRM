@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\ProductRequest;
 use App\Models\Order;
 use App\Models\Product;
+use App\Services\ProductOptionLinkService;
 use App\Services\Provisioning\ProvisioningModuleLinker;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,7 +26,10 @@ class ProductController extends Controller
 {
     private const PER_PAGE = 20;
 
-    public function __construct(private readonly ProvisioningModuleLinker $moduleLinker) {}
+    public function __construct(
+        private readonly ProvisioningModuleLinker $moduleLinker,
+        private readonly ProductOptionLinkService $optionLinks,
+    ) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -61,6 +65,7 @@ class ProductController extends Controller
             $product = Product::create($this->productData($validated));
             $this->moduleLinker->sync($product, $validated['provisioning_mode'] ?? null);
             $this->savePricing($product, $validated['pricing'] ?? []);
+            $this->optionLinks->attachFromPayload($product, $validated['option_groups'] ?? []);
 
             return $product;
         });
@@ -88,10 +93,11 @@ class ProductController extends Controller
     {
         $validated = $request->validated();
 
-        DB::transaction(function () use ($validated, $product) {
+        DB::transaction(function () use ($validated, $product, $request) {
             $product->update($this->productData($validated));
             $this->moduleLinker->sync($product, $validated['provisioning_mode'] ?? null);
             $this->savePricing($product, $validated['pricing'] ?? []);
+            $this->optionLinks->updateFromPayload($product, $validated['option_links'] ?? [], (array) $request->input('option_links', []));
         });
 
         return response()->json([
@@ -133,10 +139,21 @@ class ProductController extends Controller
             'price' => (float) $product->price,
             'setup_fee' => (float) $product->setup_fee,
             'billing_cycle' => $product->billing_cycle,
+            'payment_type' => $product->payment_type,
+            'quantity_behaviour' => $product->quantity_behaviour,
+            'recurring_cycles_limit' => (int) $product->recurring_cycles_limit,
+            'auto_terminate_value' => (int) $product->auto_terminate_value,
+            'auto_terminate_unit' => $product->auto_terminate_unit,
+            'prorata_enabled' => (bool) $product->prorata_enabled,
+            'prorata_date' => $product->prorata_date !== null ? (int) $product->prorata_date : null,
+            'prorata_charge_next_month' => (bool) $product->prorata_charge_next_month,
             'provisioning_module' => $product->provisioning_module,
+            'product_type' => $product->product_type,
             'server_group_id' => $product->server_group_id,
             'welcome_email_template_id' => $product->welcome_email_template_id,
             'require_domain' => (bool) $product->require_domain,
+            'require_public_ip' => (bool) $product->require_public_ip,
+            'require_private_ip' => (bool) $product->require_private_ip,
             'show_in_order' => (bool) $product->show_in_order,
             'show_in_affiliate' => (bool) $product->show_in_affiliate,
             'only_admin' => (bool) $product->only_admin,
@@ -213,12 +230,23 @@ class ProductController extends Controller
             'product_group_id' => $validated['product_group_id'] ?? null,
             'description' => $validated['description'] ?? null,
             'billing_cycle' => $cycle,
+            'payment_type' => $validated['payment_type'] ?? 'recurring',
             'price' => $defaultPrice !== null && $defaultPrice !== '' ? $defaultPrice : 0,
             'setup_fee' => $defaultSetupFee !== null && $defaultSetupFee !== '' ? $defaultSetupFee : 0,
+            'quantity_behaviour' => $validated['quantity_behaviour'] ?? 'multiple_services',
+            'recurring_cycles_limit' => (int) ($validated['recurring_cycles_limit'] ?? 0),
+            'auto_terminate_value' => (int) ($validated['auto_terminate_value'] ?? 0),
+            'auto_terminate_unit' => $validated['auto_terminate_unit'] ?? 'days',
+            'prorata_enabled' => (bool) ($validated['prorata_enabled'] ?? false),
+            'prorata_date' => filled($validated['prorata_date'] ?? null) ? (int) $validated['prorata_date'] : null,
+            'prorata_charge_next_month' => (bool) ($validated['prorata_charge_next_month'] ?? false),
             'provisioning_module' => $validated['provisioning_module'],
+            'product_type' => $validated['product_type'],
             'server_group_id' => $validated['server_group_id'] ?? null,
             'welcome_email_template_id' => $validated['welcome_email_template_id'] ?? null,
             'require_domain' => (bool) ($validated['require_domain'] ?? false),
+            'require_public_ip' => (bool) ($validated['require_public_ip'] ?? false),
+            'require_private_ip' => (bool) ($validated['require_private_ip'] ?? false),
             'show_in_order' => (bool) ($validated['show_in_order'] ?? false),
             'show_in_affiliate' => (bool) ($validated['show_in_affiliate'] ?? false),
             'only_admin' => (bool) ($validated['only_admin'] ?? false),

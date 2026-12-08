@@ -221,6 +221,37 @@ class RenewalPaymentAdvancesDueDateTest extends TestCase
         $this->assertNull($order->fresh()->next_billing_date);
     }
 
+    public function test_the_cycle_limit_clears_a_paid_items_pay_by_date(): void
+    {
+        $asOf = CarbonImmutable::today('Asia/Kolkata');
+        $due = $asOf->toDateString();
+
+        $customer = $this->makeCustomer();
+        $product = $this->makeProduct(['recurring_cycles_limit' => 1]);
+
+        $order = $this->makeOrder($customer, $product, $due);
+        $item = $this->makeItem($order, $product, [
+            'next_billing_date' => $due,
+            'next_invoice_date' => $due,
+            'recurring_cycles_limit' => 1,
+            'billing_cycles_count' => 0,
+        ]);
+
+        $service = app(BillingService::class);
+        $service->processRecurringBilling($asOf);
+
+        $invoice = Invoice::where('order_id', $order->id)->sole();
+        $service->recordPayment((int) $invoice->id, (float) $invoice->total, 'bank_transfer');
+
+        // Nothing is owed: the exhausted limit must not leave a pay-by date
+        // that the overdue checker would later suspend the service for.
+        $service->processRecurringBilling($asOf->addMonth());
+
+        $this->assertNull($item->fresh()->next_invoice_date);
+        $this->assertNull($item->fresh()->next_billing_date);
+        $this->assertSame(Invoice::STATUS_PAID, $invoice->fresh()->status);
+    }
+
     private function setWindow(int $days): void
     {
         $settings = app(BillingSettings::class);

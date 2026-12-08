@@ -13,6 +13,7 @@ use App\Services\Provisioning\ModuleRequiredOptions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 /**
  * Admin per-product module management (show page "Modules" tab).
@@ -253,6 +254,12 @@ class ProductModuleController extends Controller
                 $fieldRules[] = 'numeric';
             }
 
+            $options = $field['options'] ?? null;
+
+            if (($field['type'] ?? 'text') === 'select' && is_array($options) && ! array_is_list($options)) {
+                $fieldRules[] = Rule::in(array_keys($options));
+            }
+
             if ($fieldRules !== []) {
                 $rules['config.'.$field['key']] = $fieldRules;
             }
@@ -260,18 +267,46 @@ class ProductModuleController extends Controller
 
         $request->validate($rules);
 
-        $raw = $request->input('config', []);
+        // The stored config is the base: keys this form does not render
+        // (template restrictions, compute defaults) and blank secrets must
+        // survive a save.
+        try {
+            $stored = $this->registry->decryptConfigFor($moduleSlug, is_array($pivot->config) ? $pivot->config : []);
+        } catch (\Throwable) {
+            $stored = [];
+        }
 
-        // Unchecked checkboxes send no payload; persist them explicitly so
-        // the stored config always reflects the current form state (mirrors
-        // ModuleController::updateConfig).
+        $submitted = $request->input('config', []);
+        $submitted = is_array($submitted) ? $submitted : [];
+
+        $schemaKeys = [];
+
         foreach ($schema['fields'] as $field) {
-            if (($field['type'] ?? '') === 'checkbox' && ! array_key_exists($field['key'], $raw)) {
-                $raw[$field['key']] = false;
+            $key = (string) ($field['key'] ?? '');
+
+            if ($key === '') {
+                continue;
+            }
+
+            $schemaKeys[] = $key;
+            $isSecret = ($field['type'] ?? '') === 'password' || ! empty($field['encrypted']);
+
+            // Unchecked checkboxes send no payload; persist them explicitly.
+            if (($field['type'] ?? '') === 'checkbox' && ! array_key_exists($key, $submitted)) {
+                $submitted[$key] = false;
+            }
+
+            // A blank secret input means "keep the stored value".
+            $value = $submitted[$key] ?? null;
+
+            if ($isSecret && ($value === null || (is_string($value) && trim($value) === ''))) {
+                unset($submitted[$key]);
             }
         }
 
-        $encrypted = $this->registry->encryptConfigFor($moduleSlug, $raw);
+        $merged = array_merge($stored, array_intersect_key($submitted, array_flip($schemaKeys)));
+
+        $encrypted = $this->registry->encryptConfigFor($moduleSlug, $merged);
 
         $pivot->update(['config' => $encrypted]);
 

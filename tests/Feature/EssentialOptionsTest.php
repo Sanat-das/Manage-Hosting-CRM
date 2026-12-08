@@ -13,12 +13,14 @@ use App\Models\Permission;
 use App\Models\Product;
 use App\Models\ProductModule;
 use App\Models\ProductOptionGroup;
+use App\Models\ProductOptionGroupProduct;
 use App\Models\Role;
 use App\Models\Server;
 use App\Models\ServerGroup;
 use App\Models\ServerGroupMember;
 use App\Models\ServiceInstance;
 use App\Models\User;
+use App\Modules\Cpanel\Cpanel;
 use App\Modules\Virtualizor\Virtualizor;
 use App\Services\Modules\ModuleManager;
 use App\Services\OrderService;
@@ -27,6 +29,7 @@ use App\Services\Provisioning\ModuleRequiredOptions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Tests\Concerns\InteractsWithModuleFixtures;
+use Tests\Fixtures\Modules\OkModule\OkModule;
 use Tests\TestCase;
 
 class EssentialOptionsTest extends TestCase
@@ -266,7 +269,7 @@ class EssentialOptionsTest extends TestCase
     public function test_dispatcher_module_config_wins_over_snapshot(): void
     {
         // Snapshot says cpu 2, module config says cpu 8 -> expect 8
-        $order = $this->makePaidOrderWithOkModule(['cpu' => 8, 'ram' => 2048, 'disk' => 50], [
+        $order = $this->makePaidOrderWithOkModule(['cpu' => 8, 'ram' => 2048, 'disk' => 50, 'plan' => 'starter'], [
             ['key' => 'cpu', 'selected' => 2],
             ['key' => 'ram', 'selected' => 1024],
             ['key' => 'disk', 'selected' => 30],
@@ -390,6 +393,23 @@ class EssentialOptionsTest extends TestCase
         $this->assertEqualsCanonicalizing(['cpu', 'ram', 'disk'], $missing);
         $response->assertSee('Missing required options for hyperv');
         $response->assertSee('cpu');
+        // The banner names what each key controls and the exact fix, not just the slug.
+        $response->assertSee('cpu (vCPU count)');
+        $response->assertSee('ram (RAM in MB)');
+        $response->assertSee('no attached option group provides them');
+        $response->assertSee('Checkout refuses the order until the customer selects');
+    }
+
+    public function test_cpanel_banner_names_the_whm_package_reason(): void
+    {
+        $admin = $this->adminWithPermissions(['products.edit']);
+        $product = Product::create(['name' => 'cPanel Plan', 'price' => 100, 'provisioning_module' => 'cpanel', 'status' => 'active']);
+
+        $response = $this->actingAs($admin)->get(route('admin.products.edit', $product));
+        $response->assertOk();
+        $response->assertSee('Missing required options for cpanel');
+        $response->assertSee('plan (WHM package name)');
+        $response->assertSee('no attached option group provides it');
     }
 
     public function test_product_edit_no_banner_when_covered(): void
@@ -406,6 +426,42 @@ class EssentialOptionsTest extends TestCase
         $missing = $response->viewData('missingRequiredOptionKeys');
         $this->assertSame([], $missing);
         $response->assertDontSee('Missing required options for hyperv');
+    }
+
+    public function test_detach_is_blocked_and_names_the_requiring_module(): void
+    {
+        $admin = $this->adminWithPermissions(['products.edit']);
+        $product = Product::create(['name' => 'Custom With cPanel Link', 'price' => 100, 'provisioning_module' => 'custom', 'status' => 'active']);
+        ProductModule::create(['product_id' => $product->id, 'module_slug' => 'cpanel', 'enabled' => true, 'config' => []]);
+        $plan = ProductOptionGroup::create(['name' => 'Plan', 'key' => 'plan', 'type' => 'text']);
+        $this->attachGroupToProduct($product, $plan);
+        $link = ProductOptionGroupProduct::where('product_id', $product->id)->sole();
+
+        $response = $this->actingAs($admin)->delete(route('admin.products.options.detach', [$product, $link]));
+
+        $response->assertRedirect();
+        $response->assertSessionHasErrors('error');
+        $error = session('errors')->first('error');
+        $this->assertStringContainsString('cPanel/WHM Provisioning (cpanel)', $error);
+        $this->assertStringContainsString('Modules tab', $error);
+        $this->assertDatabaseHas('product_option_group_product', ['id' => $link->id]);
+    }
+
+    public function test_detach_succeeds_once_the_module_link_is_disabled(): void
+    {
+        $admin = $this->adminWithPermissions(['products.edit']);
+        $product = Product::create(['name' => 'Custom Link Disabled', 'price' => 100, 'provisioning_module' => 'custom', 'status' => 'active']);
+        $module = ProductModule::create(['product_id' => $product->id, 'module_slug' => 'cpanel', 'enabled' => false, 'config' => []]);
+        $plan = ProductOptionGroup::create(['name' => 'Plan', 'key' => 'plan', 'type' => 'text']);
+        $this->attachGroupToProduct($product, $plan);
+        $link = ProductOptionGroupProduct::where('product_id', $product->id)->sole();
+
+        $response = $this->actingAs($admin)->delete(route('admin.products.options.detach', [$product, $link]));
+
+        $response->assertRedirect();
+        $response->assertSessionHas('success');
+        $this->assertDatabaseMissing('product_option_group_product', ['id' => $link->id]);
+        $this->assertDatabaseHas('product_module', ['id' => $module->id]);
     }
 
     public function test_attach_flashes_warning_when_still_missing(): void
@@ -535,14 +591,17 @@ class EssentialOptionsTest extends TestCase
     {
         $module = $this->ensureOkModule();
 
+        // The primary cpanel slug drives the auto-provision path; bind its
+        // builtin driver to the fixture so the remote call stays harmless.
+        $this->app->bind(Cpanel::class, fn () => app(OkModule::class));
+
         $user = User::factory()->create();
         $customer = Customer::create(['user_id' => $user->id, 'status' => 'active']);
-        // provisioning_module must be a valid CHECK value; use cpanel and link ok-module via ProductModule
         $product = Product::create(['name' => 'Ok Product', 'price' => 100, 'provisioning_module' => 'cpanel']);
 
         ProductModule::create([
             'product_id' => $product->id,
-            'module_slug' => $module->slug,
+            'module_slug' => 'cpanel',
             'enabled' => true,
             'config' => $moduleConfig,
         ]);

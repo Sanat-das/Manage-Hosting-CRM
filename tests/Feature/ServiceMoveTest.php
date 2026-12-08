@@ -14,9 +14,11 @@ use App\Models\Role;
 use App\Models\Server;
 use App\Models\ServiceInstance;
 use App\Models\User;
+use App\Services\Modules\ModuleManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use Mockery\MockInterface;
 use Tests\TestCase;
 
 /**
@@ -408,6 +410,28 @@ final class ServiceMoveTest extends TestCase
         // The current server is not a target, and neither is a different type.
         $response->assertDontSee('old-pve (proxmox)', false);
         $response->assertDontSee('hv-1 (hyperv)', false);
+    }
+
+    public function test_the_service_page_constrains_targets_for_a_plugin_server_type(): void
+    {
+        $this->partialMock(ModuleManager::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('serverTypeOptions')->andReturn([
+                ['value' => 'plugin-host', 'label' => 'Plugin Host', 'group' => 'virtualization', 'description' => '', 'slug' => 'plugin-host'],
+            ]);
+        });
+
+        $from = $this->server('old-plugin', 'plugin-host');
+        $this->server('new-plugin', 'plugin-host');
+        $this->server('pve-1', 'proxmox');
+        $service = $this->service($from, ['provisioning_method' => 'plugin-host']);
+
+        $response = $this->actingAs($this->adminWith(['hosting.view', 'hosting.edit']))
+            ->get(route('admin.hosting.edit', $this->hostingFor($service)).'?tab=lifecycle')
+            ->assertOk();
+
+        $response->assertSee('new-plugin', false);
+        // The old hard-coded list left a plugin type unconstrained; the registry must not.
+        $response->assertDontSee('pve-1 (proxmox)', false);
     }
 
     public function test_the_service_page_warns_and_asks_for_confirmation_when_a_machine_is_present(): void

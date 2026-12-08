@@ -66,6 +66,10 @@ Route::middleware(['web', 'auth', 'admin', 'throttle:admin'])->prefix('admin')->
         ->middleware('permission:hosting.edit')
         ->name('hosting.module-action');
 
+    Route::post('hosting/{hostingAccount}/restore', [HostingController::class, 'restore'])
+        ->middleware('permission:hosting.edit')
+        ->name('hosting.restore');
+
     Route::get('hosting/{hostingAccount}/vm-status', [HostingController::class, 'vmStatus'])
         ->middleware('permission:hosting.view')
         ->name('hosting.vm-status');

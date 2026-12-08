@@ -7,6 +7,7 @@ use App\Http\Requests\Admin\ProductOptionLinkRequest;
 use App\Models\Product;
 use App\Models\ProductOptionGroup;
 use App\Models\ProductOptionGroupProduct;
+use App\Services\Integrations\IntegrationRegistry;
 use App\Services\ProductOptionLinkService;
 use App\Services\Provisioning\ModuleRequiredOptions;
 use App\Support\Audit\AuditEvent;
@@ -74,12 +75,22 @@ class ProductOptionLinkController extends Controller
 
     public function destroy(Product $product, ProductOptionGroupProduct $link): RedirectResponse
     {
+        abort_unless((int) $link->product_id === (int) $product->id, 404);
+
         $link->loadMissing('group');
 
         $key = strtolower(trim((string) ($link->group?->key ?? '')));
 
-        if ($key !== '' && in_array($key, ModuleRequiredOptions::requiredForProduct($product), true)) {
-            return back()->withErrors(['error' => "Option group '".($link->group?->name ?? $key)."' is required by this product's provisioning module(s) and cannot be detached. Disable the module first."]);
+        $sources = ModuleRequiredOptions::sourcesForProduct($product);
+
+        if ($key !== '' && isset($sources[$key])) {
+            $registry = app(IntegrationRegistry::class);
+            $modules = implode(', ', array_map(
+                static fn (string $slug): string => $registry->nameFor($slug).' ('.$slug.')',
+                $sources[$key],
+            ));
+
+            return back()->withErrors(['error' => "Option group '".($link->group?->name ?? $key)."' is required by: ".$modules.'. Disable that module on the Modules tab first.']);
         }
 
         $link->delete(); // FK cascade removes link values + pricing
@@ -102,6 +113,8 @@ class ProductOptionLinkController extends Controller
      */
     public function sync(Product $product, ProductOptionGroupProduct $link): RedirectResponse
     {
+        abort_unless((int) $link->product_id === (int) $product->id, 404);
+
         if (ProductOptionGroup::isContinuousType($link->group?->type)) {
             return back()->with('error', 'Continuous option groups use per-unit pricing and have no values to sync.');
         }

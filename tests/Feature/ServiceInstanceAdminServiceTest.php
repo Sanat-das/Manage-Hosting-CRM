@@ -13,6 +13,7 @@ use App\Models\Product;
 use App\Models\Server;
 use App\Models\ServiceInstance;
 use App\Models\User;
+use App\Services\Modules\ModuleManager;
 use App\Services\Provisioning\ProvisioningAttempt;
 use App\Services\Provisioning\ProvisioningDispatcher;
 use App\Services\Provisioning\ServiceInstanceAdminService;
@@ -20,6 +21,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Validator;
+use Mockery\MockInterface;
 use Tests\TestCase;
 
 /**
@@ -259,6 +261,31 @@ final class ServiceInstanceAdminServiceTest extends TestCase
         $this->assertFalse($result['success']);
         $this->assertStringContainsString('cannot live on a hyperv server', $result['message']);
         $this->assertSame($from->id, $service->fresh()->server_id);
+    }
+
+    public function test_a_plugin_server_type_is_constrained_by_the_registry(): void
+    {
+        $this->partialMock(ModuleManager::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('serverTypeOptions')->andReturn([
+                ['value' => 'plugin-host', 'label' => 'Plugin Host', 'group' => 'virtualization', 'description' => '', 'slug' => 'plugin-host'],
+            ]);
+        });
+
+        $from = $this->server('old-plugin', 'plugin-host');
+        $mismatch = $this->server('new-pve', 'proxmox');
+        $match = $this->server('new-plugin', 'plugin-host');
+        $service = $this->service($from, ['provisioning_method' => 'plugin-host']);
+
+        $blocked = $this->adminService()->move($service, $mismatch->id, false);
+
+        $this->assertFalse($blocked['success'], 'A plugin server type must be constrained like a builtin one.');
+        $this->assertStringContainsString('cannot live on a proxmox server', $blocked['message']);
+        $this->assertSame($from->id, $service->fresh()->server_id);
+
+        $allowed = $this->adminService()->move($service, $match->id, false);
+
+        $this->assertTrue($allowed['success']);
+        $this->assertSame($match->id, $service->fresh()->server_id);
     }
 
     public function test_a_service_cannot_be_moved_onto_an_inactive_server(): void

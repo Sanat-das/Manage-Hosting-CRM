@@ -22,6 +22,7 @@ use App\Support\Logging\AppLog;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 /**
@@ -862,11 +863,36 @@ class BillingService
         ?int $pendingPaymentId = null,
     ): array {
         return DB::transaction(function () use ($invoiceId, $amount, $method, $transactionId, $pendingPaymentId) {
-            $invoice = Invoice::findOrFail($invoiceId);
+            // Lock the invoice: two settlements for the same invoice would
+            // otherwise read the same paid_amount and lose one payment.
+            $invoice = Invoice::whereKey($invoiceId)->lockForUpdate()->firstOrFail();
 
             $total = (float) $invoice->total;
             $paidAmount = (float) ($invoice->paid_amount ?? 0);
             $previousDue = max(0.0, $total - $paidAmount);
+
+            // A wallet payment spends the customer's credit; without a debit
+            // path the credit could be earned but never used, and the invoice
+            // would settle while the balance stayed untouched.
+            if (strtolower(trim($method)) === 'wallet') {
+                $customer = Customer::query()->whereKey($invoice->customer_id)->lockForUpdate()->first();
+
+                if ($customer === null || (float) $customer->credit + 0.001 < $amount) {
+                    throw ValidationException::withMessages([
+                        'amount' => 'Not enough wallet credit for this payment.',
+                    ]);
+                }
+
+                $customer->decrement('credit', $amount);
+                CustomerWallet::create([
+                    'customer_id' => $customer->id,
+                    'type' => 'debit',
+                    'amount' => $amount,
+                    'balance_type' => 'credit',
+                    'description' => 'Wallet applied to invoice '.$invoice->invoice_no,
+                    'invoice_id' => $invoice->id,
+                ]);
+            }
 
             $overpayment = ($paidAmount + $amount) - $total;
 
@@ -1171,7 +1197,19 @@ class BillingService
                             : (int) $item->billing_cycles_count;
 
                         if ($cyclesBilled >= $cycleLimit) {
-                            $item->update(['next_invoice_date' => null]);
+                            // Stop generating. When nothing is owed any more
+                            // (the final invoice was paid, which already moved
+                            // next_billing_date), clear that pointer too: an
+                            // armed date would make the overdue checker suspend
+                            // a fully paid service. While an invoice is still
+                            // unpaid it stays as the customer's pay-by date.
+                            $owes = $order->invoices()
+                                ->whereIn('status', [Invoice::STATUS_SENT, Invoice::STATUS_OVERDUE, Invoice::STATUS_PARTIAL])
+                                ->exists();
+
+                            $item->update($owes
+                                ? ['next_invoice_date' => null]
+                                : ['next_invoice_date' => null, 'next_billing_date' => null]);
 
                             continue;
                         }

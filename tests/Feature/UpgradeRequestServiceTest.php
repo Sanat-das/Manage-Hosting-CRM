@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\ActivityLog;
 use App\Models\Customer;
 use App\Models\CustomerWallet;
+use App\Models\HostingAccount;
 use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -442,6 +443,23 @@ class UpgradeRequestServiceTest extends TestCase
         $this->assertStringContainsString($request->upgrade_no, (string) $log->description);
         $this->assertSame((int) $order->id, (int) $log->metadata['order_id']);
         $this->assertSame((int) $request->id, (int) $log->metadata['upgrade_request_id']);
+    }
+
+    public function test_apply_moves_the_linked_hosting_account_to_the_new_product(): void
+    {
+        [$order, $from, $to] = $this->upgradeScenario(100, 200);
+        $hosting = HostingAccount::create([
+            'customer_id' => $order->customer_id,
+            'product_id' => $from->id,
+            'order_id' => $order->id,
+            'host_domain' => 'upgrade.example.test',
+            'status' => 'active',
+        ]);
+        $request = $this->service()->place($order, $to);
+
+        $this->service()->apply($request);
+
+        $this->assertSame((int) $to->id, (int) $hosting->fresh()->product_id);
     }
 
     public function test_apply_is_idempotent_for_an_applied_request(): void

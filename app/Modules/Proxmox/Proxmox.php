@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace App\Modules\Proxmox;
 
 use App\Contracts\Integrations\AbstractComputeModule;
+use App\Contracts\Integrations\Capabilities\ConsoleProvider;
+use App\Contracts\Integrations\Capabilities\GuestPasswordReset;
+use App\Contracts\Integrations\Capabilities\Restartable;
+use App\Contracts\Integrations\Capabilities\VmStatusProvider;
 use App\Contracts\Integrations\PanelException;
 use App\Contracts\Integrations\PanelProvisionRequest;
 use App\Contracts\Integrations\ProvisioningResult;
@@ -37,7 +41,7 @@ use App\Support\Logging\AppLog;
  *    that cannot establish one fails loudly instead of recording a machine
  *    nothing can manage.
  */
-final class Proxmox extends AbstractComputeModule
+final class Proxmox extends AbstractComputeModule implements ConsoleProvider, GuestPasswordReset, Restartable, VmStatusProvider
 {
     /** PVE's own VMID floor. Below 100 is reserved for PVE's internal IDs. */
     private const DEFAULT_VMID_FLOOR = 100;
@@ -294,6 +298,12 @@ final class Proxmox extends AbstractComputeModule
     public function recordedVmState(PanelAccount $account): array
     {
         return $this->probeRecordedVm($account);
+    }
+
+    /** Named route for this module's console. */
+    public function consoleRoute(): ?string
+    {
+        return 'admin.rdp-console.pveConsole';
     }
 
     /**

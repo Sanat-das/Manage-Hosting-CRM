@@ -26,6 +26,7 @@ use App\Listeners\SendPaymentReceivedNotification;
 use App\Listeners\SendTicketCreatedNotification;
 use App\Listeners\SendTicketReplyNotification;
 use App\Listeners\SendTicketTransferredNotification;
+use App\Listeners\UnsuspendOnPayment;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\ScheduledBackgroundTaskFinished;
 use Illuminate\Console\Events\ScheduledTaskFailed;
@@ -63,6 +64,7 @@ class EventServiceProvider extends ServiceProvider
             AdvanceBillingOnPayment::class,
             ApplyUpgradeOnInvoicePaid::class,
             SendPaymentReceivedNotification::class,
+            UnsuspendOnPayment::class,
         ],
         OrderCreated::class => [
             SendOrderCreatedNotification::class,

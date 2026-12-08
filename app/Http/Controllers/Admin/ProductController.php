@@ -6,6 +6,7 @@ use App\Contracts\Integrations\Capabilities\ProvisioningModule;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ProductRequest;
 use App\Models\EmailTemplate;
+use App\Models\HostingAccount;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductGroup;
@@ -14,6 +15,7 @@ use App\Models\ProductOptionGroup;
 use App\Models\ProductUpgradePath;
 use App\Models\ServerGroup;
 use App\Services\Integrations\IntegrationRegistry;
+use App\Services\Modules\ModuleManager;
 use App\Services\ProductOptionLinkService;
 use App\Services\Provisioning\ComputeTemplateCatalog;
 use App\Services\Provisioning\HypervTemplateCatalog;
@@ -77,7 +79,9 @@ class ProductController extends Controller
 
         $groups = ProductGroup::query()->orderBy('sort_order')->orderBy('name')->get();
 
-        return view('admin.products.index', compact('products', 'search', 'status', 'groupId', 'groups'));
+        return view('admin.products.index', array_merge(compact('products', 'search', 'status', 'groupId', 'groups'), [
+            'productTypes' => $this->productTypeLabels(),
+        ]));
     }
 
     public function create(): View
@@ -131,7 +135,9 @@ class ProductController extends Controller
         $registry = app(IntegrationRegistry::class);
         $linkableModules = $this->linkablePluginModules();
 
-        return view('admin.products.show', compact('product', 'linkableModules', 'registry'));
+        return view('admin.products.show', array_merge(compact('product', 'linkableModules', 'registry'), [
+            'productTypes' => $this->productTypeLabels(),
+        ]));
     }
 
     public function edit(Product $product): View
@@ -142,6 +148,23 @@ class ProductController extends Controller
         $registry = app(IntegrationRegistry::class);
         $linkableModules = $this->linkablePluginModules();
         $missingRequiredOptionKeys = $this->missingRequiredOptionKeys($product);
+
+        // Builtin links already stored on the product (e.g. a leftover cPanel
+        // link on a custom product). The plugin cards never show these, so
+        // surface them with a toggle instead of leaving them invisible.
+        $primaryModuleSlug = ProductModule::parseSelection((string) ($product->provisioning_module ?? ''))['slug'];
+        /** @var list<array{slug: string, name: string, enabled: bool, mode: string, isPrimary: bool}> $builtinLinks */
+        $builtinLinks = $product->moduleLinks
+            ->filter(fn (ProductModule $link): bool => $registry->has((string) $link->module_slug))
+            ->map(fn (ProductModule $link): array => [
+                'slug' => (string) $link->module_slug,
+                'name' => $registry->nameFor((string) $link->module_slug),
+                'enabled' => (bool) $link->enabled,
+                'mode' => (string) ($link->provisioning_mode ?? ProductModule::PROVISIONING_MODE_AUTO),
+                'isPrimary' => (string) $link->module_slug === $primaryModuleSlug,
+            ])
+            ->values()
+            ->all();
 
         // Per-product upgrade/downgrade targets — the same rows the standalone
         // product-upgrades page manages globally, shown here for this product.
@@ -243,10 +266,38 @@ class ProductController extends Controller
             ];
         }
 
+        $formData = $this->formData();
+
+        // Stored references must stay selectable even when their row is now
+        // inactive: a missing option makes the browser pick the first one and
+        // a save silently rewrites the field.
+        if ($product->server_group_id !== null && $formData['serverGroups']->doesntContain('id', $product->server_group_id)) {
+            $formData['serverGroups'] = $formData['serverGroups']
+                ->push(ServerGroup::find($product->server_group_id))
+                ->filter()
+                ->sortBy('name')
+                ->values();
+        }
+
+        if ($product->welcome_email_template_id !== null && $formData['emailTemplates']->doesntContain('id', $product->welcome_email_template_id)) {
+            $formData['emailTemplates'] = $formData['emailTemplates']
+                ->push(EmailTemplate::find($product->welcome_email_template_id))
+                ->filter()
+                ->sortBy('name')
+                ->values();
+        }
+
+        $moduleSelection = $product->provisioningSelection();
+
+        if ($moduleSelection !== '' && ! array_key_exists($moduleSelection, $formData['provisioningModules'])) {
+            $formData['provisioningModules'][$moduleSelection] = $registry->nameFor(explode('|', $moduleSelection, 2)[0]).' (inactive)';
+        }
+
         return view('admin.products.edit', array_merge([
             'product' => $product,
             'availableGroups' => $availableGroups,
             'linkableModules' => $linkableModules,
+            'builtinLinks' => $builtinLinks,
             'registry' => $registry,
             'missingRequiredOptionKeys' => $missingRequiredOptionKeys,
             'upgradePaths' => $upgradePaths,
@@ -266,7 +317,7 @@ class ProductController extends Controller
             'virtualizorIsVirtualizorProduct' => $virtualizorIsVirtualizorProduct,
             'virtualizorHasLink' => $virtualizorHasLink,
             'computeTemplateDefaults' => $computeTemplateDefaults,
-        ], $this->formData()));
+        ], $formData));
     }
 
     public function update(ProductRequest $request, Product $product): RedirectResponse
@@ -298,15 +349,23 @@ class ProductController extends Controller
             ->where('product_id', $product->id)
             ->exists();
 
-        if ($hasOrderHistory) {
+        // A hosting account outlives the product row (no FK), so deleting it
+        // would leave accounts pointing at nothing and 500 their pages.
+        $hasHostingAccounts = HostingAccount::query()
+            ->where('product_id', $product->id)
+            ->exists();
+
+        if ($hasOrderHistory || $hasHostingAccounts) {
             $product->update([
                 'status' => 'inactive',
                 'show_in_order' => false,
             ]);
 
+            $why = $hasOrderHistory ? 'order history' : 'linked hosting accounts';
+
             return redirect()
                 ->route('admin.products.index')
-                ->with('success', "Product {$product->name} archived (it has order history and cannot be deleted).");
+                ->with('success', "Product {$product->name} archived (it has {$why} and cannot be deleted).");
         }
 
         $product->delete(); // cascades to pricing, options, addons, meta
@@ -422,19 +481,69 @@ class ProductController extends Controller
             $provisioningModules[$slug.'|'.ProductModule::PROVISIONING_MODE_MANUAL] = $name.' — Manual';
         }
 
+        // Active plugin modules that can provision are primary-module choices
+        // too; the dispatcher already resolves plugin slugs.
+        try {
+            $manager = app(ModuleManager::class);
+
+            foreach ($manager->active() as $module) {
+                $slug = strtolower(trim((string) $module->slug));
+
+                if ($slug === '' || $registry->has($slug) || $manager->capabilityInstance($module, 'provisioning') === null) {
+                    continue;
+                }
+
+                $name = (string) $module->name;
+                $provisioningModules[$slug.'|'.ProductModule::PROVISIONING_MODE_AUTO] = $name.' — Auto';
+                $provisioningModules[$slug.'|'.ProductModule::PROVISIONING_MODE_MANUAL] = $name.' — Manual';
+            }
+        } catch (\Throwable) {
+            // Builtins still render.
+        }
+
         $provisioningModules['manual'] = 'Manual (no module)';
         $provisioningModules['custom'] = 'Custom';
+
+        $productTypes = $this->productTypeLabels();
+        $productTypesByModule = [];
+
+        foreach (array_keys($provisioningModules) as $key) {
+            $slug = explode('|', (string) $key, 2)[0];
+            $productTypesByModule[$slug] = $registry->productTypesFor($slug);
+        }
+
+        $productTypesByModule['manual'] = Product::PRODUCT_TYPES;
+        $productTypesByModule['custom'] = Product::PRODUCT_TYPES;
 
         return [
             'cycles' => Product::BILLING_CYCLES,
             'defaultCycles' => Product::DEFAULT_CYCLES,
             'provisioningModules' => $provisioningModules,
+            'productTypes' => $productTypes,
+            'productTypesByModule' => $productTypesByModule,
             'gstTypes' => Product::GST_TYPES,
             'currency' => app(BillingSettings::class)->currency,
             'groups' => ProductGroup::query()->orderBy('sort_order')->orderBy('name')->get(),
             'serverGroups' => ServerGroup::query()->where('status', 'active')->orderBy('name')->get(),
             'emailTemplates' => EmailTemplate::query()->where('status', 'active')->orderBy('name')->get(['id', 'name']),
         ];
+    }
+
+    /**
+     * Canonical product type => human label. The single label map shared by
+     * the create/edit selects and the show/index pages.
+     *
+     * @return array<string, string>
+     */
+    private function productTypeLabels(): array
+    {
+        $labels = [];
+
+        foreach (Product::PRODUCT_TYPES as $type) {
+            $labels[$type] = ucwords(str_replace('_', ' ', $type));
+        }
+
+        return $labels;
     }
 
     /**
@@ -467,6 +576,7 @@ class ProductController extends Controller
             'prorata_date' => filled($validated['prorata_date'] ?? null) ? (int) $validated['prorata_date'] : null,
             'prorata_charge_next_month' => (bool) ($validated['prorata_charge_next_month'] ?? false),
             'provisioning_module' => $validated['provisioning_module'],
+            'product_type' => $validated['product_type'],
             'server_group_id' => $validated['server_group_id'] ?? null,
             'welcome_email_template_id' => $validated['welcome_email_template_id'] ?? null,
             'require_domain' => (bool) ($validated['require_domain'] ?? false),
@@ -532,26 +642,7 @@ class ProductController extends Controller
      */
     private function attachOptionGroups(Product $product, array $optionGroups): void
     {
-        foreach ($optionGroups as $groupId => $payload) {
-            if (! is_array($payload) || ! filter_var($payload['selected'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
-                continue;
-            }
-
-            $group = ProductOptionGroup::query()->findOrFail((int) $groupId);
-            $link = $this->optionLinks->attachGroup(
-                $product,
-                $group,
-                (bool) ($payload['customer_editable'] ?? false)
-            );
-
-            $this->optionLinks->saveInputOverrides($link, $payload);
-
-            if (ProductOptionGroup::isContinuousType($group->type)) {
-                $this->optionLinks->saveUnitPricing($link, $payload['unit_pricing'] ?? []);
-            } else {
-                $this->optionLinks->applyGroupValuePricing($link, $payload['pricing'] ?? []);
-            }
-        }
+        $this->optionLinks->attachFromPayload($product, $optionGroups);
     }
 
     /**
@@ -563,34 +654,8 @@ class ProductController extends Controller
      */
     private function updateOptionLinks(Request $request, Product $product, array $optionLinks): void
     {
-        foreach ($optionLinks as $linkId => $payload) {
-            if (! is_array($payload)) {
-                continue;
-            }
-
-            $link = $product->optionLinks()->find((int) $linkId);
-
-            if ($link === null) {
-                continue;
-            }
-
-            // Restore the positional value ids (validated() strips them) so
-            // the wholesale replace updates existing rows instead of deleting
-            // and recreating them.
-            $rawValues = $request->input("option_links.{$linkId}.values");
-            $values = $payload['values'] ?? [];
-
-            if (is_array($rawValues)) {
-                foreach ($values as $index => &$value) {
-                    if (isset($rawValues[$index]['id']) && is_numeric($rawValues[$index]['id'])) {
-                        $value['id'] = (int) $rawValues[$index]['id'];
-                    }
-                }
-                unset($value);
-            }
-
-            $this->optionLinks->updateLink($link, array_merge($payload, ['values' => $values]));
-        }
+        // The raw shape keeps the positional value ids validated() strips.
+        $this->optionLinks->updateFromPayload($product, $optionLinks, (array) $request->input('option_links', []));
     }
 
     /**

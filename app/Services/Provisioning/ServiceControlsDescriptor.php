@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 namespace App\Services\Provisioning;
 
+use App\Contracts\Integrations\Capabilities\ConsoleProvider;
+use App\Contracts\Integrations\Capabilities\GuestPasswordReset;
+use App\Contracts\Integrations\Capabilities\PanelAccessProvider;
+use App\Contracts\Integrations\Capabilities\ProvisioningModule;
+use App\Contracts\Integrations\Capabilities\Restartable;
+use App\Contracts\Integrations\Capabilities\VmStatusProvider;
 use App\Models\HostingAccount;
 use App\Models\Module;
 use App\Models\ServiceInstance;
@@ -16,11 +22,11 @@ use Throwable;
 /**
  * Single source of UI capability truth for the Hosting "Service controls" panel.
  *
- * The descriptor never calls a module method, never creates a model and never
+ * The descriptor never runs a module action, never creates a model and never
  * throws: every resolution or presenter failure degrades to a closed shape the
- * partial can render as an honest empty state. Only capabilities() probes the
- * driver, using the same builtin -> plugin -> compute precedence as
- * Admin\HostingController::show().
+ * partial can render as an honest empty state. capabilities() resolves the
+ * driver by declared interface, using the same builtin -> plugin -> compute
+ * precedence as Admin\HostingController::show().
  */
 final class ServiceControlsDescriptor
 {
@@ -70,9 +76,9 @@ final class ServiceControlsDescriptor
      *     default_template: ?string,
      *     start_after_create_default: bool
      *   },
-     *   account_settings: array{activate: bool, suspend: bool, unsuspend: bool, change_package: bool, change_password: bool, reasons: array<string, string>},
+     *   account_settings: array{activate: bool, suspend: bool, unsuspend: bool, change_package: bool, change_password: bool, restore: bool, reasons: array<string, string>},
      *   danger: array{provision: bool, suspend: bool, unsuspend: bool, terminate: bool, reasons: array<string, string>},
-     *   tools: array{console: array{available: bool, route: ?string, reason: ?string}, credentials: array{stored: bool, username: string}, reset_password: bool},
+     *   tools: array{console: array{available: bool, route: ?string, reason: ?string}, credentials: array{stored: bool, username: string}, reset_password: bool, panel: array{available: bool, url: ?string, label: string, reason: ?string}},
      *   capabilities: array{provisioning: bool, restart: bool, password_reset: bool, vm_state: bool, templates: bool, console: bool}
      * }
      */
@@ -82,8 +88,17 @@ final class ServiceControlsDescriptor
 
         try {
             $status = $this->presenter->build($account);
+            $noticeText = $this->nullableString($status['notice']['text'] ?? null);
+
+            if ($noticeText !== null
+                && ! $capabilities['supports']['recordedVmState']
+                && str_contains($noticeText, 'No VM exists on the host yet')) {
+                $noticeText = 'This service does not have a virtual machine.';
+            }
+
             $credentials = $this->credentialsFromStatus($status, $capabilities['slug']);
             $console = $this->consoleAvailability($capabilities['console'], $account, $capabilities['slug'], $status);
+            $panel = $this->panelTools($capabilities['driver'], $account);
             $templates = $this->templateData($account, $capabilities['slug']);
             [$machineEnabled, $machineUnavailable] = $this->machineVerbs($capabilities, $status, $templates);
 
@@ -98,7 +113,7 @@ final class ServiceControlsDescriptor
                     'action' => $this->actionState($status['action'] ?? null),
                     'notice' => [
                         'severity' => $this->nullableString($status['notice']['severity'] ?? null),
-                        'text' => $this->nullableString($status['notice']['text'] ?? null),
+                        'text' => $noticeText,
                     ],
                     'credentials' => $credentials,
                 ],
@@ -117,13 +132,14 @@ final class ServiceControlsDescriptor
                     'console' => $console,
                     'credentials' => $credentials,
                     'reset_password' => $capabilities['verbs']['reset_password'],
+                    'panel' => $panel,
                 ],
                 'capabilities' => [
                     'provisioning' => $capabilities['provisioning'],
                     'restart' => $capabilities['verbs']['restart'],
                     'password_reset' => $capabilities['verbs']['reset_password'],
                     'vm_state' => $capabilities['supports']['recordedVmState'],
-                    'templates' => ComputeTemplateCatalog::supports($capabilities['slug']),
+                    'templates' => $capabilities['provisioning'] && ComputeTemplateCatalog::supports($capabilities['slug']),
                     'console' => $console['available'],
                 ],
             ];
@@ -135,14 +151,16 @@ final class ServiceControlsDescriptor
     /**
      * The ONLY UI-facing capability probe. Builtins are resolved through the
      * registry, plugins through ModuleManager, compute through ComputeDriver —
-     * the same precedence as HostingController::show(). Never throws and never
-     * calls a method on the resolved driver.
+     * the same precedence as HostingController::show(). Capabilities come from
+     * declared interfaces; consoleRoute() is the only driver method consulted,
+     * and any failure degrades to emptyCapabilities().
      *
      * @return array{
      *   slug: string, name: string, provisioning: bool,
      *   verbs: array<string, bool>, supports: array<string, bool>,
      *   reasons: array<string, string>,
-     *   console: array{available: bool, route: ?string, reason: ?string}
+     *   console: array{available: bool, route: ?string, reason: ?string},
+     *   driver: ?object
      * }
      */
     private function capabilities(string $slug): array
@@ -160,7 +178,7 @@ final class ServiceControlsDescriptor
             if ($this->registry->has($slug)) {
                 $candidate = $this->registry->instanceFor($slug);
 
-                if ($candidate !== null && method_exists($candidate, 'provision')) {
+                if ($candidate !== null && $candidate instanceof ProvisioningModule) {
                     $driver = $candidate;
                 }
             } else {
@@ -169,7 +187,7 @@ final class ServiceControlsDescriptor
                 if ($module !== null && $module->status === Module::STATUS_ACTIVE) {
                     $candidate = $this->modules->capabilityInstance($module, 'provisioning');
 
-                    if ($candidate !== null && method_exists($candidate, 'provision')) {
+                    if ($candidate !== null && $candidate instanceof ProvisioningModule) {
                         $driver = $candidate;
                         $name = (string) ($module->name ?? $name);
                     }
@@ -179,7 +197,7 @@ final class ServiceControlsDescriptor
             if ($driver === null) {
                 $candidate = ComputeDriver::resolve($slug);
 
-                if ($candidate !== null && method_exists($candidate, 'provision')) {
+                if ($candidate !== null && $candidate instanceof ProvisioningModule) {
                     $driver = $candidate;
                 }
             }
@@ -189,13 +207,13 @@ final class ServiceControlsDescriptor
             }
 
             $supports = [
-                'provision' => method_exists($driver, 'provision'),
-                'suspend' => method_exists($driver, 'suspend'),
-                'unsuspend' => method_exists($driver, 'unsuspend'),
-                'terminate' => method_exists($driver, 'terminate'),
-                'restart' => method_exists($driver, 'restart'),
-                'resetGuestAdminPassword' => method_exists($driver, 'resetGuestAdminPassword'),
-                'recordedVmState' => method_exists($driver, 'recordedVmState'),
+                'provision' => $driver instanceof ProvisioningModule,
+                'suspend' => $driver instanceof ProvisioningModule,
+                'unsuspend' => $driver instanceof ProvisioningModule,
+                'terminate' => $driver instanceof ProvisioningModule,
+                'restart' => $driver instanceof Restartable,
+                'resetGuestAdminPassword' => $driver instanceof GuestPasswordReset,
+                'recordedVmState' => $driver instanceof VmStatusProvider,
             ];
 
             $hasCompute = $supports['recordedVmState'];
@@ -217,10 +235,10 @@ final class ServiceControlsDescriptor
                 }
 
                 $reasons[$verb] = match ($verb) {
-                    'restart' => 'This module does not support restart.',
-                    'reset_password' => 'Password reset is not available for this service.',
-                    'create' => 'This module does not support VM provisioning.',
-                    default => 'This module does not support virtual machines.',
+                    'restart' => 'This module does not declare restart.',
+                    'reset_password' => 'This module does not declare guest password reset.',
+                    'create' => 'This module does not declare VM provisioning.',
+                    default => 'This module does not declare a VM status provider.',
                 };
             }
 
@@ -231,7 +249,8 @@ final class ServiceControlsDescriptor
                 'verbs' => $verbs,
                 'supports' => $supports,
                 'reasons' => $reasons,
-                'console' => $this->consoleRoute($slug),
+                'console' => $this->consoleRoute($slug, $driver),
+                'driver' => $driver,
             ];
         } catch (Throwable) {
             return $this->emptyCapabilities($slug, $this->registryName($slug));
@@ -243,7 +262,8 @@ final class ServiceControlsDescriptor
      *   slug: string, name: string, provisioning: bool,
      *   verbs: array<string, bool>, supports: array<string, bool>,
      *   reasons: array<string, string>,
-     *   console: array{available: bool, route: ?string, reason: ?string}
+     *   console: array{available: bool, route: ?string, reason: ?string},
+     *   driver: ?object
      * }
      */
     private function emptyCapabilities(string $slug, string $name): array
@@ -252,6 +272,7 @@ final class ServiceControlsDescriptor
             'slug' => $slug,
             'name' => $name,
             'provisioning' => false,
+            'driver' => null,
             'verbs' => [
                 'create' => false, 'start' => false, 'stop' => false, 'restart' => false,
                 'delete' => false, 'reset_password' => false, 'credentials' => false,
@@ -266,15 +287,46 @@ final class ServiceControlsDescriptor
     }
 
     /**
+     * The browser entry point into the control panel that owns this account.
+     *
+     * @return array{available: bool, url: ?string, label: string, reason: ?string}
+     */
+    private function panelTools(?object $driver, HostingAccount $account): array
+    {
+        $label = $driver instanceof PanelAccessProvider ? $driver->panelLabel() : 'Panel';
+
+        if (! $driver instanceof PanelAccessProvider) {
+            return ['available' => false, 'url' => null, 'label' => $label, 'reason' => 'This module does not expose a control panel.'];
+        }
+
+        $server = $account->server;
+
+        if ($server === null) {
+            return ['available' => false, 'url' => null, 'label' => $label, 'reason' => 'No server is assigned to this service.'];
+        }
+
+        $url = $driver->panelUrl($server);
+
+        return [
+            'available' => $url !== null && $url !== '',
+            'url' => $url,
+            'label' => $label,
+            'reason' => $url === null ? 'The panel URL could not be built from the server address.' : null,
+        ];
+    }
+
+    /**
      * @return array{available: bool, route: ?string, reason: ?string}
      */
-    private function consoleRoute(string $slug): array
+    private function consoleRoute(string $slug, ?object $driver): array
     {
-        $route = match ($slug) {
-            'hyperv' => 'admin.rdp-console.vmConsole',
-            'proxmox' => 'admin.rdp-console.pveConsole',
-            default => null,
-        };
+        $route = $driver instanceof ConsoleProvider
+            ? $driver->consoleRoute()
+            : match ($slug) {
+                'hyperv' => 'admin.rdp-console.vmConsole',
+                'proxmox' => 'admin.rdp-console.pveConsole',
+                default => null,
+            };
 
         if ($route === null || ! $this->hasRouteName($route)) {
             return ['available' => false, 'route' => null, 'reason' => 'The VM console is unavailable — the rdp-console module is not active.'];
@@ -361,16 +413,17 @@ final class ServiceControlsDescriptor
     }
 
     /**
-     * The account's effective driver candidates: server type first, then the
-     * product's provisioning module, then its enabled links — the same order
-     * as VmStatusPresenter::panelAccountFor(). Lookup only, never creates.
+     * The account's effective driver candidates: the module the product was
+     * sold with first, then its enabled links, then the server's own type as a
+     * last resort. A shared-hosting account that happens to sit on a compute
+     * server must not inherit that server's VM tools. Lookup only, never
+     * creates.
      *
      * @return list<string>
      */
     private function candidateSlugs(HostingAccount $account): array
     {
-        $slugs = [strtolower(trim((string) ($account->server?->server_type ?? '')))];
-        $slugs[] = strtolower(trim((string) ($account->product?->provisioning_module ?? '')));
+        $slugs = [strtolower(trim((string) ($account->product?->provisioning_module ?? '')))];
 
         try {
             $links = $account->product?->relationLoaded('moduleLinks')
@@ -383,8 +436,10 @@ final class ServiceControlsDescriptor
                 }
             }
         } catch (Throwable) {
-            // The two explicit candidates still apply.
+            // The explicit candidates still apply.
         }
+
+        $slugs[] = strtolower(trim((string) ($account->server?->server_type ?? '')));
 
         return array_values(array_unique(array_filter($slugs, static fn (string $slug): bool => $slug !== '')));
     }
@@ -689,7 +744,7 @@ final class ServiceControlsDescriptor
     /**
      * Account-level forms: status-only gates, unchanged from edit.blade.php.
      *
-     * @return array{activate: bool, suspend: bool, unsuspend: bool, change_package: bool, change_password: bool, reasons: array<string, string>}
+     * @return array{activate: bool, suspend: bool, unsuspend: bool, change_package: bool, change_password: bool, restore: bool, reasons: array<string, string>}
      */
     private function accountSettings(HostingAccount $account): array
     {
@@ -701,12 +756,14 @@ final class ServiceControlsDescriptor
             'unsuspend' => $status === 'suspended',
             'change_package' => in_array($status, ['active', 'suspended'], true),
             'change_password' => $status !== 'terminated',
+            'restore' => $status === 'terminated',
             'reasons' => [
                 'activate' => 'Activate is only available while the account is pending.',
                 'suspend' => 'Account suspend is only available while the account is active.',
                 'unsuspend' => 'Reactivate is only available while the account is suspended.',
                 'change_package' => 'Change package is only available while the account is active or suspended.',
                 'change_password' => 'Change password is not available for a terminated account.',
+                'restore' => 'Restore is only available while the account is terminated.',
             ],
         ];
     }
@@ -787,7 +844,7 @@ final class ServiceControlsDescriptor
             ],
             'account_settings' => [
                 'activate' => false, 'suspend' => false, 'unsuspend' => false,
-                'change_package' => false, 'change_password' => false, 'reasons' => [],
+                'change_package' => false, 'change_password' => false, 'restore' => false, 'reasons' => [],
             ],
             'danger' => [
                 'provision' => false, 'suspend' => false, 'unsuspend' => false,
@@ -797,6 +854,7 @@ final class ServiceControlsDescriptor
                 'console' => ['available' => false, 'route' => null, 'reason' => 'The VM console is unavailable — the rdp-console module is not active.'],
                 'credentials' => ['stored' => false, 'username' => 'root'],
                 'reset_password' => false,
+                'panel' => ['available' => false, 'url' => null, 'label' => 'Panel', 'reason' => 'No provisioning module is available.'],
             ],
             'capabilities' => [
                 'provisioning' => false, 'restart' => false, 'password_reset' => false,

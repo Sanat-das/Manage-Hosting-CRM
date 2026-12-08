@@ -36,9 +36,7 @@
     <div class="alert alert-warning d-flex align-items-start gap-2 py-2" role="alert">
         <i class="bi bi-exclamation-triangle-fill mt-1" aria-hidden="true"></i>
         <div>
-            <strong>Missing required option groups for {{ $product->provisioning_module }}:</strong>
-            {{ implode(', ', $missingRequiredOptionKeys) }}.
-            <span class="small text-muted">Attach groups with these keys to satisfy the provisioning module. Warning only — checkout enforces via OptionSelectionRules.</span>
+            @include('admin.products.partials._missing-option-warning')
         </div>
     </div>
 @endif

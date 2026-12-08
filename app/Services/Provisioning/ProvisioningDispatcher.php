@@ -451,7 +451,14 @@ class ProvisioningDispatcher
             );
         }
 
-        $service->update(['status' => $serviceStatus]);
+        // provision_status and the timestamps mirror the lifecycle hop; leaving
+        // them at 'provisioned' made a terminated service look live.
+        $service->update(['status' => $serviceStatus] + match ($verb) {
+            'suspend' => ['provision_status' => 'suspended', 'suspension_reason' => $reason, 'suspended_at' => now()],
+            'unsuspend' => ['provision_status' => 'provisioned', 'suspension_reason' => null, 'suspended_at' => null],
+            'terminate' => ['provision_status' => 'terminated', 'terminated_at' => now()],
+            default => [],
+        });
 
         return ProvisioningAttempt::provisioned($result->message, $this->recordEvent(
             $order,
@@ -464,22 +471,23 @@ class ProvisioningDispatcher
     }
 
     /**
-     * The active module slug that will provision this product, or null.
+     * The single primary module that will provision this product, or null.
      *
-     * `provisioning_module = 'manual'` is an explicit operator opt-out and is
-     * checked FIRST: a manual product must stay manual even when it also has a
-     * provisioning-capable module linked for other capabilities. Getting this
-     * order wrong would provision the service while the order sat waiting in
-     * 'provisioning', since the manual path never activates.
+     * There is exactly one provisioning route: the product's primary
+     * `provisioning_module` slug ('cpanel', 'proxmox', …), with any trailing
+     * `|mode` parsed off. Enabled `product_module` links are NOT consulted
+     * here — they carry per-product config and Manual/Auto mode only.
      *
-     * Otherwise, two sources in priority order:
-     *  1. a module explicitly linked to the product and enabled on that link
-     *     (`product_module` by module_slug) — the per-product wiring the admin UI manages;
-     *  2. failing that, the product's `provisioning_module` string ('cpanel', 'plesk', …)
-     *     when it resolves to a provisioning driver via registry or plugin fallback.
+     * `provisioning_module = 'manual'` (and 'custom') is an explicit operator
+     * opt-out and is checked FIRST: a manual product must stay manual even
+     * when it also has a provisioning-capable module linked for other
+     * capabilities. Getting this order wrong would provision the service
+     * while the order sat waiting in 'provisioning', since the manual path
+     * never activates.
      *
-     * In both cases the resolved slug must actually implement the
-     * provisioning capability — resolveDriver() returns null otherwise.
+     * The resolved slug must actually implement the provisioning capability —
+     * resolveDriver() returns null otherwise (builtin via IntegrationRegistry,
+     * plugin via ModuleManager fallback).
      *
      * @return string|null builtin or plugin slug
      */
@@ -489,22 +497,11 @@ class ProvisioningDispatcher
             return null;
         }
 
-        $slug = trim((string) ($product->provisioning_module ?? ''));
+        $parts = explode('|', trim((string) ($product->provisioning_module ?? '')), 2);
+        $slug = trim($parts[0]);
 
-        if ($slug === '' || $slug === 'manual') {
+        if ($slug === '' || $slug === 'manual' || $slug === 'custom') {
             return null;
-        }
-
-        foreach ($product->moduleLinks()->where('enabled', true)->get() as $link) {
-            $linkSlug = trim((string) ($link->module_slug ?? ''));
-
-            if ($linkSlug === '') {
-                continue;
-            }
-
-            if ($this->isProvisionerSlug($linkSlug)) {
-                return $linkSlug;
-            }
         }
 
         return $this->isProvisionerSlug($slug) ? $slug : null;
@@ -612,7 +609,9 @@ class ProvisioningDispatcher
 
     /**
      * Whether the order's service is already live on the remote side: an
-     * active ServiceInstance with an active PanelAccount behind it.
+     * active ServiceInstance that either has an active PanelAccount behind it
+     * (panel/compute modules) or recorded a provider external id (service
+     * modules such as SSL, which own no PanelAccount).
      *
      * Used as the double-run guard so the activation hook (OrderService
      * pending/failed -> active) never re-provisions — and never re-sends the
@@ -624,6 +623,10 @@ class ProvisioningDispatcher
 
         if ($service === null) {
             return false;
+        }
+
+        if (trim((string) ($service->external_id ?? '')) !== '') {
+            return true;
         }
 
         return PanelAccount::where('service_instance_id', $service->id)
@@ -708,23 +711,28 @@ class ProvisioningDispatcher
         }
 
         $link = $product?->moduleLinks()->where('module_slug', $slug)->first();
-        $rawConfig = $link?->config ?? null;
+        $linkConfig = is_array($link?->config) ? $link->config : [];
 
-        // Plugin fallback: when link has no config but a plugin Module row exists, use its global config.
-        if (($rawConfig === null || $rawConfig === []) && ! $this->registry->has($slug)) {
+        // Plugin modules keep global settings on the Module row. The link is
+        // seeded with schema defaults (often empty strings), so merge the
+        // global config UNDER it per key and let a blank link value fall
+        // through to the global one instead of shadowing it.
+        $globalConfig = [];
+        if (! $this->registry->has($slug)) {
             try {
-                $module = $this->modules->find($slug);
-                if ($module !== null) {
-                    $rawConfig = $module->config ?? [];
-                }
+                $moduleConfig = $this->modules->find($slug)?->config;
+                $globalConfig = is_array($moduleConfig) ? $moduleConfig : [];
             } catch (Throwable) {
-                $rawConfig = [];
+                $globalConfig = [];
             }
         }
 
-        if (! is_array($rawConfig)) {
-            $rawConfig = [];
-        }
+        $linkConfig = array_filter(
+            $linkConfig,
+            static fn ($value): bool => $value !== '' && $value !== null,
+        );
+
+        $rawConfig = array_merge($globalConfig, $linkConfig);
 
         /** @var array<string, mixed> $normalizedModuleConfig */
         $normalizedModuleConfig = [];
@@ -842,7 +850,11 @@ class ProvisioningDispatcher
         $existing = ServiceInstance::where('order_id', $order->id)->first();
 
         if ($existing !== null) {
-            $existing->update(['status' => 'provisioning']);
+            // Never resurrect a suspended/terminated service into provisioning
+            // on a retry; only the not-yet-live states may be reset.
+            if (in_array($existing->status, ['pending', 'provisioning', 'failed'], true)) {
+                $existing->update(['status' => 'provisioning']);
+            }
 
             return $existing;
         }
@@ -855,7 +867,8 @@ class ProvisioningDispatcher
             // The module is handed a server to talk to; choosing it is core's
             // job (see ServerAllocator). Null when no server matches — the
             // module decides whether it can work without one.
-            'server_id' => $this->servers->allocate($product, $product?->provisioning_module)?->id,
+            'server_id' => $order->hostingAccount()->first()?->server_id
+                ?? $this->servers->allocate($product, $product?->provisioning_module)?->id,
             'service_tag' => 'SVC-'.$order->order_number,
             // Same convention as the local hosting account so the two records
             // for one order agree on the identity a module may create remotely.

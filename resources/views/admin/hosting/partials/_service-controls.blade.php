@@ -37,6 +37,7 @@
     $scUnavailable = $scMachine['unavailable'] ?? [];
     $scSettings = $controls['account_settings'] ?? [];
     $scDanger = $controls['danger'] ?? [];
+    $scCapabilities = $controls['capabilities'] ?? [];
     $scTools = $controls['tools'] ?? [];
     $scConsole = $scTools['console'] ?? [];
     $scCreds = $scTools['credentials'] ?? ($controls['state']['credentials'] ?? []);
@@ -306,10 +307,12 @@
                 <x-adminlte.partials.empty-state size="sm" icon="bi bi-box" title="No linked Service Instance."
                                                  message="Status, move and lifecycle controls become available when a Service Instance is linked to this account's order." />
             @endif
-            <span class="badge text-bg-secondary sc-state-pill"
-                  data-sc-state-pill
-                  data-state="{{ $scVm['state'] ?? '' }}"
-                  @if (! empty($scVm['probe_error'])) title="{{ $scVm['probe_error'] }}" @endif>{{ $scVm['label'] ?? 'Unknown' }}</span>
+            @if ($scCapabilities['vm_state'] ?? false)
+                <span class="badge text-bg-secondary sc-state-pill"
+                      data-sc-state-pill
+                      data-state="{{ $scVm['state'] ?? '' }}"
+                      @if (! empty($scVm['probe_error'])) title="{{ $scVm['probe_error'] }}" @endif>{{ $scVm['label'] ?? 'Unknown' }}</span>
+            @endif
         </div>
 
         <div class="sc-state-grid">
@@ -360,7 +363,13 @@
                 ? $scNotice['severity']
                 : ($scActionError !== null ? 'danger' : 'info');
         @endphp
-        @if ($scNoticeRender !== '')
+        @php
+            // With no service the empty state already says it all; keep only
+            // notices that report a real problem.
+            $scShowNotice = $scNoticeRender !== ''
+                && ($scService !== null || in_array($scNoticeSeverity, ['danger', 'warning'], true));
+        @endphp
+        @if ($scShowNotice)
             <div class="alert alert-{{ $scNoticeSeverity }} py-2 px-3 mb-0 mt-3"
                  data-sc-notice data-severity="{{ $scNoticeSeverity }}" role="status">
                 <i class="bi bi-info-circle me-1" aria-hidden="true"></i>{{ $scNoticeRender }}
@@ -433,6 +442,11 @@
     </x-adminlte-card>
 
     {{-- 2 — Machine actions --------------------------------------------- --}}
+    @if (! ($controls['hasModule'] ?? false)
+        || ($scCapabilities['vm_state'] ?? false)
+        || ($scCapabilities['templates'] ?? false)
+        || ($scCapabilities['console'] ?? false)
+        || ! empty($scConsole['available']))
     <x-adminlte-card icon="bi bi-lightning" title="Machine actions" class="mt-3">
         @if (! ($controls['hasModule'] ?? false) || ($scEnabled === [] && $scUnavailable === []))
             <x-adminlte.partials.empty-state size="sm" icon="bi bi-hdd" title="No machine actions."
@@ -616,11 +630,47 @@
             @endif
         @endif
     </x-adminlte-card>
+    @endif
 
     {{-- 3 — Account settings ------------------------------------------- --}}
     <x-adminlte-card icon="bi bi-person-gear" title="Account settings" class="mt-3">
         {{-- Verbatim from edit.blade.php:173-282, with explicit account/panel labels --}}
         <div class="row g-3">
+            {{-- Direct browser access to the panel that owns this account --}}
+            @php $scPanel = $scTools['panel'] ?? []; @endphp
+            @if (! empty($scPanel['available']) && ! empty($scPanel['url']))
+                <div class="col-md-6">
+                    <div class="border rounded p-3 h-100">
+                        <h6 class="text-primary"><i class="bi bi-box-arrow-up-right me-1"></i>{{ $scPanel['label'] ?? 'Control panel' }}</h6>
+                        <p class="text-muted small mb-2">Open the panel to manage this account directly.</p>
+                        <a class="btn btn-outline-primary btn-sm" href="{{ $scPanel['url'] }}" target="_blank" rel="noopener">
+                            <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>Open {{ $scPanel['label'] ?? 'panel' }}
+                        </a>
+                    </div>
+                </div>
+            @endif
+
+            {{-- Restore (terminated) --}}
+            @if (! empty($scSettings['restore']))
+                @can('hosting.edit')
+                    <div class="col-md-6">
+                        <div class="border rounded p-3 h-100 border-warning">
+                            <h6 class="text-warning"><i class="bi bi-arrow-counterclockwise me-1"></i> Restore account</h6>
+                            <p class="text-muted small mb-2">
+                                Reopens this service as <strong>pending</strong>. The remote account or VM was destroyed on termination and must be provisioned again afterwards.
+                            </p>
+                            <form method="POST" action="{{ route('admin.hosting.restore', $hostingAccount) }}"
+                                  onsubmit="return confirm('Restore this terminated service? The remote resource is gone and must be re-provisioned.')">
+                                @csrf
+                                <button type="submit" class="btn btn-warning btn-sm">
+                                    <i class="bi bi-arrow-counterclockwise me-1"></i> Restore
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                @endcan
+            @endif
+
             {{-- Activate (pending) — posts to hosting.suspend route --}}
             @if (! empty($scSettings['activate']))
                 @can('hosting.suspend')

@@ -32,6 +32,7 @@ use App\Services\Provisioning\ComputeDriver;
 use App\Services\Provisioning\ComputeTemplateCatalog;
 use App\Services\Provisioning\HypervTemplateCatalog;
 use App\Services\Provisioning\ManualProvisioner;
+use App\Services\Provisioning\PanelAccountActions;
 use App\Services\Provisioning\ProvisioningDispatcher;
 use App\Services\Provisioning\ProvisioningEventRecorder;
 use App\Services\Provisioning\ServiceControlsDescriptor;
@@ -86,6 +87,7 @@ class HostingController extends Controller
         private readonly VmOperationDispatcher $vmOperationDispatcher,
         private readonly ServiceInstanceAdminService $serviceInstanceAdmin,
         private readonly ServiceControlsDescriptor $controls,
+        private readonly PanelAccountActions $panelActions,
     ) {}
 
     public function index(Request $request): View
@@ -467,6 +469,17 @@ class HostingController extends Controller
         if ($hostingAccount->server_id !== null && $options['servers']->doesntContain('id', $hostingAccount->server_id)) {
             $options['servers'] = $options['servers']
                 ->push(Server::find($hostingAccount->server_id))
+                ->filter()
+                ->sortBy('name')
+                ->values();
+        }
+
+        // Same for the product: the select lists hosting-group products only,
+        // so an account on any other product would render with a different
+        // option selected and silently reassign on save.
+        if ($hostingAccount->product_id !== null && $options['products']->doesntContain('id', $hostingAccount->product_id)) {
+            $options['products'] = $options['products']
+                ->push(Product::find($hostingAccount->product_id))
                 ->filter()
                 ->sortBy('name')
                 ->values();
@@ -879,12 +892,14 @@ class HostingController extends Controller
             return collect();
         }
 
+        $method = strtolower(trim((string) $serviceInstance->provisioning_method));
+
         return Server::query()
             ->where('status', 'active')
             ->where('id', '!=', (int) $serviceInstance->server_id)
             ->when(
-                in_array(strtolower(trim((string) $serviceInstance->provisioning_method)), ['proxmox', 'hyperv', 'virtualizor', 'cpanel', 'plesk', 'directadmin'], true),
-                fn ($query) => $query->where('server_type', strtolower(trim((string) $serviceInstance->provisioning_method))),
+                in_array($method, app(IntegrationRegistry::class)->serverTypeSlugs(), true),
+                fn ($query) => $query->where('server_type', $method),
             )
             ->orderBy('name')
             ->get(['id', 'name', 'server_type']);
@@ -1069,6 +1084,20 @@ class HostingController extends Controller
         }
 
         return back()->with('success', "Product/Service #{$hostingAccount->id} reactivated (remote sync queued).");
+    }
+
+    /**
+     * Reopen a terminated service for re-provisioning.
+     */
+    public function restore(HostingAccount $hostingAccount): RedirectResponse
+    {
+        try {
+            $this->hostingService->restore($hostingAccount);
+        } catch (RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', "Product/Service #{$hostingAccount->id} restored to pending. Re-provision it from the Service console.");
     }
 
     /**
@@ -1809,6 +1838,14 @@ class HostingController extends Controller
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
 
+        $remote = $this->panelActions->changePassword($hostingAccount, $validated['password']);
+
+        if ($remote['attempted'] && ! $remote['success']) {
+            return back()->withInput()->withErrors([
+                'error' => 'Remote panel password was not changed: '.($remote['message'] ?? 'unknown error'),
+            ]);
+        }
+
         try {
             DB::transaction(function () use ($hostingAccount, $validated, $request) {
                 $hostingAccount->update(['password' => $validated['password']]);
@@ -1833,6 +1870,28 @@ class HostingController extends Controller
             'product_id' => ['required', 'integer', 'exists:products,id'],
         ]);
 
+        $newProduct = Product::findOrFail((int) $validated['product_id']);
+        $slug = $this->panelActions->primarySlug($hostingAccount);
+        $newSlug = strtolower(trim(explode('|', (string) ($newProduct->provisioning_module ?? ''))[0]));
+
+        if ($slug !== '' && $newSlug === $slug) {
+            $package = $this->packageForProduct($newProduct, $slug);
+
+            if ($package === '') {
+                return back()->withInput()->withErrors([
+                    'error' => "Set the {$slug} package on the new product before changing to it.",
+                ]);
+            }
+
+            $remote = $this->panelActions->changePackage($hostingAccount, $package);
+
+            if ($remote['attempted'] && ! $remote['success']) {
+                return back()->withInput()->withErrors([
+                    'error' => 'Remote package was not changed: '.($remote['message'] ?? 'unknown error'),
+                ]);
+            }
+        }
+
         try {
             $this->hostingService->changePackage($hostingAccount, (int) $validated['product_id']);
         } catch (RuntimeException $e) {
@@ -1840,6 +1899,26 @@ class HostingController extends Controller
         }
 
         return back()->with('success', "Product/Service #{$hostingAccount->id} package changed.");
+    }
+
+    /**
+     * The remote package name configured on a product's module link.
+     */
+    private function packageForProduct(Product $product, string $slug): string
+    {
+        $link = $product->moduleLinks()->where('module_slug', $slug)->first();
+
+        if ($link === null) {
+            return '';
+        }
+
+        try {
+            $config = app(IntegrationRegistry::class)->decryptConfigFor($slug, is_array($link->config) ? $link->config : []);
+        } catch (\Throwable) {
+            return '';
+        }
+
+        return trim((string) ($config['plan'] ?? ''));
     }
 
     /**
@@ -2155,7 +2234,7 @@ class HostingController extends Controller
                 ->where('status', 'active')
                 ->whereHas('group', fn ($q) => $q->where('is_hosting', true))
                 ->orderBy('name')
-                ->get(['id', 'name', 'price', 'billing_cycle']),
+                ->get(['id', 'name', 'price', 'billing_cycle', 'provisioning_module']),
             'servers' => Server::query()
                 ->where('status', 'active')
                 ->orderBy('name')

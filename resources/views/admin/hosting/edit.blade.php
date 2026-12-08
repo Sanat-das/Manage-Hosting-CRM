@@ -37,7 +37,8 @@
                 {{-- Status is changed only through the guarded actions in the
                      service console (no direct dropdown — it would bypass the
                      audit trail and conflict with those actions). --}}
-                <form method="POST" action="{{ route('admin.hosting.update', $hostingAccount) }}">
+                <form method="POST" action="{{ route('admin.hosting.update', $hostingAccount) }}"
+                      data-hosting-update-form data-original-product="{{ $hostingAccount->product_id }}">
                     @csrf
                     @method('PUT')
 
@@ -54,7 +55,7 @@
                         <div class="col-md-6">
                             <x-adminlte-select name="product_id" label="Package (product)" required>
                                 @foreach ($products as $product)
-                                    <option value="{{ $product->id }}" @selected(old('product_id', $hostingAccount->product_id) == $product->id)>
+                                    <option value="{{ $product->id }}" data-module="{{ $product->provisioning_module }}" @selected(old('product_id', $hostingAccount->product_id) == $product->id)>
                                         {{ $product->name }} — {{ number_format($product->price, 2) }}
                                     </option>
                                 @endforeach
@@ -74,12 +75,13 @@
                             <x-adminlte-select name="server_id" label="Server (optional)">
                                 <option value="">— Unassigned —</option>
                                 @foreach ($servers as $server)
-                                    <option value="{{ $server->id }}" @selected(old('server_id', $hostingAccount->server_id) == $server->id)>
+                                    <option value="{{ $server->id }}" data-server-type="{{ $server->server_type }}" @selected(old('server_id', $hostingAccount->server_id) == $server->id)>
                                         {{ $server->name }} ({{ $server->ip_address }})
                                     </option>
                                 @endforeach
                             </x-adminlte-select>
                         </div>
+                        @include('admin.hosting.partials._server-type-warning')
                     </div>
                     {{-- username / username_prefix are legacy/module-managed — credentials live in modules --}}
 
@@ -271,6 +273,20 @@
                         }
                     });
                 });
+
+                // A product change here is not propagated to the order item or
+                // the remote panel, so make it an explicit decision.
+                var updateForm = document.querySelector('[data-hosting-update-form]');
+                if (updateForm) {
+                    updateForm.addEventListener('submit', function (event) {
+                        var select = updateForm.querySelector('select[name="product_id"]');
+                        var original = updateForm.getAttribute('data-original-product');
+                        if (!select || original === null || select.value === original) return;
+                        if (!window.confirm('Change the package for this service? The order item and the remote panel package are not updated by this form.')) {
+                            event.preventDefault();
+                        }
+                    });
+                }
             });
         </script>
     @endpush

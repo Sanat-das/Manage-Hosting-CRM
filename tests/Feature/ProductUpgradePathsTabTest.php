@@ -69,6 +69,7 @@ class ProductUpgradePathsTabTest extends TestCase
             'billing_cycle' => 'monthly',
             'payment_type' => 'recurring',
             'provisioning_module' => 'manual',
+            'product_type' => 'shared_hosting',
             'status' => 'active',
             'gst_type' => 'standard',
             'quantity_behaviour' => 'multiple_services',

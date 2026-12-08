@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace App\Modules\HyperV;
 
 use App\Contracts\Integrations\AbstractComputeModule;
+use App\Contracts\Integrations\Capabilities\ConsoleProvider;
+use App\Contracts\Integrations\Capabilities\GuestPasswordReset;
+use App\Contracts\Integrations\Capabilities\Restartable;
+use App\Contracts\Integrations\Capabilities\VmStatusProvider;
 use App\Contracts\Integrations\PanelException;
 use App\Contracts\Integrations\PanelProvisionRequest;
 use App\Contracts\Integrations\ProvisioningResult;
@@ -22,7 +26,7 @@ use App\Services\Provisioning\VmGuestCredentialStore;
 use App\Support\Logging\AppLog;
 use Illuminate\Support\Str;
 
-final class HyperV extends AbstractComputeModule
+final class HyperV extends AbstractComputeModule implements ConsoleProvider, GuestPasswordReset, Restartable, VmStatusProvider
 {
     public function configSchema(): array
     {
@@ -330,6 +334,12 @@ final class HyperV extends AbstractComputeModule
             'vmId' => $exists && isset($result['vmId']) && (string) $result['vmId'] !== '' ? (string) $result['vmId'] : $identity['id'],
             'error' => null,
         ];
+    }
+
+    /** Named route for this module's RDP console. */
+    public function consoleRoute(): ?string
+    {
+        return 'admin.rdp-console.vmConsole';
     }
 
     private function resolveServerForAccount(PanelAccount $account): Server

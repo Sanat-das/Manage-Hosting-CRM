@@ -14,9 +14,10 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * Locks the built-in integration registry: the six provisioning/serve
- * integrations are always available to the application, resolvable by slug,
- * and carry the metadata the server-type grid and product forms render.
+ * Locks the built-in integration registry: the provisioning integrations
+ * (server-backed and service-only) are always available to the application,
+ * resolvable by slug, and carry the metadata the server-type grid and product
+ * forms render.
  *
  * These integrations used to be plugin modules discovered from modules/ and
  * tracked in the `modules` table; they are now in-app code registered in
@@ -37,6 +38,11 @@ final class IntegrationRegistryTest extends TestCase
         'proxmox' => 'virtualization',
     ];
 
+    /** Service-only modules: no Server row, so no server-type grid entry. */
+    private const SERVICE_MODULES = [
+        'ssl' => 'service',
+    ];
+
     private IntegrationRegistry $registry;
 
     protected function setUp(): void
@@ -48,7 +54,7 @@ final class IntegrationRegistryTest extends TestCase
 
     public function test_every_builtin_is_registered_with_metadata(): void
     {
-        foreach (self::BUILTINS as $slug => $group) {
+        foreach (self::BUILTINS + self::SERVICE_MODULES as $slug => $group) {
             $this->assertTrue($this->registry->has($slug), "Builtin [$slug] is not registered.");
 
             $entry = $this->registry->entry($slug);
@@ -62,7 +68,17 @@ final class IntegrationRegistryTest extends TestCase
             $this->assertSame($group, $entry['group'], "Builtin [$slug] is in the wrong grid group.");
         }
 
-        $this->assertEqualsCanonicalizing(array_keys(self::BUILTINS), $this->registry->slugs());
+        $this->assertEqualsCanonicalizing(array_keys(self::BUILTINS + self::SERVICE_MODULES), $this->registry->slugs());
+    }
+
+    public function test_service_only_module_resolves_without_a_server_type(): void
+    {
+        $instance = $this->registry->instanceFor('ssl');
+
+        $this->assertInstanceOf(ProvisioningModule::class, $instance);
+        $this->assertNotInstanceOf(TestableServerModule::class, $instance);
+        $this->assertArrayHasKey('fields', $this->registry->configSchemaFor('ssl'));
+        $this->assertSame(['ssl_certificate'], $this->registry->productTypesFor('ssl'));
     }
 
     public function test_every_builtin_resolves_to_a_provisioning_server_driver(): void
@@ -91,6 +107,10 @@ final class IntegrationRegistryTest extends TestCase
             $this->assertNotSame('', trim((string) $option['label']));
             $this->assertArrayHasKey('description', $option);
         }
+
+        foreach (array_keys(self::SERVICE_MODULES) as $slug) {
+            $this->assertFalse($options->has($slug), "Service-only module [$slug] must not appear as a server type.");
+        }
     }
 
     public function test_resolve_for_server_uses_the_server_type_slug(): void
@@ -113,7 +133,7 @@ final class IntegrationRegistryTest extends TestCase
     {
         $modules = collect($this->registry->linkableModules())->keyBy('slug');
 
-        foreach (array_keys(self::BUILTINS) as $slug) {
+        foreach (array_keys(self::BUILTINS + self::SERVICE_MODULES) as $slug) {
             $this->assertTrue($modules->has($slug), "Product module list is missing [$slug].");
 
             $module = $modules->get($slug);

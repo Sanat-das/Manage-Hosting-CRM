@@ -187,10 +187,11 @@ final class ServiceInstanceAdminService
         }
 
         // Only constrain when both sides name a known server type; 'manual' or
-        // a plugin slug has no type to match against.
+        // an unknown slug has no type to match against. The catalogue is the
+        // registry's, so a new server module needs no change here.
         $method = strtolower(trim((string) $serviceInstance->provisioning_method));
         $type = strtolower(trim((string) ($target->server_type ?? '')));
-        $typed = ['proxmox', 'hyperv', 'virtualizor', 'cpanel', 'plesk', 'directadmin'];
+        $typed = $this->registry->serverTypeSlugs();
 
         if (in_array($method, $typed, true) && $type !== '' && $method !== $type) {
             return sprintf(

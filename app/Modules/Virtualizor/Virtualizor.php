@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Modules\Virtualizor;
 
 use App\Contracts\Integrations\AbstractPanelModule;
+use App\Contracts\Integrations\Capabilities\Restartable;
+use App\Contracts\Integrations\Capabilities\VmStatusProvider;
 use App\Contracts\Integrations\PanelException;
 use App\Contracts\Integrations\PanelProvisionRequest;
 use App\Contracts\Integrations\ProvisioningResult;
@@ -32,7 +34,7 @@ use App\Support\Logging\AppLog;
  * The plan (`plid`) and OS template (`osid`) are per-product config: they are
  * Virtualizor's own numeric ids, which vary per installation.
  */
-final class Virtualizor extends AbstractPanelModule implements TestableServerModule
+final class Virtualizor extends AbstractPanelModule implements Restartable, TestableServerModule, VmStatusProvider
 {
     public function configSchema(): array
     {

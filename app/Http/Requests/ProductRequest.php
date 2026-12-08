@@ -2,12 +2,14 @@
 
 namespace App\Http\Requests;
 
+use App\Contracts\Integrations\TestableServerModule;
 use App\Models\Product;
 use App\Models\ProductModule;
 use App\Models\ProductOptionGroup;
 use App\Models\ProductOptionGroupProduct;
 use App\Models\ServerGroup;
 use App\Services\Integrations\IntegrationRegistry;
+use App\Services\Modules\ModuleManager;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -32,6 +34,30 @@ class ProductRequest extends FormRequest
      * rides along as its own validated field; a legacy plain slug is left
      * untouched and preserves the link's stored mode.
      */
+    /**
+     * Builtins plus active plugin modules that can actually provision, plus
+     * the two module-less choices. The Details dropdown offers the same set.
+     *
+     * @return list<string>
+     */
+    private function selectableModuleSlugs(): array
+    {
+        $slugs = app(IntegrationRegistry::class)->slugs();
+        $manager = app(ModuleManager::class);
+
+        try {
+            foreach ($manager->active() as $module) {
+                if ($manager->capabilityInstance($module, 'provisioning') !== null) {
+                    $slugs[] = (string) $module->slug;
+                }
+            }
+        } catch (\Throwable) {
+            // The builtin set still applies.
+        }
+
+        return array_values(array_unique(array_merge($slugs, ['manual', 'custom'])));
+    }
+
     protected function prepareForValidation(): void
     {
         $selection = $this->input('provisioning_module');
@@ -66,8 +92,9 @@ class ProductRequest extends FormRequest
             'prorata_enabled' => ['sometimes', 'boolean'],
             'prorata_date' => ['nullable', 'integer', 'between:1,28'],
             'prorata_charge_next_month' => ['sometimes', 'boolean'],
-            'provisioning_module' => ['required', Rule::in(array_merge(app(IntegrationRegistry::class)->slugs(), ['manual', 'custom']))],
+            'provisioning_module' => ['required', Rule::in($this->selectableModuleSlugs())],
             'provisioning_mode' => ['nullable', Rule::in(ProductModule::PROVISIONING_MODES)],
+            'product_type' => ['required', Rule::in(Product::PRODUCT_TYPES)],
             'server_group_id' => ['nullable', 'integer', 'exists:server_groups,id'],
             'welcome_email_template_id' => ['nullable', 'integer', 'exists:email_templates,id'],
             'require_domain' => ['sometimes', 'boolean'],
@@ -145,6 +172,7 @@ class ProductRequest extends FormRequest
             $this->validateBillingConfiguration($validator);
             $this->validateDefaultCyclePricing($validator);
             $this->validateServerGroupCoherence($validator);
+            $this->validateProductType($validator);
         });
     }
 
@@ -166,16 +194,33 @@ class ProductRequest extends FormRequest
             return;
         }
 
+        $module = trim((string) $this->input('provisioning_module'));
+
+        // A group with no active server of the module's type cannot provision,
+        // even when its allowed type is null ("Any").
+        try {
+            $isServerModule = app(IntegrationRegistry::class)->instanceFor($module) instanceof TestableServerModule;
+        } catch (\Throwable) {
+            $isServerModule = false;
+        }
+
+        if ($isServerModule && ! $group->members()
+            ->whereHas('server', fn ($query) => $query->where('status', 'active')->where('server_type', $module))
+            ->exists()) {
+            $validator->errors()->add(
+                'server_group_id',
+                "Server group '{$group->name}' has no active '{$module}' server, so this product could not be provisioned. Add one to the group or choose another group."
+            );
+        }
+
         $allowed = $group->allowed_server_type;
         if ($allowed === null || $allowed === '') {
             return;
         }
 
-        $module = trim((string) $this->input('provisioning_module'));
-
         // manual/custom products have no server type — allow Any group only;
         // typed group with manual product is blocked.
-        if ($module === '' || $module === 'manual') {
+        if ($module === '' || in_array($module, ['manual', 'custom'], true)) {
             $validator->errors()->add(
                 'server_group_id',
                 "This server group is locked to '{$allowed}' servers, but the product's provisioning module is '{$module}'. Choose a {$allowed} product or a different group (or set the group to Any)."
@@ -190,6 +235,38 @@ class ProductRequest extends FormRequest
                 "Server group '{$group->name}' is locked to '{$allowed}' servers, but this product provisions via '{$module}'. The group type and product provisioning module must match."
             );
         }
+    }
+
+    /**
+     * A module that declares product types owns the type list: the selected
+     * type must be one of them. 'manual'/'custom' and modules with no declared
+     * types accept any canonical type.
+     */
+    private function validateProductType(Validator $validator): void
+    {
+        $type = $this->input('product_type');
+
+        if (! is_string($type) || $type === '') {
+            return; // the required / in rules already reported it
+        }
+
+        $module = trim((string) $this->input('provisioning_module'));
+
+        if ($module === '' || in_array($module, ['manual', 'custom'], true)) {
+            return;
+        }
+
+        $registry = app(IntegrationRegistry::class);
+        $allowed = $registry->productTypesFor($module);
+
+        if ($allowed === [] || in_array($type, $allowed, true)) {
+            return;
+        }
+
+        $validator->errors()->add(
+            'product_type',
+            $registry->nameFor($module).' supports only: '.implode(', ', $allowed).'.'
+        );
     }
 
     /**

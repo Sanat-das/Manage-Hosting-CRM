@@ -47,6 +47,38 @@ final class ModuleRequiredOptions
     }
 
     /**
+     * What a canonical option key controls, so an admin warning can say why
+     * the module needs it instead of only echoing the slug.
+     */
+    public static function labelFor(string $key): string
+    {
+        $canonical = strtolower(trim($key));
+
+        return match ($canonical) {
+            'plan' => 'WHM package name',
+            'cpu' => 'vCPU count',
+            'ram' => 'RAM in MB',
+            'disk' => 'disk in GB',
+            'bandwidth' => 'bandwidth allowance',
+            default => ucfirst(str_replace('_', ' ', $canonical)),
+        };
+    }
+
+    /**
+     * Keys with their human label, e.g. "plan (WHM package name)".
+     *
+     * @param  list<string>  $keys
+     * @return list<string>
+     */
+    public static function labelledKeys(array $keys): array
+    {
+        return array_map(
+            static fn (string $key): string => $key.' ('.self::labelFor($key).')',
+            $keys,
+        );
+    }
+
+    /**
      * Module slugs (lowercase) whose required keys include the given option key.
      *
      * @return list<string>
@@ -76,6 +108,18 @@ final class ModuleRequiredOptions
      */
     public static function requiredForProduct(?Product $product): array
     {
+        return array_keys(self::sourcesForProduct($product));
+    }
+
+    /**
+     * Which module(s) require each option key for this product: the primary
+     * provisioning module plus every enabled module link, so the admin is told
+     * exactly which module to disable before detaching an option group.
+     *
+     * @return array<string, list<string>> key => module slugs
+     */
+    public static function sourcesForProduct(?Product $product): array
+    {
         if ($product === null) {
             return [];
         }
@@ -103,19 +147,17 @@ final class ModuleRequiredOptions
             }
         }
 
-        $slugs = array_values(array_unique($slugs));
-
-        /** @var list<string> $required */
-        $required = [];
-        foreach ($slugs as $slug) {
+        /** @var array<string, list<string>> $sources */
+        $sources = [];
+        foreach (array_values(array_unique($slugs)) as $slug) {
             foreach (self::requiredFor($slug) as $key) {
-                if (! in_array($key, $required, true)) {
-                    $required[] = $key;
+                if (! in_array($slug, $sources[$key] ?? [], true)) {
+                    $sources[$key][] = $slug;
                 }
             }
         }
 
-        return $required;
+        return $sources;
     }
 
     /**

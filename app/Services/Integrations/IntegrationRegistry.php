@@ -39,6 +39,31 @@ class IntegrationRegistry
         return $builtins[$slug] ?? null;
     }
 
+    /**
+     * @return list<string>
+     */
+    public function productTypesFor(string $slug): array
+    {
+        $entry = $this->entry($slug);
+        $types = $entry['product_types'] ?? [];
+
+        if (! is_array($types) || $types === []) {
+            // Plugin modules declare their types in the manifest, same shape.
+            try {
+                $manifest = $this->modules->find($slug)?->manifest;
+                $types = is_array($manifest) ? ($manifest['product_types'] ?? []) : [];
+            } catch (Throwable) {
+                $types = [];
+            }
+        }
+
+        if (! is_array($types)) {
+            return [];
+        }
+
+        return array_values(array_filter($types, 'is_string'));
+    }
+
     public function instanceFor(string $slug): ?object
     {
         $entry = $this->entry($slug);
@@ -285,6 +310,27 @@ class IntegrationRegistry
         }
 
         return $options;
+    }
+
+    /**
+     * Server-type slugs from serverTypeOptions(), lower-cased for matching
+     * against the free-form provisioning_method / server_type columns.
+     *
+     * @return list<string>
+     */
+    public function serverTypeSlugs(): array
+    {
+        $slugs = [];
+
+        foreach ($this->serverTypeOptions() as $option) {
+            $slug = strtolower(trim((string) ($option['slug'] ?? $option['value'] ?? '')));
+
+            if ($slug !== '') {
+                $slugs[$slug] = true;
+            }
+        }
+
+        return array_keys($slugs);
     }
 
     public function resolveForServer(Server $server): ?TestableServerModule
