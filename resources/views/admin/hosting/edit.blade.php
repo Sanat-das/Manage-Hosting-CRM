@@ -153,6 +153,7 @@
                     @csrf
                     @method('PUT')
 
+                    <h6 class="text-muted"><i class="bi bi-calendar-event me-1" aria-hidden="true"></i> Renewal schedule</h6>
                     <div class="row">
                         <div class="col-md-6">
                             <x-adminlte-select name="billing_cycle" label="Billing cycle">
@@ -164,33 +165,44 @@
                             </x-adminlte-select>
                         </div>
                         <div class="col-md-6">
-                            <x-adminlte-input name="next_due_date" type="date" label="Next due date"
-                                              value="{{ old('next_due_date', $hostingAccount->next_due_date?->format('Y-m-d')) }}" />
-                        </div>
-                    </div>
-
-                    <div class="row">
-                        <div class="col-md-6">
-                            <x-adminlte-input name="next_billing_date" type="date" label="Next billing date"
-                                              value="{{ old('next_billing_date', $billingItem?->next_billing_date?->format('Y-m-d') ?? $order?->next_billing_date?->format('Y-m-d')) }}" />
-                            <div class="form-text">
-                                This service's own renewal date — the one the billing engine bills on.
-                                @if ($order?->next_billing_date)
-                                    The order summary is {{ $order->next_billing_date->format('M j, Y') }} (the earliest date on it) and follows this field.
+                            <div class="mb-3">
+                                <label for="next_billing_date" class="form-label">Next renewal date</label>
+                                <input type="date" name="next_billing_date" id="next_billing_date"
+                                       value="{{ old('next_billing_date', $billingItem?->next_billing_date?->format('Y-m-d')) }}"
+                                       class="form-control @error('next_billing_date') is-invalid @enderror"
+                                       aria-describedby="next-billing-help next-billing-context next-billing-risk{{ $errors->has('next_billing_date') ? ' next-billing-error' : '' }}"
+                                       data-next-invoice-date="{{ $billingItem?->next_invoice_date?->format('Y-m-d') }}"
+                                       data-last-billing-date="{{ $order?->last_billing_date?->format('Y-m-d') }}">
+                                <div id="next-billing-help" class="form-text">This service's renewal date. Saving it sets both the billing and invoice pointers for this service.</div>
+                                <div id="next-billing-context" class="form-text">
+                                    Next invoice date: {{ $billingItem?->next_invoice_date?->format('M j, Y') ?? 'not set' }}
+                                </div>
+                                @if ($hostingAccount->next_due_date)
+                                    <div class="form-text text-muted">Account due date: {{ $hostingAccount->next_due_date->format('M j, Y') }} (overrides the renewal date for overdue checks).</div>
                                 @endif
+                                <div id="next-billing-risk" class="form-text text-warning d-none" role="status" aria-live="polite"></div>
+                                @error('next_billing_date') <div id="next-billing-error" class="invalid-feedback d-block">{{ $message }}</div> @enderror
                             </div>
                         </div>
-                        <div class="col-md-6">
-                            <x-adminlte-input name="payment_method" label="Payment method" placeholder="e.g. credit_card, paypal"
-                                              value="{{ old('payment_method', $order?->payment_method) }}" />
-                        </div>
                     </div>
 
+                    <h6 class="text-muted"><i class="bi bi-credit-card me-1" aria-hidden="true"></i> Payment &amp; amount</h6>
                     <div class="row">
+                        <div class="col-md-6">
+                            <x-adminlte-select name="payment_method" label="Payment method">
+                                <option value="">— None —</option>
+                                @foreach ($paymentMethods as $value => $label)
+                                    <option value="{{ $value }}" @selected(old('payment_method', $order?->payment_method) === $value)>{{ $label }}</option>
+                                @endforeach
+                            </x-adminlte-select>
+                        </div>
                         <div class="col-md-6">
                             <x-adminlte-input name="subscription_id" label="Subscription ID" placeholder="Optional gateway subscription reference"
                                               value="{{ old('subscription_id', $order?->subscription_id) }}" />
                         </div>
+                    </div>
+
+                    <div class="row">
                         <div class="col-md-6">
                             <div class="mb-3">
                                 <label class="form-label">Recurring amount</label>
@@ -286,6 +298,36 @@
                             event.preventDefault();
                         }
                     });
+                }
+
+                var nextBilling = document.getElementById('next_billing_date');
+                var nextBillingRisk = document.getElementById('next-billing-risk');
+
+                function formatIsoDate(iso) {
+                    var parts = iso.split('-');
+                    return new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10))
+                        .toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+                }
+
+                function updateNextBillingRisk() {
+                    if (!nextBilling || !nextBillingRisk) return;
+                    var value = nextBilling.value;
+                    var invoiceDate = nextBilling.getAttribute('data-next-invoice-date') || '';
+                    var lastBillingDate = nextBilling.getAttribute('data-last-billing-date') || '';
+                    var notes = [];
+                    if (value && invoiceDate && value < invoiceDate) {
+                        notes.push('This date is before the next invoice date (' + formatIsoDate(invoiceDate) + '). The billing engine may generate an invoice for a period that is already billed unless an open invoice blocks it.');
+                    }
+                    if (value && lastBillingDate && value < lastBillingDate) {
+                        notes.push('This date is before the last billing date (' + formatIsoDate(lastBillingDate) + '), so a period the customer already paid for may be billed again.');
+                    }
+                    nextBillingRisk.textContent = notes.join(' ');
+                    nextBillingRisk.classList.toggle('d-none', notes.length === 0);
+                }
+
+                if (nextBilling && nextBillingRisk) {
+                    nextBilling.addEventListener('input', updateNextBillingRisk);
+                    updateNextBillingRisk();
                 }
             });
         </script>

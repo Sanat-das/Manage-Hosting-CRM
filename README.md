@@ -38,16 +38,31 @@ Note: on a fresh DB `/` redirects to the `/install` wizard.
 
 Orders are **one-time transactions** (WHMCS model); renewals are maintained by
 each purchased **product/service** — an `order_items` row — independently.
-Every order item carries its own `billing_cycle`, `next_billing_date`,
-`last_billing_date`, and a snapshot of the product's `recurring_cycles_limit`.
-`billing:recurring` (`BillingService::processRecurringBilling`) bills **only
-the items that are due**: active orders are scanned, each due item produces
-one line of a sent renewal invoice (due today + 7 days), and that item's
-`next_billing_date` advances by **its own** cycle months (one-time / zero-value
-items are never billed). The order's `next_billing_date` is kept as a summary —
-the earliest item date — for the orders list. Legacy orders created before the
-per-item columns behave exactly as before (their single item falls back to the
-order's cycle and date, and adopts its own schedule on the first renewal).
+Every order item carries its own `billing_cycle`, `next_invoice_date`,
+`next_billing_date`, `last_billing_date`, `billing_cycles_count` and a snapshot
+of the product's `recurring_cycles_limit`.
+
+Two pointers drive each service:
+
+- `next_invoice_date` is the **generation pointer** — the period the next
+  invoice will be raised for. `billing:recurring`
+  (`BillingService::processRecurringBilling`) bills the items due inside the
+  `renewal_invoice_days` window and advances this pointer by the item's own
+  cycle months from its own due date, so a period is never billed twice and an
+  early-generation window never drifts the billing anniversary.
+- `next_billing_date` is the **pay-by pointer** — the date the customer must
+  pay by. Generation never moves it; only a settled invoice does
+  (`advanceBillingSchedule`, on `InvoicePaid`), so an unpaid period never reads
+  as collected.
+
+Each invoice line records the period it billed (`billed_due_date`,
+`billed_cycle_months`), which is what lets a voided or cancelled invoice hand
+the period back on both pointers. The order's dates are a summary of its items
+(the earliest of each pointer) and are re-derived, never written from a form.
+The admin Billing tab edits one service's schedule; moving it backwards is
+allowed but warns, because it can re-bill an already-invoiced period unless an
+open invoice blocks it. Legacy orders created before the per-item columns fall
+back to the order's cycle and date.
 
 ### Recurring cycles limit
 
@@ -56,8 +71,9 @@ order's cycle and date, and adopts its own schedule on the first renewal).
 the order item at order time, and the item's own counter (`billing_cycles_count`)
 is authoritative: the **initial order invoice counts as cycle 1** — so a limit
 of **12 means the initial invoice plus 11 renewals**. Once an item's counter
-reaches the limit, that item stops renewing (its `next_billing_date` is cleared)
-without affecting any sibling item on the same order.
+reaches the limit, that item stops renewing (its generation pointer is cleared,
+and the pay-by date with it once nothing is owed) without affecting any sibling
+item on the same order.
 
 ### Auto-termination / fixed term
 

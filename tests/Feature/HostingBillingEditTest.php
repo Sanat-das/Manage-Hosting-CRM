@@ -162,6 +162,29 @@ class HostingBillingEditTest extends TestCase
             ->assertSee('Edit billing info');
     }
 
+    public function test_edit_page_payment_method_offers_the_order_form_methods_and_the_stored_value(): void
+    {
+        $customer = $this->makeCustomer();
+        $product = $this->makeProduct();
+        $order = $this->makeActiveOrder($customer, $product);
+        $order->update(['payment_method' => 'legacy_gateway']);
+        $account = HostingAccount::create([
+            'customer_id' => $customer->id,
+            'product_id' => $product->id,
+            'order_id' => $order->id,
+            'username' => 'payment_method_acct',
+            'status' => HostingService::STATUS_ACTIVE,
+        ]);
+
+        $response = $this->actingAsAdmin()->get(route('admin.hosting.edit', $account));
+
+        $response->assertOk();
+        foreach (Order::PAYMENT_METHODS as $code => $label) {
+            $response->assertSee('<option value="'.$code.'"', false);
+        }
+        $response->assertSee('<option value="legacy_gateway"', false);
+    }
+
     // ---------------------------------------------------------- helpers
 
     private function actingAsAdmin(): self

@@ -53,6 +53,19 @@ class Order extends Model
     public const BILLING_CYCLES = ['monthly', 'quarterly', 'semi_annual', 'annual', 'biennial', 'one_time'];
 
     /**
+     * Payment method options shared by the order create form and the hosting
+     * Billing tab, so the two surfaces can never drift apart.
+     */
+    public const PAYMENT_METHODS = [
+        'bank_transfer' => 'Bank Transfer',
+        'razorpay' => 'Razorpay',
+        'stripe' => 'Stripe',
+        'paypal' => 'PayPal',
+        'wallet' => 'Wallet',
+        'manual' => 'Manual',
+    ];
+
+    /**
      * Maximum orderable quantity per line — single source of truth for the
      * storefront cart (StoreController), the admin cart, and the admin order
      * form (OrderRequest). Kept shared so the caps can never drift again

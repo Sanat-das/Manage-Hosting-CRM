@@ -64,21 +64,26 @@ class BillingAnchorTest extends TestCase
         );
     }
 
-    public function test_the_admin_billing_edit_refuses_a_date_before_the_last_billing_date(): void
+    public function test_the_admin_billing_edit_warns_but_saves_a_date_before_the_last_billing_date(): void
     {
         [$account, $order] = $this->makeAccount();
 
+        $posted = now()->subYear()->toDateString();
+
         $response = $this->actingAsAdmin()->put(route('admin.hosting.update-billing', $account), [
             'billing_cycle' => 'monthly',
-            'next_billing_date' => now()->subYear()->toDateString(),
+            'next_billing_date' => $posted,
         ]);
 
-        $response->assertSessionHasErrors('next_billing_date');
+        $response->assertRedirect();
+        $response->assertSessionHas('warning');
+        $response->assertSessionMissing('success');
+        $this->assertStringContainsString('before the last billing date', (string) session('warning'));
 
         $this->assertSame(
-            $order->next_billing_date->toDateString(),
+            $posted,
             $order->fresh()->next_billing_date->toDateString(),
-            'A refused date must leave the schedule untouched.'
+            'A warned date must still be saved.'
         );
     }
 

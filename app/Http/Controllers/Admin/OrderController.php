@@ -151,14 +151,7 @@ class OrderController extends Controller
             ->orderBy('name')
             ->get();
 
-        $paymentMethods = [
-            'bank_transfer' => 'Bank Transfer',
-            'razorpay' => 'Razorpay',
-            'stripe' => 'Stripe',
-            'paypal' => 'PayPal',
-            'wallet' => 'Wallet',
-            'manual' => 'Manual',
-        ];
+        $paymentMethods = Order::PAYMENT_METHODS;
 
         // Normalized GST settings for the client-side tax preview (mirrors
         // the engine's loadSettings() — the draft invoice stays the source

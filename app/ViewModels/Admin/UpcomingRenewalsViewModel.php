@@ -21,10 +21,14 @@ use Throwable;
  * the inclusive [now(), now()+30d] window, the full (uncapped) counts, and the
  * projected domain renewal value for that window.
  *
- * Domains renew on COALESCE(next_due_date, expiry_date) — the explicit due date
- * when set, otherwise the registrar expiry date. hosting_accounts carries no
- * stored amount column, so the projected value is a domain-only figure by
- * design; the partial surfaces that caveat.
+ * Hosting renewals use the effective date COALESCE(next_due_date,
+ * order.next_billing_date) — the account-level next_due_date is an override,
+ * otherwise the linked order's billing date decides — matching the overdue
+ * widget and the hosting:overdue-check command. Domains renew on
+ * COALESCE(next_due_date, expiry_date) — the explicit due date when set,
+ * otherwise the registrar expiry date. hosting_accounts carries no stored
+ * amount column, so the projected value is a domain-only figure by design;
+ * the partial surfaces that caveat.
  *
  * Each query is isolated in its own try/catch(Throwable) behind a
  * Schema::hasTable() guard so a missing table or failing query degrades to
@@ -54,7 +58,8 @@ final readonly class UpcomingRenewalsViewModel
     /**
      * Inclusive renewal window, day-aligned so a DATE column due "today" counts
      * (a bare now() would exclude today's midnight timestamp) and so day 30 is
-     * included. Applies equally to hosting next_due_date and the domains
+     * included. Applies equally to the hosting effective date COALESCE(
+     * next_due_date, order.next_billing_date) and the domains
      * COALESCE(next_due_date, expiry_date) expression.
      *
      * @return array{0: Carbon, 1: Carbon}
@@ -65,9 +70,24 @@ final readonly class UpcomingRenewalsViewModel
     }
 
     /**
-     * Active hosting_accounts due within the window, ordered by due date
-     * ascending, capped at a 5-row preview. No amount column exists on this
-     * table, so none is exposed.
+     * Shared base query for the hosting renewal window: active
+     * hosting_accounts whose effective renewal date — COALESCE(next_due_date,
+     * order.next_billing_date) — falls in the window. Reused by the preview
+     * load and the count so both agree on the boundary.
+     */
+    private function hostingWindowQuery(): Builder
+    {
+        [$from, $to] = $this->window();
+
+        return HostingAccount::query()
+            ->where('status', 'active')
+            ->whereBetween(DB::raw('COALESCE(next_due_date, (SELECT next_billing_date FROM orders WHERE orders.id = hosting_accounts.order_id))'), [$from, $to]);
+    }
+
+    /**
+     * Active hosting_accounts renewing within the window, ordered by effective
+     * due date ascending, capped at a 5-row preview. No amount column exists on
+     * this table, so none is exposed.
      */
     private function loadHostingRenewals(): Collection
     {
@@ -75,13 +95,12 @@ final readonly class UpcomingRenewalsViewModel
             if (! Schema::hasTable((new HostingAccount)->getTable())) {
                 return collect();
             }
-            [$from, $to] = $this->window();
 
-            return HostingAccount::query()
+            return $this->hostingWindowQuery()
                 ->with('customer')
-                ->where('status', 'active')
-                ->whereBetween('next_due_date', [$from, $to])
-                ->orderBy('next_due_date')
+                ->select('*')
+                ->selectRaw('COALESCE(next_due_date, (SELECT next_billing_date FROM orders WHERE orders.id = hosting_accounts.order_id)) as renewal_due_date')
+                ->orderByRaw('COALESCE(next_due_date, (SELECT next_billing_date FROM orders WHERE orders.id = hosting_accounts.order_id)) asc')
                 ->limit(5)
                 ->get();
         } catch (Throwable) {
@@ -95,12 +114,8 @@ final readonly class UpcomingRenewalsViewModel
             if (! Schema::hasTable((new HostingAccount)->getTable())) {
                 return 0;
             }
-            [$from, $to] = $this->window();
 
-            return HostingAccount::query()
-                ->where('status', 'active')
-                ->whereBetween('next_due_date', [$from, $to])
-                ->count();
+            return $this->hostingWindowQuery()->count();
         } catch (Throwable) {
             return 0;
         }

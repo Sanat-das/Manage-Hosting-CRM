@@ -365,6 +365,8 @@
                                 <tr><th class="w-25 text-muted">Recurring amount</th><td>{{ $recurringAmount !== null ? '$'.number_format($recurringAmount, 2) : '—' }}</td></tr>
                                 <tr><th class="text-muted">Billing cycle</th><td>{{ ucfirst(str_replace('_', ' ', $order?->billing_cycle ?? $hostingAccount->product?->billing_cycle ?? 'none')) }}</td></tr>
                                 <tr><th class="text-muted">Next due date</th><td>{{ $hostingAccount->next_due_date?->format('M j, Y') ?? '—' }}</td></tr>
+                                <tr><th class="text-muted">Next billing date</th><td>{{ $order?->next_billing_date?->format('M j, Y') ?? '—' }}</td></tr>
+                                <tr><th class="text-muted">Next invoice date</th><td>{{ $order?->next_invoice_date?->format('M j, Y') ?? '—' }}</td></tr>
                                 @if ($order && (int) $order->quantity > 1)
                                     <tr><th class="text-muted">Quantity</th><td>{{ $order->quantity }}</td></tr>
                                 @endif
@@ -382,7 +384,6 @@
                                 <tr><th class="text-muted">Order total</th><td>{{ $order ? '$'.number_format((float) $order->total, 2) : '—' }}</td></tr>
                                 <tr><th class="text-muted">Payment method</th><td>{{ $order?->payment_method ? ucfirst(str_replace('_', ' ', $order->payment_method)) : '—' }}</td></tr>
                                 <tr><th class="text-muted">Subscription ID</th><td><code>{{ $order?->subscription_id ?? '—' }}</code></td></tr>
-                                <tr><th class="text-muted">Next billing date</th><td>{{ $order?->next_billing_date?->format('M j, Y') ?? '—' }}</td></tr>
                             </tbody>
                         </table>
                     </div>

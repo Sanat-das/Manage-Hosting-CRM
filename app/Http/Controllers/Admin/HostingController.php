@@ -52,7 +52,6 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use RuntimeException;
 
@@ -516,6 +515,16 @@ class HostingController extends Controller
         // dates, payment method, subscription id) plus the recurring amount
         // resolution used on the show page — the form pre-fills from these.
         $order = $hostingAccount->order;
+
+        // Shared with the order create form so both surfaces offer the same
+        // methods. The stored value stays selectable even when it is not in
+        // the list, so an unrelated save never silently rewrites it.
+        $paymentMethods = Order::PAYMENT_METHODS;
+        $currentPaymentMethod = $order?->payment_method;
+        if ($currentPaymentMethod !== null && $currentPaymentMethod !== '' && ! array_key_exists($currentPaymentMethod, $paymentMethods)) {
+            $paymentMethods[$currentPaymentMethod] = ucfirst(str_replace('_', ' ', $currentPaymentMethod));
+        }
+
         $recurringAmount = $this->recurringAmountFor($hostingAccount);
 
         // Service lifecycle card on the Lifecycle tab: the same read-only
@@ -535,6 +544,7 @@ class HostingController extends Controller
             'vlans' => $vlans,
             'packages' => $options['products'],
             'order' => $order,
+            'paymentMethods' => $paymentMethods,
             'billingItem' => $order?->items()->whereNull('product_addon_id')->where('product_id', $hostingAccount->product_id)->first()
                 ?? $order?->items()->whereNull('product_addon_id')->orderBy('id')->first(),
             'recurringAmount' => $recurringAmount,
@@ -1968,31 +1978,27 @@ class HostingController extends Controller
                 ?? $order->items()->whereNull('product_addon_id')->orderBy('id')->first();
         }
 
-        // The schedule may not run backwards. A next billing date before the
-        // last billing date would re-bill a period the customer has already
-        // paid for — which is exactly how a renewal landed eleven days after
-        // the first year was paid.
-        if ($order !== null
-            && array_key_exists('next_billing_date', $validated)
-            && $validated['next_billing_date'] !== null
-            && $order->last_billing_date !== null
-            && Carbon::parse($validated['next_billing_date'])->startOfDay()->lt($order->last_billing_date->copy()->startOfDay())) {
-            throw ValidationException::withMessages([
-                'next_billing_date' => 'The next billing date cannot be before the last billing date ('.$order->last_billing_date->toDateString().').',
-            ]);
-        }
+        // The schedule may run backwards, but only with the risk spelled out:
+        // a next billing date before the last billing date would re-bill a
+        // period the customer has already paid for, and one before the item's
+        // next invoice date would re-generate an unbilled period. The date is
+        // saved either way; the admin gets a warning instead of a hard block.
+        $warnings = [];
 
-        // The generation pointer is armed at most forwards, too: posting a date
-        // earlier than the item's next invoice date would re-generate an
-        // unbilled — or worse, an already-advanced — period.
-        if ($item !== null
-            && array_key_exists('next_billing_date', $validated)
-            && $validated['next_billing_date'] !== null
-            && $item->next_invoice_date !== null
-            && Carbon::parse($validated['next_billing_date'])->startOfDay()->lt($item->next_invoice_date->copy()->startOfDay())) {
-            throw ValidationException::withMessages([
-                'next_billing_date' => 'The next billing date cannot be before the next invoice date ('.$item->next_invoice_date->toDateString().').',
-            ]);
+        if (array_key_exists('next_billing_date', $validated) && $validated['next_billing_date'] !== null) {
+            $postedBillingDate = Carbon::parse($validated['next_billing_date'])->startOfDay();
+
+            if ($order !== null
+                && $order->last_billing_date !== null
+                && $postedBillingDate->lt($order->last_billing_date->copy()->startOfDay())) {
+                $warnings[] = "the renewal date ({$postedBillingDate->toDateString()}) is before the last billing date ({$order->last_billing_date->toDateString()})";
+            }
+
+            if ($item !== null
+                && $item->next_invoice_date !== null
+                && $postedBillingDate->lt($item->next_invoice_date->copy()->startOfDay())) {
+                $warnings[] = "the renewal date ({$postedBillingDate->toDateString()}) is before the next invoice date ({$item->next_invoice_date->toDateString()})";
+            }
         }
 
         try {
@@ -2021,11 +2027,11 @@ class HostingController extends Controller
                     // push the summary onto the item.
                     $nextBillingDate = array_key_exists('next_billing_date', $validated)
                         ? $validated['next_billing_date']
-                        : ($item?->next_billing_date?->toDateString() ?? $order->next_billing_date?->toDateString());
+                        : $item?->next_billing_date?->toDateString();
 
                     $nextInvoiceDate = array_key_exists('next_billing_date', $validated)
                         ? $validated['next_billing_date']
-                        : ($item?->next_invoice_date?->toDateString() ?? $order->next_invoice_date?->toDateString());
+                        : $item?->next_invoice_date?->toDateString();
 
                     $cycle = $validated['billing_cycle'] ?? null;
 
@@ -2069,6 +2075,10 @@ class HostingController extends Controller
             });
         } catch (\Throwable $e) {
             return back()->withInput()->withErrors(['error' => 'Could not update billing info: '.$e->getMessage()]);
+        }
+
+        if ($warnings !== []) {
+            return back()->with('warning', "Billing info for Product/Service {$hostingAccount->username} updated, but ".implode(' and ', $warnings).'.');
         }
 
         return back()->with('success', "Billing info for Product/Service {$hostingAccount->username} updated.");
