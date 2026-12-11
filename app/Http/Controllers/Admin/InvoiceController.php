@@ -2,13 +2,18 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Contracts\EInvoiceDriver;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\InvoiceRequest;
 use App\Models\ActivityLog;
+use App\Models\BillingAdjustment;
 use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\User;
 use App\Services\Billing\BillingService;
+use App\Services\Billing\FinancialPeriodService;
+use App\Services\Billing\InvoiceTransferService;
+use App\Services\Billing\InvoiceVersionRecorder;
 use App\Services\Exports\CsvStreamService;
 use App\Services\InvoiceEmailService;
 use App\Services\PdfLogService;
@@ -18,6 +23,7 @@ use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -128,6 +134,8 @@ class InvoiceController extends Controller
             'quantity' => (int) $item['quantity'],
             'unit_price' => (float) $item['unit_price'],
             'total' => (float) $item['quantity'] * (float) $item['unit_price'],
+            'hsn_sac_code' => $item['hsn_sac_code'] ?? null,
+            'tax_rate_override' => $item['tax_rate_override'] ?? null,
         ])->toArray();
 
         // The header amount is derived from the line items, never posted by
@@ -136,14 +144,32 @@ class InvoiceController extends Controller
         $amount = round(array_sum(array_column($items, 'total')), 2);
         $discount = (float) ($validated['discount'] ?? 0);
 
-        $invoice = $this->billing->createWithItems([
+        $invoiceData = [
             'customer_id' => $validated['customer_id'],
             'amount' => $amount,
             'discount' => $discount,
             'status' => $validated['status'],
             'due_date' => $validated['due_date'] ?? $this->defaultDueDate(),
             'notes' => $validated['notes'] ?? null,
-        ], $items, $this->billing->resolvePlaceOfSupply((int) $validated['customer_id']));
+        ];
+
+        // The stated round-off only travels when the form sent one; an empty
+        // field means no adjustment and the column default (0) applies.
+        if (($validated['round_off'] ?? null) !== null) {
+            $invoiceData['round_off'] = $validated['round_off'];
+        }
+
+        foreach (['invoice_date', 'payment_terms', 'reference', 'remarks'] as $field) {
+            if (($validated[$field] ?? null) !== null) {
+                $invoiceData[$field] = $validated[$field];
+            }
+        }
+
+        $invoice = $this->billing->createWithItems(
+            $invoiceData,
+            $items,
+            $validated['place_of_supply_code'] ?? $this->billing->resolvePlaceOfSupply((int) $validated['customer_id'])
+        );
 
         $this->audit->activity(
             'invoice.created',
@@ -162,8 +188,55 @@ class InvoiceController extends Controller
     {
         $invoice->load(['customer.user', 'items', 'payments']);
         $gstBreakdown = $invoice->gst_breakdown;
+        $customers = Customer::with('user')->orderBy('id')->get();
+        $adjustments = BillingAdjustment::where('invoice_id', $invoice->id)->with('linkedInvoice')->orderByDesc('id')->get();
 
-        return view('admin.invoices.show', compact('invoice', 'gstBreakdown'));
+        // The period the document date falls in decides whether the invoice is
+        // frozen: a locked or closed one turns direct edits away and offers the
+        // correction-request path instead.
+        $date = $invoice->invoice_date ?? $invoice->created_at;
+        $period = $date !== null ? app(FinancialPeriodService::class)->forDate($date) : null;
+        $periodLocked = $period !== null && ! $period->isOpen();
+
+        return view('admin.invoices.show', compact('invoice', 'gstBreakdown', 'customers', 'adjustments', 'period', 'periodLocked'));
+    }
+
+    /**
+     * Reassign an invoice to another customer.
+     *
+     * The document, its payment allocations and its unused overpayment credit
+     * move together (see InvoiceTransferService); payments themselves are
+     * never rewritten. A ValidationException from the service redirects back
+     * with its field errors.
+     */
+    public function transfer(Request $request, Invoice $invoice): RedirectResponse
+    {
+        $this->authorize('update', $invoice);
+        $this->authorize('changeCustomer', $invoice);
+
+        $validated = $request->validate([
+            'customer_id' => ['required', 'integer', 'exists:customers,id'],
+            'reason' => ['required', 'string', 'max:1000'],
+            'move_credit' => ['nullable', 'boolean'],
+        ]);
+
+        $customer = Customer::findOrFail((int) $validated['customer_id']);
+
+        $result = app(InvoiceTransferService::class)->transfer(
+            $invoice,
+            $customer,
+            $validated['reason'],
+            $request->user(),
+            $request->has('move_credit') ? $request->boolean('move_credit') : true,
+        );
+
+        $creditMessage = $result['credit_moved'] > 0
+            ? ' Overpayment credit moved: ₹'.number_format($result['credit_moved'], 2).'.'
+            : ' No overpayment credit moved.';
+
+        return redirect()
+            ->route('admin.invoices.show', $result['invoice'])
+            ->with('success', "Invoice {$result['invoice']->invoice_no} transferred to {$customer->full_name}.".$creditMessage);
     }
 
     public function edit(Invoice $invoice): View
@@ -172,7 +245,7 @@ class InvoiceController extends Controller
 
         return view('admin.invoices.edit', [
             'invoice' => $invoice,
-            'locked' => $invoice->isAmountLocked(),
+            'locked' => ! $invoice->isFinanciallyEditable() || $invoice->isGstLocked(),
             'editableStatuses' => $invoice->editableStatusTransitions(),
             'submittedItems' => $this->submittedItems(),
             'lastEdit' => $this->lastEdit($invoice),
@@ -226,9 +299,11 @@ class InvoiceController extends Controller
         $previousStatus = $invoice->status;
         $before = $this->auditSnapshot($invoice);
 
-        // Amounts are frozen once money moved (payments recorded or a settled/
-        // terminal status): only status/due_date/notes remain editable.
-        if ($invoice->isAmountLocked()) {
+        $hasFinancialInput = $request->has('items') || $request->has('discount') || $request->has('round_off');
+
+        // Terminal invoices, GST-locked ones, and edits that touch no money,
+        // keep the document-only path: amounts stay frozen.
+        if ($invoice->isGstLocked() || ! $invoice->requiresSettlementPath($hasFinancialInput)) {
             $validated = $request->validated();
 
             $payload = [];
@@ -248,7 +323,42 @@ class InvoiceController extends Controller
                 ?? $invoice->due_date?->toDateString()
                 ?? $this->defaultDueDate();
 
-            $invoice->update($payload);
+            // Document fields stay editable once money moved. A blank invoice
+            // date falls back to the stored one and is never written as null.
+            foreach (['billing_name', 'billing_email', 'billing_address', 'shipping_address', 'customer_gstin', 'payment_terms', 'reference', 'remarks'] as $field) {
+                if (array_key_exists($field, $validated)) {
+                    $payload[$field] = $validated[$field];
+                }
+            }
+
+            if (array_key_exists('invoice_date', $validated)) {
+                $invoiceDate = $validated['invoice_date'] ?? $invoice->invoice_date?->toDateString();
+
+                if ($invoiceDate !== null) {
+                    $payload['invoice_date'] = $invoiceDate;
+                }
+            }
+
+            // Financial history: the header edit and its version commit
+            // together, so a failure can never leave one without the other.
+            $versionRecorder = app(InvoiceVersionRecorder::class);
+            $versionBefore = $versionRecorder->snapshot($invoice);
+
+            DB::transaction(function () use ($invoice, $payload, $previousStatus, $validated, $versionRecorder, $versionBefore): void {
+                $invoice->update($payload);
+
+                $changeType = $invoice->status !== $previousStatus
+                    ? InvoiceVersionRecorder::TYPE_STATUS_CHANGED
+                    : InvoiceVersionRecorder::TYPE_EDITED;
+
+                $versionRecorder->record(
+                    $invoice->fresh(),
+                    $changeType,
+                    $versionBefore,
+                    $validated['edit_reason'] ?? 'Invoice updated',
+                    auth()->id(),
+                );
+            });
 
             $this->rewindScheduleIfVoided($invoice, $previousStatus);
             $this->auditEdit($invoice, $before);
@@ -258,22 +368,63 @@ class InvoiceController extends Controller
                 ->with('success', 'Invoice updated.');
         }
 
+        // A settlement edit rewrites the amounts of an invoice that already
+        // holds money, so it is gated apart from the ordinary edit above.
+        if ($invoice->hasPayments()) {
+            $this->authorize('editPaid', $invoice);
+        }
+
         $validated = $request->validated();
 
-        $items = collect($validated['items'])->map(function (array $item) {
-            $line = [
-                'description' => $item['description'],
-                'quantity' => (int) $item['quantity'],
-                'unit_price' => (float) $item['unit_price'],
-                'total' => (float) $item['quantity'] * (float) $item['unit_price'],
-            ];
+        // The lines are optional on a paid invoice (a discount-only edit):
+        // when they are absent the stored ones are kept, so an edit that did
+        // not mention the lines never wipes them.
+        if (array_key_exists('items', $validated)) {
+            $items = collect($validated['items'])->map(function (array $item) {
+                $line = [
+                    'description' => $item['description'],
+                    'quantity' => (int) $item['quantity'],
+                    'unit_price' => (float) $item['unit_price'],
+                    'total' => (float) $item['quantity'] * (float) $item['unit_price'],
+                ];
 
-            if (isset($item['id']) && $item['id'] !== '') {
-                $line['id'] = (int) $item['id'];
-            }
+                if (isset($item['id']) && $item['id'] !== '') {
+                    $line['id'] = (int) $item['id'];
+                }
 
-            return $line;
-        })->toArray();
+                // Present means the admin posted the field: ConvertEmptyStringsToNull
+                // turns a cleared one into an explicit null, which must clear the
+                // stored code. An absent key inherits it downstream.
+                if (array_key_exists('hsn_sac_code', $item)) {
+                    $line['hsn_sac_code'] = $item['hsn_sac_code'];
+                }
+
+                // Same contract for the rate override: a posted key wins,
+                // including the explicit null of a cleared field; an absent
+                // key is inherited by carryForwardLineDetails.
+                if (array_key_exists('tax_rate_override', $item)) {
+                    $line['tax_rate_override'] = $item['tax_rate_override'];
+                }
+
+                return $line;
+            })->toArray();
+        } else {
+            $items = $invoice->items->map(fn ($item) => [
+                'id' => $item->id,
+                'description' => $item->description,
+                'hsn_sac_code' => $item->hsn_sac_code,
+                'quantity' => (int) $item->quantity,
+                'unit_price' => (float) $item->unit_price,
+                'total' => (float) $item->total,
+            ])->all();
+        }
+
+        // A changed per-line rate override moves the invoice's tax state, so
+        // it is gated apart from the ordinary edit. Re-posting the stored
+        // value (the form always sends it back) is not a change.
+        if ($this->changesLineTax($items, $invoice)) {
+            $this->authorize('changeTax', $invoice);
+        }
 
         $amount = round(array_sum(array_column($items, 'total')), 2);
 
@@ -283,15 +434,54 @@ class InvoiceController extends Controller
             ? (float) $validated['discount']
             : (float) $invoice->discount;
 
-        $this->billing->updateWithItems($invoice, [
+        $invoiceData = [
             'amount' => $amount,
             'discount' => $discount,
-            'status' => $validated['status'],
+            'status' => $validated['status'] ?? $invoice->status,
             'due_date' => $validated['due_date']
                 ?? $invoice->due_date?->toDateString()
                 ?? $this->defaultDueDate(),
             'notes' => array_key_exists('notes', $validated) ? $validated['notes'] : $invoice->notes,
-        ], $items, $this->billing->resolvePlaceOfSupply((int) $invoice->customer_id));
+        ];
+
+        // Same contract for the round-off: absent keeps the stored value, a
+        // posted one replaces it.
+        if (array_key_exists('round_off', $validated)) {
+            $invoiceData['round_off'] = $validated['round_off'];
+        }
+
+        foreach (['billing_name', 'billing_email', 'billing_address', 'shipping_address', 'customer_gstin', 'payment_terms', 'reference', 'remarks'] as $field) {
+            if (array_key_exists($field, $validated)) {
+                $invoiceData[$field] = $validated[$field];
+            }
+        }
+
+        // A blank invoice date keeps the stored one; null is never written.
+        if (($validated['invoice_date'] ?? null) !== null) {
+            $invoiceData['invoice_date'] = $validated['invoice_date'];
+        }
+
+        $placeOfSupply = $validated['place_of_supply_code'] ?? $this->billing->resolvePlaceOfSupply((int) $invoice->customer_id);
+
+        // "Preview impact" runs the same preparation and tax engine as the
+        // save, but only projects the result: nothing is written, so the admin
+        // can review the numbers before committing them.
+        if ($request->boolean('_preview')) {
+            $impact = $this->billing->previewWithItems($invoice, $invoiceData, $items, $placeOfSupply);
+
+            return redirect()
+                ->route('admin.invoices.edit', $invoice)
+                ->withInput()
+                ->with('impact', $impact);
+        }
+
+        $invoice = $this->billing->updateWithItems(
+            $invoice,
+            $invoiceData,
+            $items,
+            $placeOfSupply,
+            $validated['edit_reason'] ?? null
+        );
 
         $this->rewindScheduleIfVoided($invoice, $previousStatus);
         $this->auditEdit($invoice, $before);
@@ -299,6 +489,40 @@ class InvoiceController extends Controller
         return redirect()
             ->route('admin.invoices.show', $invoice)
             ->with('success', "Invoice {$invoice->invoice_no} updated.");
+    }
+
+    /**
+     * Whether the posted lines would change any stored line's effective tax
+     * rate override.
+     *
+     * The edit form posts every line's override back, so only a real
+     * difference is gated: setting, changing or clearing one needs
+     * invoice.change_tax, while an unchanged value stays an ordinary edit.
+     *
+     * @param  array<int, array<string, mixed>>  $postedItems
+     */
+    private function changesLineTax(array $postedItems, Invoice $invoice): bool
+    {
+        $stored = $invoice->items()->get()->keyBy('id');
+
+        foreach ($postedItems as $item) {
+            if (! is_array($item) || ! array_key_exists('tax_rate_override', $item)) {
+                continue;
+            }
+
+            $storedLine = isset($item['id']) && $item['id'] !== ''
+                ? $stored->get((int) $item['id'])
+                : null;
+
+            $before = $storedLine?->tax_rate_override !== null ? (float) $storedLine->tax_rate_override : null;
+            $after = $item['tax_rate_override'] !== null ? (float) $item['tax_rate_override'] : null;
+
+            if (abs((float) $before - (float) $after) > 0.0001 || ($before === null) !== ($after === null)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -333,6 +557,10 @@ class InvoiceController extends Controller
             'discount' => (float) $invoice->discount,
             'total' => (float) $invoice->total,
             'due_date' => $invoice->due_date?->toDateString(),
+            'invoice_date' => $invoice->invoice_date?->format('Y-m-d'),
+            'customer_gstin' => $invoice->customer_gstin,
+            'place_of_supply_code' => $invoice->place_of_supply_code,
+            'reference' => $invoice->reference,
             'lines' => $invoice->items()->count(),
         ];
     }
@@ -435,9 +663,24 @@ class InvoiceController extends Controller
         }
 
         // Status only flips once the email was actually dispatched, so a
-        // failed send never marks the invoice as notified.
+        // failed send never marks the invoice as notified. The flip and its
+        // version commit together; a resend changes nothing and records
+        // nothing.
         if ($invoice->isDraft()) {
-            $invoice->update(['status' => Invoice::STATUS_SENT]);
+            $versionRecorder = app(InvoiceVersionRecorder::class);
+            $versionBefore = $versionRecorder->snapshot($invoice);
+
+            DB::transaction(function () use ($invoice, $versionRecorder, $versionBefore): void {
+                $invoice->update(['status' => Invoice::STATUS_SENT]);
+
+                $versionRecorder->record(
+                    $invoice->fresh(),
+                    InvoiceVersionRecorder::TYPE_STATUS_CHANGED,
+                    $versionBefore,
+                    'Invoice sent',
+                    auth()->id(),
+                );
+            });
         }
 
         return redirect()
@@ -460,6 +703,142 @@ class InvoiceController extends Controller
         return redirect()
             ->route('admin.invoices.show', $invoice)
             ->with('success', "Invoice {$invoice->invoice_no} marked refunded.");
+    }
+
+    /**
+     * Record an IRN obtained from the IRP portal against the invoice.
+     *
+     * The driver normalizes the payload and persists nothing; writing the
+     * statutory columns onto the invoice is this method's job. Only those
+     * columns move — the money fields are untouched.
+     */
+    public function recordEInvoice(Request $request, Invoice $invoice): RedirectResponse
+    {
+        $this->authorize('update', $invoice);
+        $this->authorize('changeTax', $invoice);
+
+        $validated = $request->validate([
+            'irn' => ['required', 'string', 'max:64'],
+            'ack_no' => ['nullable', 'string', 'max:20'],
+            'ack_date' => ['nullable', 'date'],
+            'qr_code' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        if ($invoice->hasGeneratedIrn()) {
+            return back()->withInput()->withErrors(['irn' => 'This invoice already has a generated IRN. Cancel it before recording a new one.']);
+        }
+
+        if (in_array($invoice->status, [Invoice::STATUS_DRAFT, Invoice::STATUS_VOID, Invoice::STATUS_CANCELLED, Invoice::STATUS_REFUNDED], true)) {
+            return back()->withInput()->withErrors(['irn' => 'An IRN cannot be recorded for a draft, void, cancelled or refunded invoice.']);
+        }
+
+        $result = app(EInvoiceDriver::class)->generate($invoice, $validated);
+
+        DB::transaction(function () use ($invoice, $result): void {
+            $invoice->update([
+                'irn' => $result['irn'],
+                'ack_no' => $result['ack_no'] ?? null,
+                'ack_date' => $result['ack_date'] ?? null,
+                'qr_code' => $result['qr_code'] ?? null,
+                'irn_status' => 'generated',
+                'irn_generated_at' => now(),
+            ]);
+
+            $this->audit->activity(
+                'invoice.e_invoice_recorded',
+                customer: $invoice->customer,
+                metadata: ['invoice_no' => $invoice->invoice_no, 'irn' => $result['irn']],
+                description: "IRN recorded for invoice {$invoice->invoice_no}",
+                subject: $invoice,
+            );
+        });
+
+        return back()->with('success', 'IRN recorded.');
+    }
+
+    /**
+     * Cancel the invoice's IRN through the driver.
+     *
+     * The IRP allows cancellation for 24 hours after generation; after that
+     * the document is corrected with a credit note or a void-and-reissue.
+     */
+    public function cancelEInvoice(Request $request, Invoice $invoice): RedirectResponse
+    {
+        $this->authorize('update', $invoice);
+        $this->authorize('changeTax', $invoice);
+
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'max:255'],
+        ]);
+
+        if (! $invoice->hasGeneratedIrn()) {
+            return back()->withInput()->withErrors(['reason' => 'This invoice has no generated IRN to cancel.']);
+        }
+
+        $generatedAt = $invoice->irn_generated_at;
+
+        if ($generatedAt !== null && now()->greaterThan($generatedAt->copy()->addHours(24))) {
+            return back()->withInput()->withErrors(['reason' => 'The IRN cancellation window has closed. Raise a credit note or void and reissue the invoice instead.']);
+        }
+
+        app(EInvoiceDriver::class)->cancel($invoice, $validated['reason']);
+
+        DB::transaction(function () use ($invoice, $validated): void {
+            $invoice->update([
+                'irn_status' => 'cancelled',
+                'irn_cancelled_at' => now(),
+                'irn_cancel_reason' => $validated['reason'],
+            ]);
+
+            $this->audit->activity(
+                'invoice.e_invoice_cancelled',
+                customer: $invoice->customer,
+                metadata: ['invoice_no' => $invoice->invoice_no, 'irn' => $invoice->irn, 'reason' => $validated['reason']],
+                description: "IRN cancelled for invoice {$invoice->invoice_no}",
+                subject: $invoice,
+            );
+        });
+
+        return back()->with('success', 'IRN cancelled.');
+    }
+
+    /**
+     * Record the invoice's place in the GSTR-1 return.
+     *
+     * This is a record of what was filed, not a tax computation: only the
+     * reporting columns move.
+     */
+    public function recordGstr1(Request $request, Invoice $invoice): RedirectResponse
+    {
+        $this->authorize('update', $invoice);
+        $this->authorize('changeTax', $invoice);
+
+        $validated = $request->validate([
+            'period' => ['required', 'string', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'],
+            'status' => ['required', 'string', 'in:reported,filed'],
+        ]);
+
+        if (in_array($invoice->status, [Invoice::STATUS_DRAFT, Invoice::STATUS_VOID, Invoice::STATUS_CANCELLED, Invoice::STATUS_REFUNDED], true)) {
+            return back()->withInput()->withErrors(['period' => 'A GSTR-1 entry cannot be recorded for a draft, void, cancelled or refunded invoice.']);
+        }
+
+        DB::transaction(function () use ($invoice, $validated): void {
+            $invoice->update([
+                'gstr1_period' => $validated['period'],
+                'gstr1_status' => $validated['status'],
+                'gstr1_reported_at' => now(),
+            ]);
+
+            $this->audit->activity(
+                'invoice.gstr1_recorded',
+                customer: $invoice->customer,
+                metadata: ['invoice_no' => $invoice->invoice_no, 'period' => $validated['period'], 'status' => $validated['status']],
+                description: "GSTR-1 {$validated['status']} for invoice {$invoice->invoice_no} ({$validated['period']})",
+                subject: $invoice,
+            );
+        });
+
+        return back()->with('success', 'GSTR-1 entry recorded.');
     }
 
     public function pdf(Request $request, Invoice $invoice): Response

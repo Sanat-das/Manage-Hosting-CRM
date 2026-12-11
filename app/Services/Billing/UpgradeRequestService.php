@@ -447,7 +447,20 @@ class UpgradeRequestService
                 $hasPayments = $invoice->payments()->exists();
 
                 if (! $fullyPaid && ! $hasPayments) {
+                    $versionRecorder = app(InvoiceVersionRecorder::class);
+                    $before = $versionRecorder->snapshot($invoice);
+
                     $invoice->update(['status' => Invoice::STATUS_VOID]);
+
+                    // Financial history: a version only for a real status change.
+                    if (($before['invoice']['status'] ?? null) !== Invoice::STATUS_VOID) {
+                        $versionRecorder->record(
+                            $invoice,
+                            InvoiceVersionRecorder::TYPE_STATUS_CHANGED,
+                            $before,
+                            'Upgrade invoice cancelled',
+                        );
+                    }
                 } else {
                     throw new DomainException('Cannot cancel: the upgrade invoice has payments.');
                 }

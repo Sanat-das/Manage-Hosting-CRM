@@ -55,6 +55,10 @@ Route::middleware(['web', 'auth', 'admin', 'throttle:admin'])->prefix('admin')->
         ->middleware('permission:users.edit')
         ->name('users.toggle-status');
 
+    Route::post('users/{user}/permissions', [UserController::class, 'syncPermissions'])
+        ->middleware('permission:users.edit')
+        ->name('users.permissions.sync');
+
     Route::post('users/{user}/reset-password', [UserController::class, 'resetPassword'])
         ->middleware(['permission:users.edit', 'throttle:password-reset-email'])
         ->name('users.reset-password');

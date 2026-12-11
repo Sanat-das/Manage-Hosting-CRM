@@ -45,17 +45,18 @@ class BillingService
      * the Indian financial year (Apr–Mar) and race-safe via the sequences
      * row-lock counter. Port of InvoiceModel::generateNumber L18-26.
      */
-    public function generateNumber(): string
+    public function generateNumber(?DateTimeInterface $asOf = null): string
     {
-        return app(OrderNumberService::class)->nextForFinancialYear('INV', now());
+        return app(OrderNumberService::class)->nextForFinancialYear('INV', $asOf ?? now());
     }
 
     /**
      * Create an invoice with line items, applying the GST engine.
      *
      * Port of InvoiceModel::createWithItems L36-256. The invoice total is always
-     * recomputed as amount + tax − discount (discount AFTER tax); any 'tax' or
-     * 'total' passed in $invoiceData is overridden by the computed values.
+     * recomputed as amount + tax − discount + round_off (discount AFTER tax);
+     * any 'tax' or 'total' passed in $invoiceData is overridden by the computed
+     * values.
      *
      * @param  array  $invoiceData  customer_id, amount, status, due_date, notes, (order_id, discount).
      * @param  array  $items  Each item: description, quantity, unit_price, total, (product_id).
@@ -65,12 +66,21 @@ class BillingService
     {
         $settings = GstTaxService::loadSettings(GstSetting::find(1));
 
+        $invoiceDate = $invoiceData['invoice_date'] ?? CarbonImmutable::today('Asia/Kolkata')->toDateString();
+        $customer = isset($invoiceData['customer_id']) ? Customer::find($invoiceData['customer_id']) : null;
+        $invoiceData = $this->documentSnapshotDefaults($invoiceData, $invoiceDate, $customer, $settings);
+
         $amount = (float) ($invoiceData['amount'] ?? 0);
 
         // A discount larger than the amount would make the total negative
         // (total = amount + tax - discount), so it is capped here as well as
         // in the form: this service is called from paths that never validate.
         $discount = min(max(0.0, (float) ($invoiceData['discount'] ?? 0)), max(0.0, $amount));
+
+        // The stated round-off is part of the total (amount + tax - discount +
+        // round_off) but never of the tax base: it adjusts the payable paisa,
+        // it does not change what was supplied.
+        $roundOff = round((float) ($invoiceData['round_off'] ?? 0), 2);
 
         // The tax base is the DISCOUNTED value: the invoice discount is split
         // across the lines pro-rata and every line is taxed on what it bills
@@ -83,9 +93,11 @@ class BillingService
 
         $invoiceTax = $computed['invoice'];
 
-        return DB::transaction(function () use ($invoiceData, $computed, $amount, $discount, $invoiceTax, $customerStateCode) {
+        return DB::transaction(function () use ($invoiceData, $computed, $amount, $discount, $roundOff, $invoiceTax, $customerStateCode, $invoiceDate) {
             $attributes = array_merge($invoiceData, [
-                'invoice_no' => $this->generateNumber(),
+                // The number carries the financial year of the DOCUMENT date,
+                // not of the day it happens to be raised.
+                'invoice_no' => $this->generateNumber(CarbonImmutable::parse($invoiceDate)),
                 'tax' => $invoiceTax['tax'],
                 'tax_rate' => $this->effectiveTaxRate((float) $invoiceTax['tax'], $amount - $discount),
                 'gst_enabled' => $invoiceTax['gst_enabled'],
@@ -95,7 +107,7 @@ class BillingService
                 'sgst_amount' => $invoiceTax['sgst_amount'],
                 'igst_rate' => $invoiceTax['igst_rate'],
                 'igst_amount' => $invoiceTax['igst_amount'],
-                'total' => round($amount + $invoiceTax['tax'] - $discount, 2),
+                'total' => round($amount + $invoiceTax['tax'] - $discount + $roundOff, 2),
             ]);
 
             // Snapshot the place of supply on the document; a null caller
@@ -114,6 +126,7 @@ class BillingService
                     // the line from one (renewal, order and add-on lines).
                     'order_item_id' => $item['order_item_id'] ?? null,
                     'description' => $item['description'],
+                    'hsn_sac_code' => $item['hsn_sac_code'] ?? null,
                     'quantity' => $item['quantity'] ?? 1,
                     'unit_price' => $item['unit_price'],
                     // The line bills its GROSS total; the discount is an
@@ -128,6 +141,7 @@ class BillingService
                     'config_options' => $item['config_options'] ?? null,
                     'gst_enabled' => $item['gst_enabled'],
                     'gst_rate' => $item['gst_rate'],
+                    'tax_rate_override' => $item['tax_rate_override'] ?? null,
                     'gst_type' => $item['gst_type'],
                     'cgst_rate' => $item['cgst_rate'],
                     'cgst_amount' => $item['cgst_amount'],
@@ -138,23 +152,83 @@ class BillingService
                 ]);
             }
 
+            // Financial history: the invoice and its lines exist now, so the
+            // immutable created version records the full initial state. It is
+            // written inside this transaction, so history and invoice commit
+            // together or not at all.
+            app(InvoiceVersionRecorder::class)->record(
+                $invoice,
+                InvoiceVersionRecorder::TYPE_CREATED,
+                [],
+                null,
+                null,
+                ['tax_impact' => (float) $invoice->tax],
+            );
+
             return $invoice;
         });
+    }
+
+    /**
+     * Fill the document-truth snapshot fields the caller did not state.
+     *
+     * An invoice is a document of record: the buyer it names, the seller it
+     * states and the date it carries are copied onto it when it is raised, so
+     * a later change to the customer's profile or the company settings cannot
+     * silently rewrite a historical document. Only keys that are absent or
+     * null are filled — a caller that states a value explicitly wins.
+     *
+     * @param  array<string, mixed>  $invoiceData
+     * @param  array<string, mixed>  $settings  Normalized GST settings.
+     * @return array<string, mixed>
+     */
+    private function documentSnapshotDefaults(array $invoiceData, string $invoiceDate, ?Customer $customer, array $settings): array
+    {
+        $billingAddress = $customer?->user?->formatted_address;
+
+        $defaults = [
+            'invoice_date' => $invoiceDate,
+            'billing_name' => $customer?->full_name,
+            'billing_email' => $customer?->user?->email,
+            'billing_address' => $billingAddress,
+            'shipping_address' => $billingAddress,
+            'customer_gstin' => $customer?->tax_id,
+            'seller_gstin' => AppSettings::get('company_gstin') ?: ($settings['gstin'] ?? null),
+            'seller_state_code' => GstStateCodes::normalize($settings['state_code'] ?? null),
+            'payment_terms' => null,
+            'reference' => null,
+            'remarks' => null,
+        ];
+
+        foreach ($defaults as $key => $value) {
+            if (! array_key_exists($key, $invoiceData) || $invoiceData[$key] === null) {
+                $invoiceData[$key] = $value;
+            }
+        }
+
+        return $invoiceData;
     }
 
     /**
      * Update an existing invoice and its line items, re-running the GST engine.
      *
      * Mirrors createWithItems: the total is always recomputed as
-     * amount + tax − discount and every computed tax field overrides whatever
-     * arrived in $invoiceData. Amount-locked columns (invoice_no, paid_at,
-     * paid_amount, created_at) are never written here.
+     * amount + tax − discount + round_off and every computed tax field overrides
+     * whatever arrived in $invoiceData. invoice_no and created_at are never
+     * written here. When payments exist, the settlement plan owns status, paid_amount
+     * and paid_at, and a reduced total releases allocations into customer
+     * credit.
      *
      * @param  array  $invoiceData  customer_id, amount, status, due_date, notes, (discount).
      * @param  array  $items  Each item: description, quantity, unit_price, total, (product_id).
      * @param  string|null  $customerStateCode  Customer's 2-letter state code.
+     * @param  string|null  $reason  Reason stored on the financial version.
+     * @param  string|null  $changeType  Version change type; defaults to edited.
+     *                                   A restore passes restored.
+     * @param  int|null  $restoredFromVersionId  The version this change restores
+     *                                           from, when it is a restore.
      */
-    public function updateWithItems(Invoice $invoice, array $invoiceData, array $items, ?string $customerStateCode = null): Invoice
+    public function updateWithItems(Invoice $invoice, array $invoiceData, array $items, ?string $customerStateCode = null, ?string $reason = null, ?string $changeType = null, ?int $restoredFromVersionId = null): Invoice
     {
         // Restore per-line detail the form cannot post back BEFORE the tax
         // engine runs: GstTaxService::calculateItemTax() reads `product_id`,
@@ -162,23 +236,49 @@ class BillingService
         // GST treatment too.
         $items = $this->carryForwardLineDetails($invoice, $items);
 
-        $settings = GstTaxService::loadSettings(GstSetting::find(1));
-
         $amount = (float) ($invoiceData['amount'] ?? 0);
         $discount = min(max(0.0, (float) ($invoiceData['discount'] ?? 0)), max(0.0, $amount));
 
-        // The tax base is the DISCOUNTED value: the invoice discount is split
-        // across the lines pro-rata and every line is taxed on what it bills
-        // after its share of the discount.
-        $computed = GstTaxService::computeInvoiceTaxes(
-            $this->applyDiscountToTaxBase($items, $discount),
-            $settings,
-            $customerStateCode
-        );
+        // An omitted round-off keeps the stored one: the total must stay in
+        // step with the invoice's own stated adjustment, never silently drop it.
+        $roundOff = array_key_exists('round_off', $invoiceData)
+            ? round((float) $invoiceData['round_off'], 2)
+            : round((float) $invoice->round_off, 2);
+
+        $computed = $this->computeEditTotals($items, $amount, $discount, $customerStateCode, $roundOff);
 
         $invoiceTax = $computed['invoice'];
+        $newTotal = $computed['total'];
 
-        DB::transaction(function () use ($invoice, $invoiceData, $computed, $amount, $discount, $invoiceTax, $customerStateCode) {
+        DB::transaction(function () use ($invoice, $invoiceData, $computed, $amount, $discount, $invoiceTax, $newTotal, $customerStateCode, $reason, $changeType, $restoredFromVersionId) {
+            // Lock the invoice: the settlement plan reads paid_amount and the
+            // allocation ledger and then writes both, so a concurrent payment
+            // must not slip between the reads and the writes.
+            $locked = Invoice::whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+
+            $recorder = app(InvoiceVersionRecorder::class);
+            $before = $recorder->snapshot($locked);
+
+            $allocations = app(PaymentAllocationService::class);
+            $applied = $allocations->appliedTo($locked);
+            $hasPayments = $locked->hasPayments();
+
+            // With money recorded, the edit is reconciled against the
+            // allocations: the plan decides the settled state and how much of
+            // the ledger has to be released. Without money the ordinary edit
+            // applies and nothing settlement-related runs.
+            $plan = $hasPayments
+                ? app(InvoiceSettlementPlanner::class)->plan(
+                    $newTotal,
+                    (float) $locked->paid_amount,
+                    $applied,
+                    true,
+                    (string) $locked->status,
+                    $locked->paid_at,
+                    (string) ($invoiceData['status'] ?? $locked->status),
+                )
+                : null;
+
             $attributes = array_merge($invoiceData, [
                 'tax' => $invoiceTax['tax'],
                 'tax_rate' => $this->effectiveTaxRate((float) $invoiceTax['tax'], $amount - $discount),
@@ -189,8 +289,17 @@ class BillingService
                 'sgst_amount' => $invoiceTax['sgst_amount'],
                 'igst_rate' => $invoiceTax['igst_rate'],
                 'igst_amount' => $invoiceTax['igst_amount'],
-                'total' => round($amount + $invoiceTax['tax'] - $discount, 2),
+                'total' => $newTotal,
             ]);
+
+            if ($plan !== null) {
+                // The posted status is ignored once payments exist: the money
+                // decides whether the invoice is paid, partial or still due.
+                $attributes['total'] = $plan['total'];
+                $attributes['status'] = $plan['status'];
+                $attributes['paid_amount'] = $plan['paid_amount'];
+                $attributes['paid_at'] = $plan['paid_at'];
+            }
 
             // Re-snapshot the place of supply when the caller resolved one;
             // null leaves the stored code untouched.
@@ -198,16 +307,22 @@ class BillingService
                 $attributes['place_of_supply_code'] = $customerStateCode;
             }
 
-            $invoice->update($attributes);
+            // The settled state before the edit: an edit that crosses into
+            // fully paid is a settlement and must fire the InvoicePaid
+            // listeners (order advance) exactly like a payment would.
+            $wasFullyPaid = $locked->isFullyPaid();
 
-            $invoice->items()->delete();
+            $locked->update($attributes);
+
+            $locked->items()->delete();
 
             foreach ($computed['items'] as $item) {
                 InvoiceItem::create([
-                    'invoice_id' => $invoice->id,
+                    'invoice_id' => $locked->id,
                     'product_id' => $item['product_id'] ?? null,
                     'order_item_id' => $item['order_item_id'] ?? null,
                     'description' => $item['description'],
+                    'hsn_sac_code' => $item['hsn_sac_code'] ?? null,
                     'quantity' => $item['quantity'] ?? 1,
                     'unit_price' => $item['unit_price'],
                     // The line bills its GROSS total; the discount is an
@@ -220,6 +335,7 @@ class BillingService
                     'config_options' => $item['config_options'] ?? null,
                     'gst_enabled' => $item['gst_enabled'],
                     'gst_rate' => $item['gst_rate'],
+                    'tax_rate_override' => $item['tax_rate_override'] ?? null,
                     'gst_type' => $item['gst_type'],
                     'cgst_rate' => $item['cgst_rate'],
                     'cgst_amount' => $item['cgst_amount'],
@@ -229,9 +345,175 @@ class BillingService
                     'igst_amount' => $item['igst_amount'],
                 ]);
             }
+
+            // A reduced total releases the allocations the invoice no longer
+            // needs, and the released money becomes customer credit. Payment
+            // rows are never touched: only the allocation ledger is corrected.
+            $released = 0.0;
+
+            if ($plan !== null && $plan['release_allocations'] > 0) {
+                $released = $allocations->release($locked, $plan['release_allocations'], $reason ?? 'Invoice value reduced', auth()->id());
+
+                if ($released > 0 && $locked->customer_id !== null) {
+                    Customer::whereKey($locked->customer_id)->increment('credit', $released);
+
+                    CustomerWallet::create([
+                        'customer_id' => $locked->customer_id,
+                        'type' => 'credit',
+                        'amount' => $released,
+                        'balance_type' => 'credit',
+                        'description' => 'Credit from reducing invoice '.$locked->invoice_no,
+                        'invoice_id' => $locked->id,
+                    ]);
+                }
+            }
+
+            // Financial history: the edit (header and recreated lines) is one
+            // immutable version. Same transaction as the change itself. A
+            // restore states its own change type and the version it came from.
+            $recorder->record(
+                $locked->fresh(),
+                $changeType ?? InvoiceVersionRecorder::TYPE_EDITED,
+                $before,
+                $reason,
+                auth()->id(),
+                [
+                    // The payment did not move; paid_amount moved because the
+                    // invoice it settled changed size. Negative on a reduction.
+                    'payment_impact' => $plan !== null ? round($plan['paid_amount'] - (float) ($before['invoice']['paid_amount'] ?? 0), 2) : 0.0,
+                    // Whatever was released became customer credit.
+                    'accounting_impact' => $released,
+                ],
+                $restoredFromVersionId,
+            );
+
+            // The edit settled the invoice: fire the settlement event only on
+            // the crossing, so an already-paid invoice is not re-announced.
+            if (! $wasFullyPaid && $locked->fresh()->isFullyPaid()) {
+                InvoicePaid::dispatch($locked->fresh());
+            }
         });
 
         return $invoice->fresh();
+    }
+
+    /**
+     * The edit-path totals: the taxed lines, the invoice tax fields and the
+     * new invoice total, from the posted lines, amount and discount.
+     *
+     * Shared by updateWithItems() and previewWithItems() so a preview can
+     * never disagree with the save it previews. Reads the GST settings and
+     * computes; writes nothing.
+     *
+     * @param  array<int, array<string, mixed>>  $items  Lines with a numeric 'total'.
+     * @param  float  $roundOff  The invoice-level round-off, part of the total
+     *                           but never of the tax base.
+     * @return array{items: array<int, array<string, mixed>>, invoice: array<string, mixed>, total: float}
+     */
+    private function computeEditTotals(array $items, float $amount, float $discount, ?string $customerStateCode, float $roundOff = 0.0): array
+    {
+        $settings = GstTaxService::loadSettings(GstSetting::find(1));
+
+        // The tax base is the DISCOUNTED value: the invoice discount is split
+        // across the lines pro-rata and every line is taxed on what it bills
+        // after its share of the discount.
+        $computed = GstTaxService::computeInvoiceTaxes(
+            $this->applyDiscountToTaxBase($items, $discount),
+            $settings,
+            $customerStateCode
+        );
+
+        $invoiceTax = $computed['invoice'];
+
+        return [
+            'items' => $computed['items'],
+            'invoice' => $invoiceTax,
+            'total' => round($amount + $invoiceTax['tax'] - $discount + $roundOff, 2),
+        ];
+    }
+
+    /**
+     * Compute the financial impact of a pending invoice edit without writing
+     * anything.
+     *
+     * Runs the same read-only preparation and GST computation as
+     * updateWithItems() (line-detail carry forward, discount cap, tax base),
+     * then projects the settled state through the same settlement planner the
+     * save would use. Nothing is locked, written, released or dispatched.
+     *
+     * @param  array<string, mixed>  $invoiceData  The payload the edit would save.
+     * @param  array<int, array<string, mixed>>  $items  The posted lines.
+     * @return array{before: array<string, mixed>, after: array<string, mixed>, delta: array<string, float>}
+     */
+    public function previewWithItems(Invoice $invoice, array $invoiceData, array $items, ?string $customerStateCode = null): array
+    {
+        $items = $this->carryForwardLineDetails($invoice, $items);
+
+        $amount = (float) ($invoiceData['amount'] ?? 0);
+        $discount = min(max(0.0, (float) ($invoiceData['discount'] ?? 0)), max(0.0, $amount));
+
+        // An omitted round-off keeps the stored one: the total must stay in
+        // step with the invoice's own stated adjustment, never silently drop it.
+        $roundOff = array_key_exists('round_off', $invoiceData)
+            ? round((float) $invoiceData['round_off'], 2)
+            : round((float) $invoice->round_off, 2);
+
+        $computed = $this->computeEditTotals($items, $amount, $discount, $customerStateCode, $roundOff);
+
+        $invoiceTax = $computed['invoice'];
+        $newTotal = $computed['total'];
+
+        $before = [
+            'total' => round((float) $invoice->total, 2),
+            'tax' => round((float) $invoice->tax, 2),
+            'paid' => round((float) $invoice->paid_amount, 2),
+            'due' => round($invoice->dueAmount(), 2),
+            'status' => (string) $invoice->status,
+        ];
+
+        if ($invoice->hasPayments()) {
+            $applied = app(PaymentAllocationService::class)->appliedTo($invoice);
+
+            $plan = app(InvoiceSettlementPlanner::class)->plan(
+                $newTotal,
+                (float) $invoice->paid_amount,
+                $applied,
+                true,
+                (string) $invoice->status,
+                $invoice->paid_at,
+                (string) ($invoiceData['status'] ?? $invoice->status),
+            );
+
+            $after = [
+                'total' => round($plan['total'], 2),
+                'tax' => round((float) $invoiceTax['tax'], 2),
+                'paid' => round($plan['paid_amount'], 2),
+                'due' => round(max(0.0, $plan['total'] - $plan['paid_amount']), 2),
+                'status' => (string) $plan['status'],
+                'customer_credit' => round($plan['customer_credit'], 2),
+            ];
+        } else {
+            $after = [
+                'total' => round($newTotal, 2),
+                'tax' => round((float) $invoiceTax['tax'], 2),
+                'paid' => 0.0,
+                'due' => round($newTotal, 2),
+                'status' => (string) ($invoiceData['status'] ?? $invoice->status),
+                'customer_credit' => 0.0,
+            ];
+        }
+
+        return [
+            'before' => $before,
+            'after' => $after,
+            'delta' => [
+                'total' => round($after['total'] - $before['total'], 2),
+                'tax' => round($after['tax'] - $before['tax'], 2),
+                'paid' => round($after['paid'] - $before['paid'], 2),
+                'due' => round($after['due'] - $before['due'], 2),
+                'customer_credit' => round($after['customer_credit'] - ($before['customer_credit'] ?? 0.0), 2),
+            ],
+        ];
     }
 
     /**
@@ -391,6 +673,12 @@ class BillingService
                 $item = array_merge($item, [
                     'product_id' => $item['product_id'] ?? $match->product_id,
                     'order_item_id' => $item['order_item_id'] ?? $match->order_item_id,
+                    // A key that is present but null is an explicit clear; only
+                    // an absent key inherits the stored code.
+                    'hsn_sac_code' => array_key_exists('hsn_sac_code', $item) ? $item['hsn_sac_code'] : $match->hsn_sac_code,
+                    // Same contract for the rate override: an explicit null
+                    // clears it, an absent key inherits the stored rate.
+                    'tax_rate_override' => array_key_exists('tax_rate_override', $item) ? $item['tax_rate_override'] : $match->tax_rate_override,
                     'config_options' => $item['config_options'] ?? $match->config_options,
                     'billed_due_date' => $item['billed_due_date'] ?? $match->billed_due_date?->toDateString(),
                     'billed_cycle_months' => $item['billed_cycle_months'] ?? $match->billed_cycle_months,
@@ -798,6 +1086,19 @@ class BillingService
     public function markPaid(int $id, float $amount, string $method, string $transactionId = ''): int
     {
         return DB::transaction(function () use ($id, $amount, $method, $transactionId) {
+            $invoice = Invoice::findOrFail($id);
+
+            $versionRecorder = app(InvoiceVersionRecorder::class);
+            $before = $versionRecorder->snapshot($invoice);
+
+            // What this payment can still settle, and what it leaves over.
+            // Both are read from the invoice BEFORE the payment is written, so
+            // a second payment on the same invoice cannot double-count.
+            $total = (float) $invoice->total;
+            $paidBefore = (float) ($invoice->paid_amount ?? 0);
+            $applied = round(min($amount, max(0.0, $total - $paidBefore)), 2);
+            $overpayment = max(0.0, round($amount - $applied, 2));
+
             $payment = Payment::create([
                 'invoice_id' => $id,
                 'amount' => $amount,
@@ -806,21 +1107,65 @@ class BillingService
                 'status' => 'completed',
             ]);
 
-            $invoice = Invoice::findOrFail($id);
             $paid = (float) Payment::where('invoice_id', $id)
                 ->where('status', 'completed')
                 ->sum('amount');
 
-            if ($paid >= (float) $invoice->total) {
-                $invoice->update(['status' => 'paid', 'paid_at' => now()]);
+            // The invoice can never be settled beyond its own total: the
+            // excess is customer credit, not invoice money. Keeping the column
+            // clamped is what makes paid_amount and the payments ledger agree.
+            $settled = min($paid, $total);
+
+            if ($settled >= $total) {
+                $invoice->update(['paid_amount' => $settled, 'status' => 'paid', 'paid_at' => now()]);
             } else {
-                $invoice->update(['status' => 'partial']);
+                $invoice->update(['paid_amount' => $settled, 'status' => 'partial']);
             }
 
-            // Keep the paid_amount column in sync with the payments ledger so
-            // both reference mechanisms (SUM query vs paid_amount column) agree
-            // — documented divergence from the reference markPaid.
-            $invoice->update(['paid_amount' => $paid]);
+            // The excess is credited to the customer exactly like an
+            // overpayment through recordPayment: the balance and the wallet
+            // ledger move together.
+            $creditCreated = false;
+
+            if ($overpayment > 0 && $invoice->customer_id !== null && (int) $invoice->customer_id > 0) {
+                Customer::where('id', $invoice->customer_id)->increment('credit', $overpayment);
+
+                CustomerWallet::create([
+                    'customer_id' => $invoice->customer_id,
+                    'type' => 'credit',
+                    'amount' => $overpayment,
+                    'balance_type' => 'credit',
+                    'description' => 'Overpayment credit on invoice '.$invoice->invoice_no,
+                    'invoice_id' => $invoice->id,
+                ]);
+
+                $creditCreated = true;
+            }
+
+            // Allocation ledger: apply the part of this payment the invoice
+            // could still use; anything beyond the outstanding amount stays
+            // unallocated on the payment.
+            if ($applied > 0) {
+                app(PaymentAllocationService::class)->allocate($payment, $invoice, $applied, auth()->id());
+            }
+
+            // Financial history: the settlement is one immutable version.
+            // The money moved into paid_amount; the excess became credit.
+            $versionRecorder->record(
+                $invoice,
+                InvoiceVersionRecorder::TYPE_PAYMENT_RECORDED,
+                $before,
+                null,
+                null,
+                [
+                    'payment_impact' => round($settled - (float) ($before['invoice']['paid_amount'] ?? 0), 2),
+                    'accounting_impact' => $creditCreated ? $overpayment : 0.0,
+                ],
+            );
+
+            // Journal: the money in, the receivable it settled and the excess
+            // it left as customer credit.
+            $this->postPaymentJournal($payment, $invoice, $applied, $overpayment, $method);
 
             // Fully-settled invoices advance the linked order (pending → paid)
             // via the InvoicePaid listener — the billing → order bridge.
@@ -866,6 +1211,9 @@ class BillingService
             // Lock the invoice: two settlements for the same invoice would
             // otherwise read the same paid_amount and lose one payment.
             $invoice = Invoice::whereKey($invoiceId)->lockForUpdate()->firstOrFail();
+
+            $versionRecorder = app(InvoiceVersionRecorder::class);
+            $before = $versionRecorder->snapshot($invoice);
 
             $total = (float) $invoice->total;
             $paidAmount = (float) ($invoice->paid_amount ?? 0);
@@ -927,6 +1275,32 @@ class BillingService
                     InvoicePaid::dispatch($invoice);
                 }
 
+                // Allocation ledger: only the part of this payment the
+                // invoice could still use is applied to it. The excess above
+                // the outstanding balance stays unallocated on the payment;
+                // it was credited to the customer wallet above.
+                $applied = round(min($amount, $previousDue), 2);
+
+                if ($applied > 0) {
+                    app(PaymentAllocationService::class)->allocate($payment, $invoice, $applied, auth()->id());
+                }
+
+                // Financial history: paid_amount moved to total and the excess
+                // became wallet credit. Both impacts are stated explicitly.
+                $versionRecorder->record(
+                    $invoice,
+                    InvoiceVersionRecorder::TYPE_PAYMENT_RECORDED,
+                    $before,
+                    null,
+                    null,
+                    [
+                        'payment_impact' => round($total - (float) ($before['invoice']['paid_amount'] ?? 0), 2),
+                        'accounting_impact' => $creditCreated ? (float) $overpayment : 0.0,
+                    ],
+                );
+
+                $this->postPaymentJournal($payment, $invoice, $applied, (float) $overpayment, $method);
+
                 return [
                     'invoice_id' => $invoiceId,
                     'payment_id' => (int) $payment->id,
@@ -955,6 +1329,31 @@ class BillingService
                 InvoicePaid::dispatch($invoice);
             }
 
+            // Allocation ledger: apply the part of this payment the invoice
+            // could still use; anything beyond the outstanding amount stays
+            // unallocated on the payment (there is none on this branch).
+            $applied = round(min($amount, $previousDue), 2);
+
+            if ($applied > 0) {
+                app(PaymentAllocationService::class)->allocate($payment, $invoice, $applied, auth()->id());
+            }
+
+            // Financial history: the settled amount is a payment, not a
+            // wallet credit.
+            $versionRecorder->record(
+                $invoice,
+                InvoiceVersionRecorder::TYPE_PAYMENT_RECORDED,
+                $before,
+                null,
+                null,
+                [
+                    'payment_impact' => round($newPaid - (float) ($before['invoice']['paid_amount'] ?? 0), 2),
+                    'accounting_impact' => 0.0,
+                ],
+            );
+
+            $this->postPaymentJournal($payment, $invoice, $amount, 0.0, $method);
+
             return [
                 'invoice_id' => $invoiceId,
                 'payment_id' => (int) $payment->id,
@@ -966,6 +1365,48 @@ class BillingService
                 'credit_created' => false,
             ];
         });
+    }
+
+    /**
+     * Post the double-entry journal for a recorded payment.
+     *
+     * The money arrived through the wallet (a debit on Customer Credits) or
+     * through cash/bank (a debit on Cash and Bank). The part the invoice could
+     * use settles the receivable; anything beyond it stays a customer credit.
+     * Zero lines are omitted.
+     */
+    private function postPaymentJournal(Payment $payment, Invoice $invoice, float $applied, float $overpayment, string $method): void
+    {
+        $amount = round((float) $payment->amount, 2);
+
+        if ($amount <= 0) {
+            return;
+        }
+
+        $applied = round($applied, 2);
+        $overpayment = round($overpayment, 2);
+
+        $lines = [[
+            'account' => strtolower(trim($method)) === 'wallet' ? '1300' : '1200',
+            'debit' => $amount,
+            'credit' => 0,
+        ]];
+
+        if ($applied > 0) {
+            $lines[] = ['account' => '1100', 'debit' => 0, 'credit' => $applied];
+        }
+
+        if ($overpayment > 0) {
+            $lines[] = ['account' => '1300', 'debit' => 0, 'credit' => $overpayment];
+        }
+
+        app(JournalPostingService::class)->post(
+            'payment_recorded',
+            $payment,
+            CarbonImmutable::today('Asia/Kolkata'),
+            $lines,
+            "Payment #{$payment->id} on {$invoice->invoice_no}",
+        );
     }
 
     /**
@@ -1756,6 +2197,9 @@ class BillingService
                 throw new InvalidArgumentException('Only paid or partially paid invoices can be refunded.');
             }
 
+            $versionRecorder = app(InvoiceVersionRecorder::class);
+            $before = $versionRecorder->snapshot($invoice);
+
             $paidAmount = (float) ($invoice->paid_amount ?? 0);
 
             if ($paidAmount <= 0) {
@@ -1764,7 +2208,11 @@ class BillingService
                     ->sum('amount');
             }
 
+            $creditedBack = 0.0;
+
             if ($invoice->customer_id !== null && (int) $invoice->customer_id > 0 && $paidAmount > 0) {
+                $creditedBack = $paidAmount;
+
                 Customer::where('id', $invoice->customer_id)->increment('credit', $paidAmount);
 
                 CustomerWallet::create([
@@ -1781,6 +2229,20 @@ class BillingService
                 'status' => Invoice::STATUS_REFUNDED,
                 'notes' => trim((string) $invoice->notes.($reason !== null && $reason !== '' ? "\nRefunded: ".$reason : "\nRefunded.")),
             ]);
+
+            // Financial history: the refund credits the paid amount back to
+            // the wallet; it does not move paid_amount.
+            $versionRecorder->record(
+                $invoice,
+                InvoiceVersionRecorder::TYPE_REFUNDED,
+                $before,
+                $reason,
+                null,
+                [
+                    'payment_impact' => 0.0,
+                    'accounting_impact' => $creditedBack,
+                ],
+            );
 
             return $invoice->fresh();
         });

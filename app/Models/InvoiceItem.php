@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['invoice_id', 'product_id', 'order_item_id', 'description', 'quantity', 'unit_price', 'total', 'billed_due_date', 'billed_cycle_months', 'config_options', 'gst_enabled', 'gst_rate', 'gst_type', 'cgst_rate', 'cgst_amount', 'sgst_rate', 'sgst_amount', 'igst_rate', 'igst_amount'])]
+#[Fillable(['invoice_id', 'product_id', 'order_item_id', 'description', 'hsn_sac_code', 'quantity', 'unit_price', 'total', 'billed_due_date', 'billed_cycle_months', 'config_options', 'gst_enabled', 'gst_rate', 'tax_rate_override', 'gst_type', 'cgst_rate', 'cgst_amount', 'sgst_rate', 'sgst_amount', 'igst_rate', 'igst_amount'])]
 class InvoiceItem extends Model
 {
     protected $casts = [
@@ -25,6 +25,8 @@ class InvoiceItem extends Model
         'config_options' => 'array',
         'gst_enabled' => 'boolean',
         'gst_rate' => 'decimal:2',
+        // An explicit per-line rate; null means "use the automatic rate".
+        'tax_rate_override' => 'decimal:2',
         'cgst_rate' => 'decimal:2',
         'cgst_amount' => 'decimal:2',
         'sgst_rate' => 'decimal:2',

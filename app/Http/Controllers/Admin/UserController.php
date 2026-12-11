@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StaffUserRequest;
 use App\Models\ActivityLog;
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\Audit\AuditEvent;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -128,7 +130,7 @@ class UserController extends Controller
     {
         $this->assertStaffAccount($user);
 
-        $user->load('roles.permissions');
+        $user->load('roles.permissions', 'permissionOverrides');
 
         $activity = ActivityLog::query()
             ->where(fn ($q) => $q->where('user_id', $user->id)->orWhere('metadata->user_id', $user->id))
@@ -137,7 +139,37 @@ class UserController extends Controller
             ->limit(50)
             ->get();
 
-        return view('admin.users.show', compact('user', 'activity'));
+        $permissions = Permission::query()
+            ->where(fn (Builder $query) => $query
+                ->where('name', 'like', 'invoice.%')
+                ->orWhere('name', 'like', 'payment.%')
+                ->orWhere('name', 'like', 'accounting.%')
+                ->orWhere('name', 'like', 'audit.%'))
+            ->orderBy('name')
+            ->get();
+
+        $overrides = $user->permissionOverrides
+            ->mapWithKeys(fn (Permission $permission) => [$permission->name => (string) $permission->pivot->effect])
+            ->all();
+
+        // Role-granted names only (no overrides), for the "Role access" badge:
+        // the pivot roles plus the legacy users.role column, exactly the two
+        // sources HasRoles::resolvedAccess() reads before applying overrides.
+        $roleNames = $user->roles->pluck('name');
+        if (filled($user->role)) {
+            $roleNames->push($user->role);
+        }
+
+        $rolePermissionNames = Role::query()
+            ->whereIn('name', $roleNames->unique()->all())
+            ->with('permissions')
+            ->get()
+            ->flatMap(fn (Role $role) => $role->permissions->pluck('name'))
+            ->unique()
+            ->values()
+            ->all();
+
+        return view('admin.users.show', compact('user', 'activity', 'permissions', 'overrides', 'rolePermissionNames'));
     }
 
     public function edit(User $user): View
@@ -273,6 +305,53 @@ class UserController extends Controller
         ]);
 
         return back()->with('success', "{$user->full_name} is now {$target}.");
+    }
+
+    /**
+     * Replace a staff account's per-user permission overrides.
+     *
+     * `inherit` entries are dropped from the map, so the pivot sync removes
+     * them and the permission falls back to whatever the user's roles grant.
+     */
+    public function syncPermissions(Request $request, User $user): RedirectResponse
+    {
+        $this->assertStaffAccount($user);
+
+        $validated = $request->validate([
+            'overrides' => ['nullable', 'array'],
+            'overrides.*' => ['required', Rule::in(['allow', 'deny', 'inherit'])],
+        ]);
+
+        $overrides = $validated['overrides'] ?? [];
+
+        $unknown = array_diff(
+            array_keys($overrides),
+            Permission::query()->whereIn('name', array_keys($overrides))->pluck('name')->all(),
+        );
+
+        if ($unknown !== []) {
+            throw ValidationException::withMessages([
+                'overrides' => 'Unknown permission name(s): '.implode(', ', $unknown),
+            ]);
+        }
+
+        $map = [];
+        foreach ($overrides as $name => $effect) {
+            if ($effect === 'allow' || $effect === 'deny') {
+                $map[$name] = $effect;
+            }
+        }
+
+        $user->syncPermissionOverrides($map);
+
+        app(AuditRecorder::class)->activity(
+            'user.permission_overrides_updated',
+            metadata: ['user_id' => $user->id, 'overrides' => $map],
+            description: "Permission overrides updated for {$user->email}",
+            subject: $user,
+        );
+
+        return back()->with('success', "Permission overrides updated for {$user->full_name}.");
     }
 
     /**

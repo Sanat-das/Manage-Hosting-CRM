@@ -180,7 +180,13 @@ class AdminInvoiceTest extends TestCase
         $this->assertEquals('Updated.', $invoice->notes);
     }
 
-    public function test_paid_invoice_rejects_item_changes(): void
+    /**
+     * The status alone no longer freezes an invoice: only real money against
+     * it takes the settlement path (covered by InvoicePaidEditingTest). This
+     * invoice says 'paid' but carries no payment and no paid_amount, so a
+     * line correction is a normal edit.
+     */
+    public function test_paid_status_without_money_does_not_block_item_changes(): void
     {
         $customer = $this->createCustomerWithUser();
         $invoice = $this->makeInvoice($customer->id, 'paid', [
@@ -193,7 +199,7 @@ class AdminInvoiceTest extends TestCase
             'status' => 'paid',
             'notes' => 'Just a note.',
             'items' => [
-                ['description' => 'Hacked', 'quantity' => 9, 'unit_price' => 999.0],
+                ['description' => 'Corrected', 'quantity' => 2, 'unit_price' => 100.0],
             ],
         ]);
 
@@ -201,9 +207,11 @@ class AdminInvoiceTest extends TestCase
 
         $invoice->refresh();
         $this->assertCount(1, $invoice->items);
-        $this->assertEquals('Original', $invoice->items->first()->description);
-        $this->assertEquals(100.0, (float) $invoice->amount);
+        $this->assertEquals('Corrected', $invoice->items->first()->description);
+        $this->assertEquals(200.0, (float) $invoice->amount);
+        $this->assertEquals(150.0, (float) $invoice->total);
         $this->assertEquals('Just a note.', $invoice->notes);
+        $this->assertEquals('paid', $invoice->status);
     }
 
     public function test_invalid_status_transition_rejected(): void

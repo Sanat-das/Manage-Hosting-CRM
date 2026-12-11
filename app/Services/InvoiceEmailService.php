@@ -175,7 +175,7 @@ final class InvoiceEmailService
         $status = (string) $invoice->status;
         $statusLabel = $invoice->status_label ?? ucfirst($status);
 
-        $invoiceDate = $invoice->created_at?->format('M j, Y') ?? now()->format('M j, Y');
+        $invoiceDate = ($invoice->invoice_date ?? $invoice->created_at)?->format('M j, Y') ?? now()->format('M j, Y');
         $dueDate = $invoice->due_date?->format('M j, Y') ?? '—';
         $paidAt = $invoice->paid_at?->format('M j, Y') ?? '';
 

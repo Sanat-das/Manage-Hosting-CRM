@@ -44,4 +44,56 @@ class InvoicePolicy
     {
         return $user->hasPermission('invoices.delete');
     }
+
+    /**
+     * Editing the money fields of an invoice that already carries payments.
+     *
+     * Such an edit reconciles the new amounts against money already recorded,
+     * so it is a higher-risk ability than the plain update above.
+     */
+    public function editPaid(User $user, Invoice $invoice): bool
+    {
+        return $user->hasPermission('invoice.edit_paid');
+    }
+
+    /**
+     * Reassigning the invoice to another customer.
+     */
+    public function changeCustomer(User $user, Invoice $invoice): bool
+    {
+        return $user->hasPermission('invoice.change_customer');
+    }
+
+    /**
+     * Restoring a previous version of the invoice as a new version.
+     */
+    public function restore(User $user, Invoice $invoice): bool
+    {
+        return $user->hasPermission('invoice.restore');
+    }
+
+    /**
+     * Issuing or applying a credit note against the invoice.
+     */
+    public function creditNote(User $user, Invoice $invoice): bool
+    {
+        return $user->hasPermission('invoice.credit_note');
+    }
+
+    /**
+     * Issuing or applying a debit note against the invoice.
+     */
+    public function debitNote(User $user, Invoice $invoice): bool
+    {
+        return $user->hasPermission('invoice.debit_note');
+    }
+
+    /**
+     * Changing the invoice's statutory tax state: recording or cancelling
+     * its IRN, or recording its GSTR-1 entry.
+     */
+    public function changeTax(User $user, Invoice $invoice): bool
+    {
+        return $user->hasPermission('invoice.change_tax');
+    }
 }

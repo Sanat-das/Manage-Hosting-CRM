@@ -116,7 +116,38 @@ class GstTaxService
             'igst_amount' => null,
         ];
 
+        // The company master switch wins over everything, an explicit per-line
+        // override included: with GST disabled no line is taxed.
         if (! (int) ($settings['enabled'] ?? 0)) {
+            return $result;
+        }
+
+        // An explicit per-line override is authoritative over the product and
+        // global rate logic. 0 is a valid override (a fully exempt line), so
+        // only null falls through to the automatic rates.
+        if (($item['tax_rate_override'] ?? null) !== null) {
+            $rate = round((float) $item['tax_rate_override'], 2);
+
+            $result['gst_enabled'] = $rate > 0 ? 1 : 0;
+            $result['gst_rate'] = $rate;
+            $result['gst_type'] = self::GST_TYPE_STANDARD;
+
+            if (self::isIntraState((string) ($settings['state_code'] ?? ''), $customerStateCode)) {
+                $result['cgst_rate'] = round($rate / 2, 2);
+                $result['sgst_rate'] = round($rate / 2, 2);
+                $result['cgst_amount'] = round($itemTotal * $result['cgst_rate'] / 100, 2);
+                $result['sgst_amount'] = round($itemTotal * $result['sgst_rate'] / 100, 2);
+                $result['igst_rate'] = null;
+                $result['igst_amount'] = 0;
+            } else {
+                $result['igst_rate'] = $rate;
+                $result['igst_amount'] = round($itemTotal * $rate / 100, 2);
+                $result['cgst_rate'] = null;
+                $result['sgst_rate'] = null;
+                $result['cgst_amount'] = 0;
+                $result['sgst_amount'] = 0;
+            }
+
             return $result;
         }
 

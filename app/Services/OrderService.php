@@ -10,6 +10,7 @@ use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\OrderStatusHistory;
 use App\Models\Product;
+use App\Services\Billing\InvoiceVersionRecorder;
 use App\Services\Integrations\IntegrationRegistry;
 use App\Services\Provisioning\ProvisioningDispatcher;
 use App\Support\Logging\AppLog;
@@ -308,10 +309,23 @@ class OrderService
                 continue;
             }
 
+            $versionRecorder = app(InvoiceVersionRecorder::class);
+            $before = $versionRecorder->snapshot($invoice);
+
             $invoice->update([
                 'status' => Invoice::STATUS_VOID,
                 'notes' => trim((string) $invoice->notes."\nVoided automatically: order {$order->order_number} was {$to}."),
             ]);
+
+            // Financial history: a version only for a real status change.
+            if (($before['invoice']['status'] ?? null) !== Invoice::STATUS_VOID) {
+                $versionRecorder->record(
+                    $invoice,
+                    InvoiceVersionRecorder::TYPE_STATUS_CHANGED,
+                    $before,
+                    "Order {$order->order_number} {$to}: invoice voided",
+                );
+            }
         }
     }
 

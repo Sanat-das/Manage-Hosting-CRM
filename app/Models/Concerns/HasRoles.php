@@ -2,6 +2,7 @@
 
 namespace App\Models\Concerns;
 
+use App\Models\Permission;
 use App\Models\Role;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
@@ -23,11 +24,31 @@ trait HasRoles
     protected ?array $resolvedAccess = null;
 
     /**
+     * Per-user permission overrides resolved for this instance and memoized.
+     *
+     * Kept apart from $resolvedAccess so the override pivot is read at most
+     * once per user instance, and never again for the sidebar's ~100 checks.
+     *
+     * @var array<string, string>|null permission name => allow|deny
+     */
+    protected ?array $resolvedOverrides = null;
+
+    /**
      * Roles assigned to the user.
      */
     public function roles(): BelongsToMany
     {
         return $this->belongsToMany(Role::class, 'adminlte_role_user');
+    }
+
+    /**
+     * Per-user permission overrides, each carrying an allow|deny effect.
+     */
+    public function permissionOverrides(): BelongsToMany
+    {
+        return $this->belongsToMany(Permission::class, 'adminlte_permission_user')
+            ->withPivot('effect')
+            ->withTimestamps();
     }
 
     /**
@@ -89,10 +110,11 @@ trait HasRoles
      * The sources are exactly the ones the trait has always resolved: the
      * pivot-assigned roles and their permissions, plus the permissions of
      * the Role named by the legacy `users.role` column when such a role
-     * exists. An instance whose `roles` relation has been (re)loaded is read
-     * from that relation instead, so a reload can never answer from a memo
-     * built before it; assignRole() drops the memo as well, since it mutates
-     * the pivot directly.
+     * exists, and finally the per-user allow/deny overrides. An instance
+     * whose `roles` relation has been (re)loaded is read from that relation
+     * instead, so a reload can never answer from a memo built before it;
+     * assignRole() drops the memo as well, since it mutates the pivot
+     * directly.
      *
      * @return array{roles: list<string>, permissions: array<string, true>}
      */
@@ -127,7 +149,78 @@ trait HasRoles
             }
         }
 
+        // Per-user overrides win over every role source above: deny removes a
+        // name a role granted, allow adds one no role did.
+        foreach ($this->resolvedPermissionOverrides() as $name => $effect) {
+            if ($effect === 'deny') {
+                unset($permissions[$name]);
+            } else {
+                $permissions[$name] = true;
+            }
+        }
+
         return $this->resolvedAccess = ['roles' => $roleNames, 'permissions' => $permissions];
+    }
+
+    /**
+     * The user's permission overrides, resolved once per instance.
+     *
+     * @return array<string, string> permission name => allow|deny
+     */
+    protected function resolvedPermissionOverrides(): array
+    {
+        if ($this->resolvedOverrides !== null) {
+            return $this->resolvedOverrides;
+        }
+
+        $overrides = [];
+
+        $rows = $this->relationLoaded('permissionOverrides')
+            ? $this->permissionOverrides
+            : $this->permissionOverrides()->get();
+
+        foreach ($rows as $permission) {
+            $overrides[$permission->name] = (string) $permission->pivot->effect;
+        }
+
+        return $this->resolvedOverrides = $overrides;
+    }
+
+    /**
+     * Replace this user's permission overrides.
+     *
+     * Unknown permission names and effects other than allow|deny are ignored;
+     * the pivot is synced, so overrides absent from $overrides are removed.
+     *
+     * @param  array<string, string>  $overrides  permission name => allow|deny
+     */
+    public function syncPermissionOverrides(array $overrides): void
+    {
+        $permissionIds = Permission::whereIn('name', array_keys($overrides))->pluck('id', 'name');
+
+        $payload = [];
+
+        foreach ($overrides as $name => $effect) {
+            if (! isset($permissionIds[$name]) || ! in_array($effect, ['allow', 'deny'], true)) {
+                continue;
+            }
+
+            $payload[$permissionIds[$name]] = ['effect' => $effect];
+        }
+
+        $this->permissionOverrides()->sync($payload);
+
+        $this->unsetRelation('permissionOverrides');
+        $this->forgetResolvedAccess();
+    }
+
+    /**
+     * Drop the resolved roles, permissions and overrides memoized for this instance.
+     */
+    public function forgetResolvedAccess(): void
+    {
+        $this->resolvedAccess = null;
+        $this->resolvedOverrides = null;
     }
 
     /**
@@ -140,7 +233,7 @@ trait HasRoles
         if ($model !== null) {
             $this->roles()->syncWithoutDetaching($model);
 
-            $this->resolvedAccess = null;
+            $this->forgetResolvedAccess();
         }
     }
 

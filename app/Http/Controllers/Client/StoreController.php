@@ -13,6 +13,7 @@ use App\Models\ProductGroup;
 use App\Models\ProductOptionGroupProduct;
 use App\Services\Billing\AddOnService;
 use App\Services\Billing\BillingService;
+use App\Services\Billing\InvoiceVersionRecorder;
 use App\Services\InvoiceEmailService;
 use App\Services\OptionPricingResolver;
 use App\Services\OrderActivityLogger;
@@ -444,7 +445,22 @@ class StoreController extends Controller
             // A draft invoice the customer has been emailed is, by definition,
             // sent — the same convention the admin invoice page applies.
             if ($this->invoiceEmails->send($invoice) && $invoice->isDraft()) {
-                $invoice->update(['status' => Invoice::STATUS_SENT]);
+                DB::transaction(function () use ($invoice): void {
+                    $versionRecorder = app(InvoiceVersionRecorder::class);
+                    $before = $versionRecorder->snapshot($invoice);
+
+                    $invoice->update(['status' => Invoice::STATUS_SENT]);
+
+                    // Financial history: the send is an immutable version.
+                    if (($before['invoice']['status'] ?? null) !== Invoice::STATUS_SENT) {
+                        $versionRecorder->record(
+                            $invoice,
+                            InvoiceVersionRecorder::TYPE_STATUS_CHANGED,
+                            $before,
+                            'Invoice sent to customer',
+                        );
+                    }
+                });
             }
         } catch (\Throwable $e) {
             AppLog::billing()->error('Order invoice email failed', ['exception' => $e, 'invoice_id' => $invoice->id]);

@@ -252,6 +252,7 @@ return [
             'submenu' => [
                 ['text' => 'All Invoices', 'route' => 'admin.invoices.index', 'icon' => 'bi bi-dot', 'can' => 'invoices.view'],
                 ['text' => 'Create Invoice', 'route' => 'admin.invoices.create', 'icon' => 'bi bi-dot', 'can' => 'invoices.create'],
+                ['text' => 'Financial Periods', 'route' => 'admin.financial-periods.index', 'icon' => 'bi bi-dot', 'can' => 'invoices.view'],
             ],
         ],
         [

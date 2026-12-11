@@ -2,12 +2,14 @@
 
 namespace App\Providers;
 
+use App\Contracts\EInvoiceDriver;
 use App\Models\Device;
 use App\Models\InventoryItem;
 use App\Models\User;
 use App\Modules\Ssl\Services\SslProviderRegistry;
 use App\Observers\DeviceObserver;
 use App\Observers\InventoryItemObserver;
+use App\Services\Billing\ManualEInvoiceDriver;
 use App\Services\Installer\InstallerService;
 use App\Support\AppSettings;
 use App\Support\Branding;
@@ -56,6 +58,11 @@ class AppServiceProvider extends ServiceProvider
         // SSL provider drivers register into this registry; a singleton keeps
         // registrations visible to every consumer in the request.
         $this->app->singleton(SslProviderRegistry::class);
+
+        // E-invoicing: the manual driver records an IRN the admin obtained
+        // from the IRP. Nothing calls an external e-invoice API yet, so this
+        // is the only implementation and the contract keeps the seam open.
+        $this->app->bind(EInvoiceDriver::class, ManualEInvoiceDriver::class);
     }
 
     /**

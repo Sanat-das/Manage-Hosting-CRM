@@ -112,6 +112,73 @@
     </div>
 
     @can('users.edit')
+        <x-adminlte-card title="Permission overrides" icon="bi bi-shield-slash">
+            <p class="text-muted small">
+                Overrides apply on top of the permissions granted by this user's roles.
+                <strong>Deny</strong> beats a role grant; <strong>Inherit</strong> uses the role.
+            </p>
+
+            @error('overrides')
+                <div class="alert alert-danger py-2">{{ $message }}</div>
+            @enderror
+
+            <form method="POST" action="{{ route('admin.users.permissions.sync', $user) }}">
+                @csrf
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle">
+                        <thead>
+                            <tr>
+                                <th>Permission</th>
+                                <th class="text-center">Role access</th>
+                                <th style="width: 12rem;">Override</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($permissions->groupBy(fn ($permission) => ucfirst(explode('.', $permission->name)[0])) as $group => $groupPermissions)
+                                <tr class="table-light">
+                                    <th colspan="3" class="fw-semibold">{{ $group }}</th>
+                                </tr>
+                                @foreach ($groupPermissions as $permission)
+                                    @php
+                                        $current = $overrides[$permission->name] ?? 'inherit';
+                                    @endphp
+                                    <tr>
+                                        <td>
+                                            <div class="fw-medium">{{ $permission->label ?? $permission->name }}</div>
+                                            <div class="text-muted small">{{ $permission->name }}</div>
+                                            @error("overrides.{$permission->name}")
+                                                <div class="text-danger small">{{ $message }}</div>
+                                            @enderror
+                                        </td>
+                                        <td class="text-center">
+                                            @if (in_array($permission->name, $rolePermissionNames, true))
+                                                <span class="badge text-bg-success">Yes</span>
+                                            @else
+                                                <span class="badge text-bg-secondary">No</span>
+                                            @endif
+                                        </td>
+                                        <td>
+                                            <select class="form-select form-select-sm" name="overrides[{{ $permission->name }}]" aria-label="Override for {{ $permission->name }}">
+                                                @foreach (['inherit' => 'Inherit', 'allow' => 'Allow', 'deny' => 'Deny'] as $effectValue => $effectLabel)
+                                                    <option value="{{ $effectValue }}" @selected(old("overrides.{$permission->name}", $current) === $effectValue)>{{ $effectLabel }}</option>
+                                                @endforeach
+                                            </select>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-check-lg me-1" aria-hidden="true"></i> Save overrides
+                </button>
+            </form>
+        </x-adminlte-card>
+    @endcan
+
+    @can('users.edit')
         <x-adminlte.partials.confirm-modal
             id="reset-password-modal"
             title="Send password reset email"

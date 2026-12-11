@@ -43,7 +43,7 @@
             @if ($sellerAddress = \App\Support\AppSettings::get('company_address'))
                 <div style="color: #666;">{!! nl2br(e($sellerAddress)) !!}</div>
             @endif
-            @if ($sellerGstin = \App\Support\AppSettings::get('company_gstin'))
+            @if ($sellerGstin = $invoice->seller_gstin ?: \App\Support\AppSettings::get('company_gstin'))
                 <div style="color: #666;">GSTIN: {{ $sellerGstin }}</div>
             @endif
             @if ($sellerPhone = \App\Support\AppSettings::get('company_phone'))
@@ -56,7 +56,7 @@
         <div style="text-align: right;">
             <div style="font-size: 18px; font-weight: bold;">INVOICE</div>
             <div><strong>{{ $invoice->invoice_no }}</strong></div>
-            <div>Date: {{ $invoice->created_at?->format('M j, Y') }}</div>
+            <div>Date: {{ ($invoice->invoice_date ?? $invoice->created_at)?->format('M j, Y') }}</div>
             @if ($invoice->due_date)
                 <div>Due: {{ $invoice->due_date->format('M j, Y') }}</div>
             @endif
@@ -88,19 +88,26 @@
     @endif
 
     @php
+        // The document reads from the snapshots taken when the invoice was
+        // raised, and falls back to the live customer records for invoices
+        // that predate them.
         $customerUser = $invoice->customer?->user;
+        $billingName = $invoice->billing_name ?: $invoice->customer?->full_name;
+        $billingEmail = $invoice->billing_email ?: $customerUser?->email;
+        $billingAddress = $invoice->billing_address ?: $customerUser?->formatted_address;
+        $customerGstin = $invoice->customer_gstin ?: $invoice->customer?->tax_id;
     @endphp
     <div style="margin-bottom: 20px;">
         <div class="section-title">Bill To</div>
-        <div>{{ $invoice->customer?->full_name ?? 'N/A' }}</div>
-        @if ($customerUser)
-            <div>{{ $customerUser->email }}</div>
-            @if ($customerUser->formatted_address)
-                <div style="color:#555; margin-top:4px;">{{ $customerUser->formatted_address }}</div>
-            @endif
+        <div>{{ $billingName ?: 'N/A' }}</div>
+        @if ($billingEmail)
+            <div>{{ $billingEmail }}</div>
         @endif
-        @if ($invoice->customer?->tax_id)
-            <div style="color:#555;">GSTIN: {{ $invoice->customer->tax_id }}</div>
+        @if ($billingAddress)
+            <div style="color:#555; margin-top:4px;">{{ $billingAddress }}</div>
+        @endif
+        @if ($customerGstin)
+            <div style="color:#555;">GSTIN: {{ $customerGstin }}</div>
         @endif
         @if ($invoice->place_of_supply_code)
             <div style="color:#555;">Place of Supply: {{ $invoice->place_of_supply_code }}</div>
@@ -109,6 +116,13 @@
             <div style="color:#555;">Payment due: {{ $invoice->due_date->format('M j, Y') }}</div>
         @endif
     </div>
+
+    @if (filled($invoice->shipping_address) && $invoice->shipping_address !== $billingAddress)
+        <div style="margin-bottom: 20px;">
+            <div class="section-title">Ship To</div>
+            <div style="color:#555; white-space: pre-line;">{{ $invoice->shipping_address }}</div>
+        </div>
+    @endif
 
     <table>
         <thead>
@@ -146,6 +160,9 @@
                 <tr>
                     <td>
                         {{ $item->description }}@if ($validityPeriod) ( {{ $validityPeriod }} )@endif
+                        @if ($item->hsn_sac_code)
+                            <div style="font-size: 11px; color: #555; margin-top: 4px;">HSN/SAC: {{ $item->hsn_sac_code }}</div>
+                        @endif
                         {{-- Configuration without price chips: the line already
                              states its amount, and dompdf need not render the
                              currency glyph twice per line. --}}
@@ -186,6 +203,9 @@
             @endif
             @if ($invoice->discount > 0)
                 <tr><td>Discount</td><td class="text-right">-₹{{ number_format($invoice->discount, 2) }}</td></tr>
+            @endif
+            @if ((float) $invoice->round_off !== 0.0)
+                <tr><td>Round off</td><td class="text-right">{{ (float) $invoice->round_off < 0 ? '-' : '+' }}₹{{ number_format(abs((float) $invoice->round_off), 2) }}</td></tr>
             @endif
             <tr class="total-row"><td>Total</td><td class="text-right">₹{{ number_format($invoice->total, 2) }} INR</td></tr>
             <tr><td>Paid</td><td class="text-right" style="color: #28a745;">₹{{ number_format($invoice->paid_amount ?? 0, 2) }}</td></tr>

@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Events\InvoiceOverdue;
 use App\Models\Invoice;
+use App\Services\Billing\InvoiceVersionRecorder;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -40,8 +41,33 @@ class OverdueInvoiceCheckCommand extends Command
                 ->get();
 
             if ($invoices->isNotEmpty()) {
+                $versionRecorder = app(InvoiceVersionRecorder::class);
+
+                // The mass update below bypasses model events, so the pre-change
+                // state of every locked invoice is captured first.
+                $before = [];
+                foreach ($invoices as $invoice) {
+                    $before[$invoice->id] = $versionRecorder->snapshot($invoice);
+                }
+
                 Invoice::whereIn('id', $invoices->pluck('id'))
                     ->update(['status' => Invoice::STATUS_OVERDUE]);
+
+                // Financial history, in the same transaction as the update.
+                foreach ($invoices as $invoice) {
+                    $invoice->refresh();
+
+                    if (($before[$invoice->id]['invoice']['status'] ?? null) === $invoice->status) {
+                        continue;
+                    }
+
+                    $versionRecorder->record(
+                        $invoice,
+                        InvoiceVersionRecorder::TYPE_STATUS_CHANGED,
+                        $before[$invoice->id],
+                        'Marked overdue',
+                    );
+                }
             }
 
             return $invoices;
